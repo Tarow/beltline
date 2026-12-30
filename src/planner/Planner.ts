@@ -48,6 +48,7 @@ import { StageController } from './StageController';
 import {
   CLOSED_DIALOG,
   examplePlan,
+  freshExample,
   FRESH_PLAN_VIEW,
   initialState,
   type Dialog,
@@ -177,6 +178,7 @@ export class Planner {
       gear: cleanGear(kept.gear),
       dark: typeof kept.dark === 'boolean' ? kept.dark : null,
       saveFailing: this.store.failing,
+      page: this.isEmptied ? 'plans' : null,
     };
     this.savedPlan = plan ? tidy(plan) : null;
     this.savedOwned = this.state.owned;
@@ -452,6 +454,11 @@ export class Planner {
     const plan = [s.planId, s.title, packPlan(s.site?.auto ? { ...s, nodes: [] } : s)];
     return JSON.stringify([plan, s.owned, s.dark, s.gear]);
   }
+  /** All plans were deleted. In a browser that never had any, no plan was open last. */
+  get isEmptied() {
+    const { plans, cur } = this.store.load();
+    return !plans.length && !!cur;
+  }
   private get isSaved() {
     return this.fingerprint() === this.savedAs;
   }
@@ -498,10 +505,18 @@ export class Planner {
     this.state = { ...this.state, owned, gear };
     const stored = data.plans.find((p) => p.id === this.state.planId);
     if (stored) this.takeIn(tidy(stored));
+    const { dark, planId, page } = this.state;
+    if (page && this.isEmptied) {
+      // Only the settings have changed. The example behind the page isn't one of the plans.
+      this.savedOwned = owned;
+      this.savedGear = gear;
+      this.savedAs = this.fingerprint();
+      this.write({ ...data, owned, dark, gear });
+      return;
+    }
     const plan = this.planNow();
     this.savedPlan = plan;
     this.savedAs = this.fingerprint();
-    const { dark, planId } = this.state;
     this.write({ ...data, owned, dark, gear, plans: withPlan(data.plans, plan), cur: planId });
   }
 
@@ -590,7 +605,7 @@ export class Planner {
   /** Only works right after a click. */
   startBackup() {
     // The example isn't stored until someone changes it, and would leave the file empty.
-    if (!this.store.shared && !this.store.own().plans.length) this.save();
+    if (!this.store.shared && !this.store.own().plans.length && !this.isEmptied) this.save();
     return this.backup.start();
   }
   /** A backup that stopped is easy to miss, so it is said once wherever you are. */
@@ -637,7 +652,7 @@ export class Planner {
     this.savedPlan = data.plans.some((p) => p.id === plan.id) ? tidy(plan) : null;
     this.savedAs = this.fingerprint({ ...this.state, ...next });
     this.setState(next);
-    this.write({ ...data, cur: plan.id });
+    this.write({ ...data, cur: this.savedPlan ? plan.id : data.cur });
     this.focus.rescue('.page-name');
   }
 
@@ -680,6 +695,7 @@ export class Planner {
   leave() {
     clearLink();
     this.restoreOwn();
+    if (this.isEmptied) this.openPage('plans');
   }
   private restoreOwn() {
     const data = this.store.load();
@@ -1073,6 +1089,5 @@ export class Planner {
 const pushed = <T>(entries: T[], entry: T) => [...entries, entry].slice(-MAX_UNDO);
 const withPlan = (plans: SavedPlan[], plan: SavedPlan) =>
   plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];
-const freshExample = (): SavedPlan => ({ id: newId(), name: '', ...packPlan(examplePlan()) });
 /** A stored plan the way the app itself would write it, so that only real changes make a difference. */
 const tidy = (plan: SavedPlan): SavedPlan => ({ id: plan.id, name: plan.name, ...packPlan(unpackPlan(plan)) });

@@ -69,7 +69,7 @@ describe('the app', () => {
     await expect.poll(() => focused().textContent).toBe('Add product');
     await press(/^Power,/);
     within(screen.getByRole('dialog'))
-      .getAllByRole('button', { name: / at \d+%/ })[0]
+      .getAllByRole('button', { name: /\d (Constructor|Smelter)/ })[0]
       .focus();
     await user.keyboard('{Enter}');
     await expect.poll(() => focused().tagName).toBe('ASIDE');

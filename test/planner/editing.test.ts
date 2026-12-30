@@ -188,10 +188,37 @@ describe('the list of plans', () => {
     ]);
   });
 
-  test('the last plan can’t be deleted', () => {
+  test('the last plan can be deleted, and nothing takes its place', () => {
+    const storage = new MemoryStorage();
+    const planner = newPlanner({}, storage);
+    planner.library.add([{ name: 'A', goals: [goal('wire', 1)] }], undefined);
+    planner.library.open();
+    choose(planner, 0, 'Delete');
+    const expectNone = (p: typeof planner) => {
+      expect(p.state).toMatchObject({ page: 'plans', plans: [] });
+      expect(buildView(p).plans!.emptyText).toMatch(/^Nothing here yet/);
+    };
+    expectNone(planner);
+
+    planner.openPage('settings');
+    planner.setState({ dark: true });
+    planner.library.open();
+    expectNone(planner);
+    const reopened = newPlanner({}, storage);
+    expect(reopened.state.dark).toBe(true);
+    expectNone(reopened);
+  });
+
+  test('deleting the last plan can be undone, and a new one can follow', () => {
     const planner = plannerWith({ name: 'A', goals: [goal('wire', 1)] });
     planner.library.open();
-    expect(choicesOf(planner, 0).map((c) => c.name)).toEqual(['Rename', 'Copy']);
+    choose(planner, 0, 'Delete');
+    buildView(planner).plans!.deleted!.undo();
+    expect(planner.state.plans.map((p) => p.name)).toEqual(['A']);
+    choose(planner, 0, 'Delete');
+    planner.library.start('cable');
+    expect(planner.state.plans.map((p) => p.goals[0].id)).toEqual(['cable']);
+    expect(planner.state.page).toBeNull();
   });
 
   test('renaming works for the open plan and for another one', () => {

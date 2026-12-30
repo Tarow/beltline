@@ -46,6 +46,16 @@ test('the save can be removed again, also from the settings', async ({ page }) =
   await expect(page.getByRole('button', { name: /^Your save/ })).toContainText('Not uploaded');
 });
 
+test('the factories behind a part stay inside its row', async ({ page }) => {
+  await upload(page, ironWorks());
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /^Parts in your save/ }).click();
+  await page.locator('.part-total-main', { hasText: 'Iron Plate' }).click();
+  await expect(page.locator('.part-share')).toHaveCount(1);
+  const right = (selector: string) => page.locator(selector).evaluate((e) => e.getBoundingClientRect().right);
+  expect(await right('.part-share')).toBeLessThanOrEqual(await right('.part-total.is-open'));
+});
+
 test('whether plans reserve their nodes is remembered', async ({ page }) => {
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click();

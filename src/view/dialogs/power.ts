@@ -5,7 +5,7 @@ import type { ItemId, Production } from '../../types';
 import { SPEEDS } from '../../plan/content';
 import { recipesFor } from '../../plan/recipesFor';
 import { minedText, shardsOf } from '../mining';
-import { label, machinesText, percent, wholeAmount, type ViewContext } from '../context';
+import { label, pacedText, wholeAmount, type ViewContext } from '../context';
 
 /** Where the power goes, and how fast machines may run. */
 export function buildPower({ planner, state, targets, imports, solution, nodes, mining, power }: ViewContext) {
@@ -62,7 +62,7 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
     steps: [
       ...steps.map(({ id, made }) => ({
         ...label(id),
-        what: `${machinesText(made)} at ${percent(made.clock)}`,
+        what: pacedText(made),
         power: `${formatAmount(made.power)} MW`,
         share: Math.max(2, Math.round((made.power / most) * 100)),
         open: () => {

@@ -15,7 +15,7 @@ type Recipe = Item<DetailsView['recipes']>;
 /** The panel about one part: where it comes from, how it is made and where it goes. */
 export function Details({ details, isBeside }: { details: DetailsView; isBeside: boolean }) {
   const { focus, close } = useContext(PanelContext);
-  const { supplier, portion, suppliers, machines, byproducts, makers, uses, customers, built } = details;
+  const { supplier, portion, suppliers, machines, generators, byproducts, makers, uses, customers, built } = details;
   return (
     <aside
       class={`details float appears ${isBeside ? 'is-beside' : ''}`}
@@ -50,6 +50,15 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
       )}
       {suppliers && <Suppliers suppliers={suppliers} />}
       {machines && <Machines machines={machines} />}
+      {generators && (
+        <div class="machines">
+          <div class="grow">
+            <div class="strong">{generators.title}</div>
+            <span class="soft small block">{generators.power}</span>
+            {generators.extra && <span class="soft small block">{generators.extra}</span>}
+          </div>
+        </div>
+      )}
       {details.hasRecipes && (
         <div class="stack">
           <h3>{details.recipeTitle}</h3>

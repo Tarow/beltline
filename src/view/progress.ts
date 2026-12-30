@@ -1,7 +1,7 @@
 import type { ItemId, PlanNode } from '../types';
 import { countOf } from '../core/format';
 import type { PlannerState } from '../planner/state';
-import { machinesText, percent, type ViewContext } from './context';
+import { pacedText, type ViewContext } from './context';
 
 /** Machines of a step, and the power shards in all of them together. */
 interface Machines {
@@ -47,15 +47,14 @@ export const toggleBuilt = (ctx: ViewContext, id: ItemId) => {
   planner.change({ built });
 };
 
-/** "3 Constructors at 80%", or what is left to do. */
+/** "2.4 Constructors", or what is left to do. */
 export const stepText = (ctx: ViewContext, node: PlanNode) => {
   const { made } = node;
   if (!made) return '';
   const done = standing(ctx, node);
   const left = remaining(ctx, node);
-  if (done.machines && left.machines) return `${done.machines} of ${machinesText(made)} built`;
+  if (done.machines && left.machines) return `${done.machines} of ${countOf(made.count, made.recipe.machine)} built`;
   if (done.machines && left.shards) return `Add ${countOf(left.shards, 'power shard')}`;
-  const clock = ctx.narrow && Math.abs(made.clock - 1) < 5e-4 ? '' : ` at ${percent(made.clock)}`;
   const shards = made.shards ? `, ${countOf(made.shards, 'shard')} each` : '';
-  return machinesText(made) + clock + shards;
+  return pacedText(made) + shards;
 };

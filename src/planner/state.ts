@@ -1,4 +1,4 @@
-import { emptyPlan, type PlanContent, type SavedPlan } from '../plan/content';
+import { emptyPlan, newId, packPlan, type PlanContent, type SavedPlan } from '../plan/content';
 import type { ItemId, Rates, Unlocked, Viewport } from '../types';
 import type { Game } from '../game/types';
 import type { GroupContent } from '../store/shared';
@@ -178,6 +178,8 @@ export const examplePlan = () =>
     { id: 'heavymodularframe', text: '4' },
     { id: 'motor', text: '10' },
   ]);
+
+export const freshExample = (): SavedPlan => ({ id: newId(), name: '', ...packPlan(examplePlan()) });
 
 /** Everything that belongs to a dialog, as it is when none is open. */
 export const CLOSED_DIALOG = {

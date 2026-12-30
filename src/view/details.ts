@@ -4,7 +4,8 @@ import { ceilHundredths, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
 import type { ItemId, PlanNode, Rates, Recipe } from '../types';
 import { NOTICEABLE } from '../game/flows';
-import { label, lanesText, percent, RATE_COLOR, type ViewContext } from './context';
+import { isPlain, label, lanesText, machinesText, percent, RATE_COLOR, type ViewContext } from './context';
+import { generatorsFor } from './fuel';
 import { minedText } from './mining';
 import { buildSuppliers, visitFactory } from './suppliers';
 import { isBuilt, standing, stepText, toggleBuilt } from './progress';
@@ -62,6 +63,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
         }
       : null,
     machines: buildMachines(ctx, node, recipes.length > 1),
+    generators: generatorsFor(ctx, id),
     recipes,
     recipeTitle:
       recipes.length > 1 ? `${recipes.length} ${isRaw(id) ? 'ways to get it' : 'recipes'}` : 'Only one recipe exists',
@@ -157,8 +159,8 @@ function buildMachines({ planner, state, mining }: ViewContext, { id, made }: Pl
   const { count, shards, power, recipe } = made;
   return {
     icon: machineIcon(recipe.machine),
-    title: `${count} ${nounFor(count, recipe.machine)}`,
-    clock: `Each at ${percent(made.clock)}${shards ? `, ${shards} ${nounFor(shards, 'shard')}` : ''}`,
+    title: machinesText(made),
+    clock: `${isPlain(made) ? count : 'Each'} at ${percent(made.clock)}${shards ? `, ${shards} ${nounFor(shards, 'shard')}` : ''}`,
     power: `${formatAmount(power)} MW${count > 1 ? ' together' : ''}`,
     count: { fewer: count > made.min ? setCount(count - 1) : null, more: setCount(count + 1) },
   };

@@ -1,5 +1,5 @@
 import { hasKey, isRaw, itemIcon, itemName, sourceLabel } from '../core/catalog';
-import { countOf, formatAmount } from '../core/format';
+import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, PlanNode, Production, Rates } from '../types';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
@@ -105,9 +105,18 @@ export const lanesText = ({ state: { gear } }: Pick<ViewContext, 'state'>, id: I
   return lanes > 1 ? `${lanes} ${fluid ? 'pipes' : 'belts'}` : '';
 };
 
-const countedMachines = (count: number, machine: string) => countOf(count, machine);
-export const machinesText = (made: Production) => countedMachines(made.count, made.recipe.machine);
 export const percent = (fraction: number) => `${formatAmount(fraction * 100)}%`;
+/** Whether a step runs on as many machines as it needs at 100%, so nobody has picked a number or a speed for it. */
+export const isPlain = ({ need, count }: Production) => count === Math.max(1, Math.ceil(need - 1e-9));
+/** "9.3 Constructors", rounded up so that it is never too few. How to spread that over machines is up to the player. */
+export const machinesText = (made: Production) => {
+  const { need, count, recipe } = made;
+  if (!isPlain(made)) return countOf(count, recipe.machine);
+  const amount = need < 1 ? ceilHundredths(need) : Math.ceil(need * 10 - 1e-6) / 10;
+  return `${formatAmount(amount)} ${nounFor(amount, recipe.machine)}`;
+};
+/** The same with the speed, if someone has set it: "4 Constructors at 221%". */
+export const pacedText = (made: Production) => machinesText(made) + (isPlain(made) ? '' : ` at ${percent(made.clock)}`);
 /** Picture and name, for lists of parts. */
 export const label = (id: ItemId) => ({ icon: itemIcon(id), name: itemName(id) });
 export const wholeAmount = (n: number) => formatAmount(Math.round(n));

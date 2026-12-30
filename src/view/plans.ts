@@ -13,7 +13,7 @@ export function listPlanActions({ library, state }: ViewContext['planner'], id: 
   return [
     { name: 'Rename', run: there(() => library.startRenaming(id, name)) },
     { name: 'Copy', run: there(() => library.copy(id, name)) },
-    ...(state.plans.length > 1 ? [{ name: 'Delete', run: there(() => library.remove(id, name)) }] : []),
+    { name: 'Delete', run: there(() => library.remove(id, name)) },
   ];
 }
 

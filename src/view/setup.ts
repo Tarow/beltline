@@ -3,6 +3,7 @@ import { formatAmount, toRate } from '../core/format';
 import { solve } from '../core/solver';
 import type { Preset } from '../plan/content';
 import type { Alert } from './alerts';
+import { generatorsFor } from './fuel';
 import { label, wholeAmount, type ViewContext } from './context';
 import { buildCommonSettings } from './settings';
 
@@ -47,6 +48,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
       return {
         icon,
         name,
+        powers: generatorsFor(ctx, g.id)?.short ?? '',
         text: state.draft?.index === i ? state.draft.text : g.text,
         atMin: rate <= 1,
         type: (text: string) => planner.typeAmount(i, text),

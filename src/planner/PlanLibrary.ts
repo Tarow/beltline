@@ -19,7 +19,7 @@ import { checkBackup, readBackup, writeBackup, type Backup } from '../store/back
 import { mergeGear } from '../store/content';
 import { cleanGear, NO_GEAR, type Gear } from '../store/Store';
 import type { Planner } from './Planner';
-import { examplePlan } from './state';
+import { examplePlan, freshExample } from './state';
 
 /** A file is larger than the same plans in the browser, which stops at about 5 MB. */
 const MAX_FILE_BYTES = 20e6;
@@ -37,8 +37,8 @@ export class PlanLibrary {
     planner.flush();
     const { shared, planId } = planner.state;
     const isKept = planner.store.load().plans.some((p) => p.id === planId);
-    // In a group, others would get an example that nobody asked for.
-    if (!shared && !isKept && !planner.store.shared) planner.save();
+    // In a group, others would get an example that nobody asked for. So would someone who has deleted all plans.
+    if (!shared && !isKept && !planner.store.shared && !planner.isEmptied) planner.save();
     planner.openPage('plans');
   }
 
@@ -102,16 +102,16 @@ export class PlanLibrary {
     planner.flush();
     const data = planner.store.load();
     const index = data.plans.findIndex((p) => p.id === id);
-    if (index < 0 || data.plans.length < 2) return;
+    if (index < 0) return;
     const customers = planner.network
       .factories()
       .filter((f) => f.id !== id && suppliersIn(f.plan ?? {}).some((s) => s.from === id))
       .map((f) => f.name);
     const plans = data.plans.filter((p) => p.id !== id);
-    planner.write({ ...data, plans });
+    planner.write({ ...data, plans, cur: data.cur ?? id });
     if (id === planner.state.planId) {
       const { page } = planner.state;
-      planner.show(plans[Math.min(index, plans.length - 1)]);
+      planner.show(plans[Math.min(index, plans.length - 1)] ?? freshExample());
       planner.setState({ page });
     }
     const label = `Deleted ${name}.` + (customers.length ? ` ${joinNames(customers)} took parts from it.` : '');

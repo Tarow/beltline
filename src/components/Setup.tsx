@@ -132,6 +132,7 @@ function Goal({ goal }: { goal: Item<SetupView['goals']> }) {
           onClick={goal.drop}
         />
       )}
+      {goal.powers && <span class="soft small goal-powers">{goal.powers}</span>}
     </div>
   );
 }

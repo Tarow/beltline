@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { decodePlans } from '../../src/plan/shareCode';
 import { STORAGE_KEY } from '../../src/store/Store';
 import firstVersion from '../fixtures/firstVersion.json';
+import { countOf } from '../../src/core/format';
 import { wholeAmount } from '../../src/view/context';
 import { MemoryStorage, newPlanner } from '../helpers';
 
@@ -11,7 +12,13 @@ const { stored, link, all, shown } = firstVersion;
 /** The first version showed these numbers for this plan. */
 const cardsOf = (planner: ReturnType<typeof newPlanner>) => {
   planner.setState({ tab: 'flow' });
-  return buildView(planner).chart!.cards.map((c) => [c.id, c.rate, c.note]);
+  const { nodes } = planner.derive().solution;
+  // It always showed whole machines.
+  const noteOf = (id: string, note: string) => {
+    const made = nodes[id].made;
+    return made ? countOf(made.count, made.recipe.machine) : note;
+  };
+  return buildView(planner).chart!.cards.map((c) => [c.id, c.rate, noteOf(c.id, c.note)]);
 };
 
 /** The first version left miners out of the power, so this leaves them out too. */
