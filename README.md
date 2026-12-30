@@ -1,0 +1,66 @@
+# Beltline
+
+Plan factories for Satisfactory, on your own or together with friends. Try it at https://tarow.github.io/beltline/, which is the app without the server.
+
+![A plan as a flowchart, from ore to finished parts](docs/screenshot.png)
+
+- **Plan:** pick what to make, and get every step as a flowchart or as a list to build from.
+- **Recipes:** compare the fewest machines with the least raw material, and see what an alternate recipe would save you.
+- **Location:** find a place on the map with free nodes nearby.
+- **Your save:** open it to see your factories behind the plan. The file is read in your browser and never sent anywhere.
+- **Share:** send a plan as a link. With the server, friends work on the same plans live.
+
+## Docker
+
+There are two images. Both run on http://localhost:8080.
+
+| Image                                  | What it is                             |
+| -------------------------------------- | -------------------------------------- |
+| `ghcr.io/tarow/beltline:latest`        | With the server, to plan together      |
+| `ghcr.io/tarow/beltline:latest-static` | Without the server, for planning alone |
+
+Each release also has its own tags, such as `0.1.0` and `0.1.0-static`. `edge` and `edge-static` follow the main branch.
+
+With the server ([compose.yaml](compose.yaml)):
+
+```yaml
+services:
+  planner:
+    image: ghcr.io/tarow/beltline:latest
+    environment:
+      SHARE_PASSWORD: ${SHARE_PASSWORD} # at least 8 characters, set it in .env
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - planner-data:/data
+
+volumes:
+  planner-data:
+```
+
+Only whoever starts a group needs the password. Friends join with its invite link.
+
+Without the server ([compose.static.yaml](compose.static.yaml)):
+
+```yaml
+services:
+  planner:
+    image: ghcr.io/tarow/beltline:latest-static
+    ports:
+      - 127.0.0.1:8080:8080
+```
+
+## Development
+
+Needs Node 22.16 or newer.
+
+```
+npm install
+npm run dev
+```
+
+To build the images yourself: `docker build --target server -t beltline:server .`, and the same with `static`.
+
+## License
+
+[MIT](LICENSE), except for the icons and the map, which belong to Coffee Stain Studios. Fan-made, not affiliated with them.

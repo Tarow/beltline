@@ -1,0 +1,188 @@
+/* Who else is in the group: dots with a letter, and pointers on the map. */
+.faces {
+  display: inline-flex;
+  flex: none;
+}
+.face {
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.face + .face {
+  margin-left: -3px;
+}
+.face.is-more {
+  background: var(--chip);
+  color: var(--chipInk);
+  font-size: 11px;
+}
+.company {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* A connection that is back within a moment is nothing to mention. */
+.company .trouble {
+  animation: say-trouble 0.2s 1.2s backwards;
+}
+@keyframes say-trouble {
+  from {
+    opacity: 0;
+  }
+}
+.face.is-away {
+  opacity: 0.45;
+}
+/* Above the name, which has to stay readable. */
+.map .pin .faces {
+  position: absolute;
+  top: -23px;
+  left: -4px;
+}
+.card .faces {
+  position: absolute;
+  top: -16px;
+  left: -13px;
+}
+.step-main,
+.source-main {
+  position: relative;
+}
+.step-main .faces,
+.source-main .faces {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.is-narrow .go-there {
+  min-height: 44px;
+}
+/* For screen readers only. */
+.only-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.link .faces {
+  flex: none;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.person .grow {
+  flex: 1;
+  min-width: 0;
+}
+.go-there {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.pointers {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+.pointers.glides .pointer {
+  transition: transform 0.09s linear;
+}
+.pointer svg {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  fill: var(--c);
+  stroke: #fff;
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+.pointer span {
+  position: absolute;
+  left: 13px;
+  top: 15px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--c);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.history-day h3 {
+  margin: 20px 0 6px;
+}
+.history-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-entry {
+  width: calc(100% + 16px);
+  box-sizing: border-box;
+  min-height: 36px;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.history-entry .small {
+  flex: none;
+  min-width: 62px;
+}
+.history-entry b {
+  font-weight: 600;
+}
+.when-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  gap: 8px;
+}
+.when-row button {
+  flex: none;
+  padding: 0 18px;
+  border-radius: 10px;
+}
+.when-row select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.earlier ul {
+  margin: 8px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.earlier li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}

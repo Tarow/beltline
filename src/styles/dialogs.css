@@ -1,0 +1,407 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--scrim);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 8vh 12px 12px;
+  box-sizing: border-box;
+}
+.dialog {
+  max-width: 100%;
+  max-height: 84vh;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dialog.scrolls {
+  display: block;
+  overflow-y: auto;
+}
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 12px 14px 24px;
+}
+.dialog-header > div {
+  flex: 1;
+}
+.dialog.scrolls .dialog-header {
+  padding-bottom: 0;
+}
+.dialog.scrolls h2 {
+  padding-top: 6px;
+}
+.dialog-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+/* The part that scrolls */
+.dialog-list,
+.dialog-body {
+  overflow-y: auto;
+}
+.dialog-list {
+  padding: 0 12px 16px;
+}
+.dialog-list.has-line {
+  border-top: 1px solid var(--line);
+}
+.list-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  padding: 14px 12px 6px;
+  font-weight: 500;
+}
+
+/* Products */
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.picker-search input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  background: none;
+  font-size: 18px;
+}
+.picker-list {
+  padding-bottom: 12px;
+}
+.picker-list .list-heading {
+  padding: 14px 10px 6px;
+}
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 4px;
+}
+.product {
+  border-radius: 12px;
+  padding: 10px 6px;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.picker-empty {
+  padding: 8px 24px 32px;
+}
+
+/* Alternate recipes */
+.book-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 24px 12px;
+}
+.book-tools .search-field {
+  flex: 1 1 220px;
+}
+.book-tools button {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.recipes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 0 8px;
+}
+.recipe {
+  border-radius: 12px;
+  padding: 6px 12px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.book-empty {
+  padding: 20px 12px;
+}
+
+/* Raw materials */
+.limits {
+  padding: 0 24px 8px;
+}
+.limit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+.limit .amount-field {
+  box-sizing: border-box;
+  width: 96px;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 16px;
+}
+.limits-result {
+  padding: 12px 24px 20px;
+  border-top: 1px solid var(--line);
+}
+.limits-result p {
+  min-height: 63px;
+  margin-bottom: 12px;
+}
+.limits-result .is-stale {
+  opacity: 0.45;
+}
+.limits-result button {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 10px;
+}
+
+/* What you can build */
+.gear {
+  padding: 0 24px 12px;
+}
+.gear h3 {
+  margin: 6px 0 8px;
+}
+.gear .choice-group {
+  margin-bottom: 14px;
+}
+.gear section > p {
+  margin: -6px 0 14px;
+}
+
+/* Power */
+.is-narrow .power-summary {
+  display: block;
+  min-height: 42px;
+}
+.speeds {
+  padding: 0 24px 14px;
+}
+.speeds h3 {
+  margin-bottom: 8px;
+}
+.speeds .choice-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+}
+.speeds .choice-group button {
+  min-height: 72px;
+  line-height: 1.3;
+}
+.speeds > p {
+  margin-top: 8px;
+}
+.speeds > .by-hand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.by-hand button {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.power-steps {
+  padding: 8px 16px 16px;
+}
+.power-step {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 10px;
+  padding: 4px 8px;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Plans */
+.plan-list {
+  padding: 8px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plan-row {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  padding-right: 4px;
+}
+.plan-row .icon-button {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  border-radius: 10px;
+}
+.plan-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.plan-icons {
+  flex: none;
+  width: 84px;
+  display: flex;
+}
+.is-narrow .plan-icons {
+  width: auto;
+}
+.name-field {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 10px 8px 10px 12px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-weight: 600;
+}
+.choice-buttons {
+  margin-top: 18px;
+}
+
+/* Sharing and opening */
+.dialog-page {
+  padding: 4px 24px 24px;
+}
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.field-row input {
+  box-sizing: border-box;
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  text-overflow: ellipsis;
+}
+.field-row button {
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.field-row .filled {
+  padding: 0 16px;
+  font-weight: 500;
+}
+.field-row.is-tight {
+  margin: 0 0 6px;
+}
+.field-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 16px 0 6px;
+  font-weight: 500;
+}
+.field-label .soft {
+  font-weight: 400;
+}
+.labelled-field {
+  display: block;
+}
+.labelled-field input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.dialog-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.dialog-acts button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-weight: 500;
+  text-align: center;
+}
+.share-note {
+  min-height: 22px;
+  margin-top: 10px;
+  font-weight: 500;
+}
+.open-error {
+  margin-top: 10px;
+  color: var(--accentInk);
+  font-weight: 500;
+}
+.file-row {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.file-row > .soft {
+  flex: 1 1 200px;
+}
+.file-button {
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}

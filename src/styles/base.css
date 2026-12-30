@@ -1,0 +1,160 @@
+body {
+  margin: 0;
+}
+.fp {
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    400 15px/1.4 'Onest Variable',
+    'Segoe UI',
+    sans-serif;
+}
+.fp ::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.fp.is-narrow {
+  /* How high the main navigation at the bottom is. */
+  --nav: 56px;
+  display: block;
+  overflow: hidden auto;
+  min-height: 480px;
+  box-sizing: border-box;
+  padding-bottom: var(--nav);
+  scroll-padding-bottom: var(--nav);
+}
+/* Whatever is at the end can still be scrolled out from under a message. */
+.fp.is-narrow:has(> .toast) {
+  padding-bottom: calc(var(--nav) + 100px);
+  scroll-padding-bottom: calc(var(--nav) + 100px);
+}
+/* Everything below the header. */
+.screen {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.is-narrow .screen {
+  overflow: visible;
+}
+.fp,
+.fp * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--off) transparent;
+}
+
+/* Plain elements. Inside :where, so that any class can override them. */
+:where(.fp) :where(button, input) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+:where(.fp) :where(button) {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: inherit;
+}
+:where(.fp) :where(input) {
+  border: 0;
+}
+:where(.fp) :where(ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.fp) :where(h2, h3, p) {
+  margin: 0;
+}
+:where(.fp) :where(h2) {
+  font-size: 20px;
+  font-weight: 600;
+}
+:where(.fp) :where(h3) {
+  font-size: 14px;
+  font-weight: 600;
+}
+:where(.fp) button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.fp button:focus-visible,
+.fp input:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Text */
+.soft {
+  color: var(--soft);
+}
+.strong {
+  font-weight: 600;
+}
+.medium {
+  font-weight: 500;
+}
+.small {
+  font-size: 14px;
+}
+.tight {
+  line-height: 1.25;
+}
+.alert-text {
+  color: var(--accentInk);
+}
+.good-text {
+  color: var(--good);
+}
+.lanes {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accentInk);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Layout */
+.block {
+  display: block;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.split {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.is-hidden {
+  visibility: hidden;
+}
+.float {
+  background: var(--panel);
+  box-shadow: var(--float);
+}
+
+.icon {
+  flex: none;
+}
+.item-icon {
+  display: block;
+  flex: none;
+  background-image: url('../assets/sprite.webp');
+  background-size: 1300% 1300%;
+  filter: var(--art);
+}

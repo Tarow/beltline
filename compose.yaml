@@ -1,0 +1,16 @@
+# The app with its server, for shared plans. For the app alone, see compose.static.yaml.
+services:
+  planner:
+    image: ghcr.io/tarow/beltline:latest
+    restart: unless-stopped
+    environment:
+      # Asked from whoever shares plans on this server. Set it in a file named .env next to this one.
+      SHARE_PASSWORD: ${SHARE_PASSWORD:?Set SHARE_PASSWORD in the file .env}
+    volumes:
+      - planner-data:/data
+    # Only reachable from this machine. Leave it out if the reverse proxy is in the same Docker network.
+    ports:
+      - 127.0.0.1:8080:8080
+
+volumes:
+  planner-data:

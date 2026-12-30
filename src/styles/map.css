@@ -1,0 +1,483 @@
+.map {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  /* Also keeps the browser from scrolling the map when something in it takes the focus. */
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+}
+.map canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.map-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.map-lines {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.map .node,
+.map .pin,
+.map .spot,
+.map .road {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.map .node {
+  width: 36px;
+  height: 44px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  transition: opacity 0.16s;
+}
+.map .node.far {
+  width: 20px;
+  height: 20px;
+}
+.map .disc {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--disc);
+  box-shadow: var(--lift);
+}
+.map .node[aria-pressed='true'] .disc {
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 3px 10px rgba(0, 0, 0, 0.25);
+}
+.map .pips {
+  display: flex;
+  gap: 2px;
+}
+.map .pips i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1.5px var(--tile);
+}
+.map .speck {
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1.5px var(--tile);
+}
+.map .node[aria-pressed='true'] .speck {
+  box-shadow:
+    0 0 0 1.5px var(--tile),
+    0 0 0 4px var(--accent);
+}
+.map .node:hover {
+  z-index: 3;
+}
+.map .pin {
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  max-width: 200px;
+  gap: 2px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 12px;
+  background: var(--tile);
+  box-shadow: var(--float);
+  font-weight: 600;
+  font-size: 14px;
+}
+.map .pin.up {
+  transform: translate(-50%, calc(-100% - 12px));
+}
+.map .pin.down {
+  transform: translate(-50%, 14px);
+}
+.map .pin.right {
+  transform: translate(16px, -50%);
+}
+.map .pin.left {
+  transform: translate(calc(-100% - 16px), -50%);
+}
+.map .pin.faint {
+  opacity: 0.55;
+}
+.map .pin::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--tile);
+}
+.map .pin.up::after {
+  left: calc(50% - 6px);
+  bottom: -18px;
+}
+.map .pin.down::after {
+  left: calc(50% - 6px);
+  top: -20px;
+}
+.map .pin.right::after {
+  left: -22px;
+  top: calc(50% - 6px);
+}
+.map .pin.left::after {
+  right: -22px;
+  top: calc(50% - 6px);
+}
+.map .pin.mine::after {
+  background: var(--accent);
+}
+.map .pin .clip {
+  margin-left: 4px;
+}
+.map .pin.bare {
+  padding: 4px 6px;
+}
+.map .pin.bare .clip {
+  display: none;
+}
+.map .pin.bare:hover .clip,
+.map .pin.bare:focus-visible .clip {
+  display: block;
+}
+.map .pin:hover,
+.map .pin:focus-visible {
+  z-index: 8;
+}
+.map .pin.mine {
+  z-index: 6;
+  cursor: grab;
+  font-size: 15px;
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 10px 28px rgba(0, 0, 0, 0.28);
+}
+.map .road {
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 2px 5px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.map .spot,
+.side .num {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-weight: 700;
+  text-align: center;
+  background: var(--chip);
+  color: var(--chipInk);
+}
+.map .spot {
+  z-index: 7;
+  width: 40px;
+  height: 40px;
+  box-shadow: 0 0 0 3px var(--tile);
+}
+.map .spot.on,
+.side .on .num {
+  background: var(--accentInk);
+  color: var(--chipInk);
+}
+.map .tip {
+  position: absolute;
+  z-index: 8;
+  transform: translate(-50%, calc(-100% - 28px));
+  border-radius: 12px;
+  padding: 9px 13px;
+  display: grid;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.map .tip.under {
+  transform: translate(-50%, 30px);
+}
+.tool {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+}
+.scale {
+  width: 116px;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.1;
+}
+.scale i {
+  height: 4px;
+  max-width: 150px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px;
+}
+.side {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 288px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  border-radius: 16px;
+  padding: 18px 16px;
+  z-index: 4;
+}
+.side.low {
+  position: relative;
+  left: 0;
+  top: 0;
+  width: auto;
+  max-height: none;
+  margin: 12px;
+}
+.side .lead {
+  margin: 4px 0 12px;
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.side h3 {
+  margin-bottom: 4px;
+}
+.side .spots {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.side .choice {
+  border-radius: 12px;
+  background: var(--fill);
+}
+.side .choice.on {
+  background: var(--top);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.side .look {
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+}
+.side .look b,
+.side .look .soft,
+.side .link .soft {
+  display: block;
+  line-height: 1.3;
+}
+.side .look .soft,
+.side .link .soft {
+  font-size: 14px;
+}
+.side b {
+  font-weight: 600;
+}
+.side .main {
+  display: block;
+  width: calc(100% - 20px);
+  min-height: 40px;
+  margin: 2px 10px 10px;
+  border-radius: 10px;
+}
+.side .need {
+  width: calc(100% + 16px);
+  min-height: 48px;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.side .need.on {
+  background: var(--fill);
+}
+.side .bar {
+  display: block;
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+.side .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.side .water,
+.side .fine {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.side .fine {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.side .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.side .acts button {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-weight: 500;
+  font-size: 14px;
+  text-align: center;
+}
+.side .part {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+/* Room for two lines, so that a change of speed moves nothing. */
+.side .mining {
+  min-height: 2.8em;
+}
+.side .lead.held {
+  min-height: 63px;
+}
+.side .acts .all {
+  flex-basis: 100%;
+}
+.side .acts button:disabled,
+.tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.side .link {
+  width: calc(100% + 16px);
+  margin: 4px -8px 0;
+  padding: 4px 8px;
+  border-radius: 10px;
+  text-align: left;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.25;
+}
+.side .link > span:nth-child(2) {
+  flex: 1;
+}
+.side .seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.side .seg button {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.side .seg button[aria-pressed='true'] {
+  background: var(--top);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+.side .ore {
+  white-space: nowrap;
+}
+.side .ore::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.here {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  z-index: 9;
+  transform: translateX(-50%);
+  min-height: 48px;
+  padding: 0 28px;
+  border-radius: 14px;
+  background: var(--chip);
+  color: var(--chipInk);
+  font-weight: 700;
+  box-shadow: var(--float);
+}
+.side .keep {
+  margin: -8px 0 18px;
+}
+/* Four choices next to their name. */
+.side .seg.is-tight button {
+  padding: 0 7px;
+  font-size: 13px;
+}
+.side.low .seg button {
+  height: 40px;
+}
+.side .miner {
+  margin-top: 12px;
+}
+.side .need b {
+  white-space: nowrap;
+}
+.side .bar i {
+  transition: width 0.2s;
+}
+@media (max-width: 819px) {
+  .tool {
+    height: 44px;
+    padding: 0 7px;
+  }
+  .scale {
+    width: 70px;
+  }
+}
+.side .link .lack {
+  display: block;
+  font-size: 14px;
+  color: var(--accentInk);
+}
+
+.side h2 {
+  letter-spacing: -0.02em;
+}
+.side .split {
+  align-items: center;
+}
+.side .switch-row {
+  min-height: 44px;
+}

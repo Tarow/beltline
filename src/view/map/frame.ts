@@ -1,0 +1,73 @@
+import type { Point, Viewport } from '../../types';
+import { NODES } from '../../data/world';
+import type { MapFrame } from '../../planner/MapController';
+import type { ViewContext } from '../context';
+
+const MAX_ZOOM = 2.2;
+/** The part of the world that has land on it. */
+const LAND = [
+  { x: -2950, y: -3100 },
+  { x: 4100, y: 2950 },
+];
+
+/** Fits the map in the space the panels leave free. */
+export function frameMap(
+  { state, width, height: windowHeight, narrow }: ViewContext,
+  looking: boolean,
+  /** What to show at first. Null is the whole map. */
+  subject: Point[] | null,
+): MapFrame & { height: number } {
+  const height = narrow ? Math.max(340, Math.round(windowHeight * 0.56)) : windowHeight;
+  const padding = narrow ? { left: 30, right: 30, top: 74, bottom: 84 } : { left: 372, right: 56, top: 76, bottom: 96 };
+  const middle = { x: (padding.left + width - padding.right) / 2, y: (padding.top + height - padding.bottom) / 2 };
+
+  const fitZoom = (w: number, h: number) =>
+    Math.min(MAX_ZOOM, (width - padding.left - padding.right) / w, (height - padding.top - padding.bottom) / h);
+  const minZoom = Math.max(0.03, fitZoom(LAND[1].x - LAND[0].x, LAND[1].y - LAND[0].y)) * 0.75;
+  const clamp = (k: number) => Math.max(minZoom, Math.min(MAX_ZOOM, k));
+  const fit = (points: Point[], minSpan: number): Viewport => {
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const k = clamp(fitZoom(Math.max(minSpan, x1 - x0), Math.max(minSpan, y1 - y0)));
+    return { k, x: middle.x - ((x0 + x1) / 2) * k, y: middle.y - ((y0 + y1) / 2) * k };
+  };
+  const world = () => fit(LAND, 100);
+  const home = () => (subject?.length ? fit(subject, 420) : world());
+  const fitFactory = (at: Point, nodeIndexes: number[]) => fit([at, ...nodeIndexes.map((i) => NODES[i])], 420);
+
+  const view = state.mapView === 'world' ? world() : (state.mapView ?? home());
+  const free = narrow
+    ? { left: 50, right: width - 50, top: 24, bottom: height - 84 }
+    : { left: 370, right: width - 60, top: 36, bottom: height - 90 };
+  const toScreen = (p: Point) => ({ x: view.x + p.x, y: view.y + p.y });
+  const shiftInto = (v: number, low: number, high: number) => Math.max(low - v, Math.min(high - v, 0));
+  return {
+    view,
+    height,
+    middle: { x: middle.x, y: height / 2 },
+    clamp,
+    world,
+    home,
+    fitFactory,
+    isClear: (p) => {
+      const { x, y } = toScreen(p);
+      return x > free.left && x < free.right && y > free.top && y < free.bottom;
+    },
+    isHidden: (p) => {
+      const { x, y } = toScreen(p);
+      return x < (narrow ? 0 : 320) || y > height - 70;
+    },
+    bringIn: (p) => {
+      const { x, y } = toScreen(p);
+      return {
+        k: view.k,
+        x: view.x + shiftInto(x, free.left + 40, free.right - 40),
+        y: view.y + shiftInto(y, free.top + 40, free.bottom - 40),
+      };
+    },
+    free,
+    looking,
+    ore: null,
+  };
+}

@@ -1,0 +1,110 @@
+import { automaticName, type SavedPlan } from '../plan/content';
+import { SEPARATOR } from './fields';
+import { ALL, type Content, type ContentChanges } from './content';
+
+/** One line in the history of a group: who did what to which plan. */
+export interface LogEntry {
+  at: number;
+  /** The name of whoever did it. */
+  by: string;
+  /** Tells people apart who have the same name. */
+  who: string;
+  /** The plan, or 'all' for what belongs to none. */
+  id: string;
+  is: 'plan' | 'all';
+  /** What the plan was called then. */
+  name: string;
+  what: 'added' | 'changed' | 'removed' | 'restored';
+  /** What of it was changed, in the order of the alphabet. */
+  fields: string[];
+}
+export type LoggedChange = Omit<LogEntry, 'at' | 'by' | 'who'>;
+
+/** Changes to the same plan within this time are one line. */
+const SAME_WORK_MS = 10 * 60_000;
+/** A line that is newer than this isn't written again only for its time. */
+const FRESH_MS = 60_000;
+/** Work goes on where it was, even if a few other lines came in between. */
+const LOOK_BACK = 20;
+
+/** What the history calls the parts of a plan. Everything else is about how something is made. Null isn't worth a line. */
+const PARTS: Record<string, string | null> = {
+  name: 'name',
+  site: 'at',
+  nodes: 'at',
+  built: 'built',
+  bring: 'links',
+  split: 'links',
+  partly: 'links',
+  pos: null,
+};
+
+export const nameOf = ({ name, goals }: Pick<SavedPlan, 'name' | 'goals'>) => name || automaticName(goals);
+/** For what belongs to no plan. */
+export const forAll = (what: LogEntry['what'], fields: string[]): LoggedChange => ({
+  id: ALL,
+  is: 'all',
+  name: '',
+  what,
+  fields,
+});
+
+/** For plans that were made what they were at some time. */
+export const describeReturn = (at: number) => forAll('restored', [String(at)]);
+/** The time that the plans were brought back to, or null for any other line. */
+export const returnedTo = ({ is, what, fields }: LogEntry) =>
+  is === 'all' && what === 'restored' && Number(fields[0]) > 0 ? Number(fields[0]) : null;
+
+/** What a change is about, for the history. */
+export function describeChanges(
+  { plans, info }: ContentChanges,
+  before: Content,
+  after: Content,
+  others: string[],
+): LoggedChange[] {
+  const entries = [...plans].flatMap(([id, change]): LoggedChange[] => {
+    const plan = [...after.plans, ...before.plans].find((p) => p.id === id);
+    if (!plan) return [];
+    const keys = change.is === 'changed' ? [...change.set.keys(), ...change.gone] : [];
+    const parts = keys.flatMap((key) => {
+      const [name] = key.split(SEPARATOR);
+      return name in PARTS ? (PARTS[name] ?? []) : 'plan';
+    });
+    if (change.is === 'changed' && !parts.length) return [];
+    return [{ id, is: 'plan', name: nameOf(plan), what: change.is, fields: [...new Set(parts)].sort() }];
+  });
+  const change = info.get(ALL);
+  const isSave = change?.is === 'changed' && (change.set.has('game') || change.gone.includes('game'));
+  const own = [...(isSave ? [after.game ? 'save' : 'noSave'] : []), ...others];
+  return own.length ? [...entries, forAll('changed', own)] : entries;
+}
+
+/**
+ * Where a change belongs in the history: on a line of its own, or together with what the same person did there just now.
+ *
+ * @param log lines that can't be read are null
+ * @returns the place of the line that it replaces, and what to write. Null if the history already says it.
+ */
+export function addToLog(
+  log: (LogEntry | null)[],
+  entry: LogEntry,
+): { replaces: number | null; entry: LogEntry } | null {
+  const age = (e: LogEntry) => entry.at - e.at;
+  const from = Math.max(0, log.length - LOOK_BACK);
+  const place = log.findLastIndex((e, i) => i >= from && e?.id === entry.id);
+  const before = place < 0 ? null : log[place];
+  if (before?.what === 'removed' && entry.what === 'added') entry = { ...entry, what: 'restored' };
+  // What was added or brought back is still being set up. That says it all.
+  const isStart = before?.what === 'added' || before?.what === 'restored';
+  const isSameWork =
+    before?.who === entry.who &&
+    entry.what === 'changed' &&
+    (before.what === 'changed' || (isStart && before.is !== 'all')) &&
+    age(before) >= 0 &&
+    age(before) < SAME_WORK_MS;
+  if (!isSameWork) return { replaces: null, entry };
+  const fields = isStart ? [] : [...new Set([...before.fields, ...entry.fields])].sort();
+  const isKnown = before.name === entry.name && fields.length === before.fields.length;
+  if (isKnown && age(before) < FRESH_MS) return null;
+  return { replaces: place, entry: { ...entry, what: before.what, fields } };
+}

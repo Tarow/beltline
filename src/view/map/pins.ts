@@ -1,0 +1,158 @@
+import type { Point } from '../../types';
+import { itemIcon } from '../../core/catalog';
+import type { MapFrame } from '../../planner/MapController';
+import type { Planner } from '../../planner/Planner';
+import type { Factory } from '../../planner/PlanNetwork';
+import type { ViewContext } from '../context';
+import { saidOf, visitorsOf } from '../people';
+import { paceOf } from '../game/standing';
+import type { MapNode } from './nodes';
+
+type Side = 'up' | 'down' | 'right' | 'left';
+/** A name next to its pin, in map pixels. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+interface Placement {
+  side: Side;
+  box: Box;
+  /** Only the pictures. The name shows on hover and focus. */
+  isBare: boolean;
+}
+/** Where names were on the last redraw, so that they don't jump from side to side. */
+interface Memory {
+  sides: Record<string, Side>;
+  mine: Placement | null;
+  covered: Set<number>;
+}
+/** The pin that can be moved, and what the others do. */
+interface MyPin {
+  id: string | null;
+  isFaint: boolean;
+  /** Said after its name to people who can't see the map. */
+  hint: string;
+  open: (id: string) => void;
+}
+const memories = new WeakMap<Planner, Memory>();
+const OUT_OF_SIGHT = 1000;
+
+const contains = (b: Box, p: Point, marginX: number, marginY: number) =>
+  p.x > b.x - marginX && p.x < b.x + b.width + marginX && p.y > b.y - marginY && p.y < b.y + b.height + marginY;
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+const boxAt = (side: Side, pin: Point, width: number, height: number): Box => {
+  const offset = {
+    up: [-width / 2, -12 - height],
+    down: [-width / 2, 14],
+    right: [16, -height / 2],
+    left: [-16 - width, -height / 2],
+  }[side];
+  return { x: pin.x + offset[0], y: pin.y + offset[1], width, height };
+};
+
+/**
+ * Each name goes on the side of its pin where it hides the least: other pins, suggested places, then nodes in use.
+ * Without a free side, only the pictures stay.
+ */
+export function buildPins(
+  ctx: ViewContext,
+  frame: MapFrame,
+  factories: Factory[],
+  nodes: MapNode[],
+  spots: Point[],
+  mine: MyPin,
+) {
+  const { planner, width } = ctx;
+  const { view, free } = frame;
+  const { isDragging } = planner.map;
+  const memory = memories.get(planner) ?? { sides: {}, mine: null, covered: new Set() };
+  memories.set(planner, memory);
+  const covered = isDragging ? memory.covered : new Set<number>();
+  const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
+  const placed = factories.flatMap((f) => (f.at ? [{ factory: f, at: toMap(f.at) }] : []));
+  const names: Box[] = [];
+
+  const place = (factory: Factory, at: Point): Placement => {
+    const isMine = factory.id === mine.id;
+    if (isMine && isDragging && memory.mine) {
+      const { side, box, isBare } = memory.mine;
+      return { side, isBare, box: boxAt(side, at, box.width, box.height) };
+    }
+    const height = isMine ? 46 : 38;
+    const own = new Set(factory.nodes);
+    const badness = (b: Box) => {
+      const x = view.x + b.x;
+      const y = view.y + b.y;
+      const isInSight =
+        x >= free.left - 50 && x + b.width <= width - 8 && y >= free.top - 20 && y + b.height <= free.bottom + 20;
+      let sum = isInSight ? 0 : OUT_OF_SIGHT;
+      sum += 60 * placed.filter((o) => o.factory !== factory && contains(b, o.at, 9, 9)).length;
+      sum += 60 * spots.filter((s) => contains(b, s, 20, 20)).length;
+      sum += 60 * names.filter((n) => overlaps(b, n)).length;
+      nodes.forEach((n) => {
+        const isOwn = isMine ? n.isOn : own.has(n.index);
+        if (contains(b, n, 15, 17)) sum += isOwn ? 20 : 1;
+        else if (contains(b, n, 20, 22)) sum += isOwn ? 0.6 : 0.1;
+      });
+      return sum;
+    };
+    const best = (nameWidth: number) =>
+      (['up', 'down', 'right', 'left'] as const)
+        .map((side) => {
+          const box = boxAt(side, at, nameWidth, height);
+          // A name stays on its side until another is clearly better.
+          return { side, box, cost: badness(box) - (memory.sides[factory.id] === side ? 4 : 0) };
+        })
+        .reduce((a, b) => (b.cost < a.cost ? b : a));
+    const icons = Math.min(2, factory.products.length) * (isMine ? 32 : 30);
+    const named = best(Math.min(200, 26 + icons + factory.name.length * 8.4));
+    const bare = named.cost % OUT_OF_SIGHT >= 20 ? best(14 + icons) : named;
+    return bare.cost < named.cost ? { ...bare, isBare: true } : { ...named, isBare: false };
+  };
+
+  const pins = placed.map(({ factory, at }) => {
+    const isMine = factory.id === mine.id;
+    const placement = place(factory, at);
+    const visitors = visitorsOf(ctx, factory.id);
+    names.push(placement.box);
+    memory.sides[factory.id] = placement.side;
+    if (isMine) {
+      memory.mine = placement;
+      if (!isDragging)
+        nodes.filter((n) => n.isOn && contains(placement.box, n, 15, 17)).forEach((n) => covered.add(n.index));
+    }
+    return {
+      id: factory.id,
+      ...at,
+      name: factory.name,
+      icons: factory.products.slice(0, 2).map(itemIcon),
+      isMine,
+      visitors,
+      isPlan: !isMine && !!factory.plan,
+      pace: paceOf(factory.running),
+      side: placement.side,
+      isBare: placement.isBare,
+      isFaint: isMine && mine.isFaint,
+      label:
+        (isMine ? `${factory.name}, ${mine.hint}` : `Open ${factory.name}${factory.plan ? ', a plan' : ''}`) +
+        saidOf(visitors),
+      open: () => {
+        if (!isMine) mine.open(factory.id);
+      },
+      reveal: (e: FocusEvent) => planner.map.revealFocused(e, at),
+      nudge: (dx: number, dy: number) => {
+        if (isMine) planner.map.nudge(dx, dy);
+      },
+    };
+  });
+  memory.covered = covered;
+  return {
+    pins,
+    /** Nodes of this factory that its name still hides. They go on top, so they can be selected. */
+    covered,
+  };
+}

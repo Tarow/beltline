@@ -1,0 +1,316 @@
+/* The places of the app, and below them where this is */
+.main-nav,
+.page-header {
+  flex: none;
+  position: relative;
+  box-sizing: border-box;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+}
+.main-nav {
+  z-index: 8;
+  justify-content: space-between;
+  padding: 6px 12px 0;
+}
+.main-nav nav {
+  display: flex;
+  gap: 4px;
+}
+.main-nav nav a {
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--soft);
+  text-decoration: none;
+}
+.main-nav nav a[aria-current] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  border-radius: 9px 9px 0 0;
+}
+.page-header {
+  z-index: 7;
+  min-height: 48px;
+  padding: 4px 12px;
+  gap: 4px 16px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.where,
+.header-actions {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.header-actions {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
+.where nav {
+  flex: none;
+}
+.parent {
+  max-width: 220px;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--soft);
+  font-weight: 500;
+  text-decoration: none;
+}
+.page-name {
+  min-width: 0;
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.fp a:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Only takes the focus so that screen readers say where this is. */
+.page-name:focus {
+  outline: 0;
+}
+.tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+.tab {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-weight: 500;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.tab[aria-pressed='true'] {
+  background: var(--fill);
+  color: var(--ink);
+}
+.share-button {
+  flex: none;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: 9px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* On a small screen the places are at the bottom, where a thumb reaches them */
+.is-narrow .main-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--nav);
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.is-narrow .main-nav nav {
+  flex: 1;
+  gap: 0;
+}
+.is-narrow .main-nav nav a {
+  flex: 1;
+  height: var(--nav);
+  padding: 0 4px;
+  border-radius: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  font-size: 13px;
+}
+.is-narrow .main-nav nav a[aria-current] {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.is-narrow .page-header {
+  flex-wrap: wrap;
+  border-top: 0;
+}
+.is-narrow .screen {
+  isolation: isolate;
+}
+/* Not on a phone held sideways, where it would leave too little. */
+@media (min-height: 600px) {
+  .is-narrow .page-header {
+    position: sticky;
+    top: 0;
+  }
+  .fp.is-narrow {
+    scroll-padding-top: 120px;
+  }
+}
+.is-narrow .where {
+  flex: 1 1 120px;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.is-narrow .where nav {
+  flex: 1 0 100%;
+}
+.is-narrow .parent {
+  width: fit-content;
+  max-width: 100%;
+  height: 40px;
+}
+.is-narrow .page-name {
+  flex: 0 1 auto;
+}
+.is-narrow .header-actions {
+  flex: none;
+  flex-wrap: wrap;
+  align-self: flex-end;
+}
+.is-narrow .header-actions .icon-button,
+.is-narrow .tab {
+  height: 40px;
+}
+.is-narrow .tabs {
+  order: 1;
+  flex: 1 0 100%;
+}
+.is-narrow .tab {
+  flex: 1 1 auto;
+  padding: 0 6px;
+  text-align: center;
+}
+
+/* A button with more behind it */
+.menu {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.menu-button {
+  width: 32px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+}
+.menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 9;
+  width: max-content;
+  min-width: 180px;
+  max-width: 260px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+}
+.where .menu-list {
+  right: auto;
+  left: -120px;
+}
+.menu-list button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+/* A page of its own, without a map or a chart */
+.page {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px max(24px, calc((100% - 720px) / 2)) 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.is-narrow .page {
+  height: auto;
+  /* Or a menu at the bottom would be cut off. */
+  overflow: visible;
+  padding: 16px 12px;
+}
+.page > * {
+  flex: none;
+}
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.page-actions button {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.page > .page-actions .filled {
+  background: var(--panel);
+}
+.page-actions .primary {
+  font-weight: 600;
+}
+.page-note {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+.page-note.has-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 14px;
+}
+.page-note button {
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.page-card {
+  border-radius: 16px;
+  padding: 16px 18px;
+}
+.page-card > .soft {
+  margin-bottom: 8px;
+}
+.page-card .setting {
+  min-height: 46px;
+}
+.page-card .page-actions + p {
+  margin: 10px 0 0;
+}
+.page-card.is-row {
+  align-items: center;
+}
+.credits {
+  font-size: 13px;
+  text-align: center;
+}
+.credits a {
+  color: inherit;
+}

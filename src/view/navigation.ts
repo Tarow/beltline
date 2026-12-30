@@ -1,0 +1,119 @@
+import type { Page, Tab } from '../planner/state';
+import type { Planner } from '../planner/Planner';
+import { writeRoute, type Route } from '../planner/routes';
+import type { ViewContext } from './context';
+import { buildCompany, TIGHT_WIDTH } from './people';
+import { listPlanActions } from './plans';
+
+const TABS: [Tab, string][] = [
+  ['flow', 'Flowchart'],
+  ['list', 'Build list'],
+  ['map', 'Location'],
+];
+const PAGE_NAMES: Record<Page, string> = {
+  plans: 'Plans',
+  settings: 'Settings',
+  missing: "This isn't here",
+};
+
+const linkTo = (planner: Planner, name: string, route: Route) => ({
+  name,
+  address: writeRoute(route),
+  go: () => void planner.router.visit(route),
+});
+
+/** The places of the app, which are always in sight, and who else is here. */
+export function buildNav(ctx: ViewContext) {
+  const { planner, state } = ctx;
+  const place = state.page ?? 'plans';
+  return {
+    links: [
+      {
+        ...linkTo(planner, PAGE_NAMES.plans, { at: 'plans', group: planner.groupId }),
+        icon: 'plans' as const,
+        isOn: place === 'plans',
+      },
+      {
+        ...linkTo(planner, PAGE_NAMES.settings, { at: 'settings' }),
+        icon: 'gear' as const,
+        isOn: place === 'settings',
+      },
+    ],
+    company: buildCompany(ctx),
+  };
+}
+
+/** Where this is, the ways to look at it, and what can be done with it. */
+export function buildHeader(ctx: ViewContext) {
+  const { planner, state, tab } = ctx;
+  const { page, planId } = state;
+  const { group } = planner;
+  const open = planner.sharing?.open;
+  const plansName = open?.name ?? PAGE_NAMES.plans;
+  const isList = page === 'plans';
+  const name = isList ? plansName : page ? PAGE_NAMES[page] : planner.planName;
+
+  const listMore = () => {
+    if (!page) return state.shared ? null : listPlanActions(planner, planId, planner.planName);
+    // Only a server keeps a history.
+    if (!isList || !open || !group) return null;
+    return [
+      { name: 'History', run: () => void planner.history?.open() },
+      { name: 'Leave these plans', run: () => group.ask('leave') },
+    ];
+  };
+  const share = () => {
+    if (!page) return { label: 'Share', run: () => void planner.library.share() };
+    return isList && group ? { label: open ? 'Invite' : 'Plan together', run: () => group.ask() } : null;
+  };
+  /** The button is disabled after the last step. */
+  const travel = (go: () => void, other: string) => () => {
+    go();
+    planner.focus.rescue(`[aria-label=${other}]`);
+  };
+  const choices = listMore();
+  return {
+    parent: page ? null : linkTo(planner, plansName, { at: 'plans', group: planner.groupId }),
+    name,
+    groups: isList ? buildGroups(ctx) : null,
+    tabs: page
+      ? []
+      : TABS.map(([planTab, tabName]) => ({
+          name: tabName,
+          isOn: tab === planTab,
+          go: () =>
+            // On a small screen the open settings would hide what was asked for.
+            planner.setState({
+              tab: planTab,
+              hover: null,
+              setupOpen: false,
+              ...(planTab === 'map' ? { open: null } : {}),
+            }),
+        })),
+    more: choices && { label: `More for ${name}`, choices },
+    hasUndo: !page,
+    undo: planner.canUndo ? travel(() => planner.undo(), 'Redo') : null,
+    redo: planner.canRedo ? travel(() => planner.redo(), 'Undo') : null,
+    share: share(),
+    isTight: ctx.width < TIGHT_WIDTH,
+  };
+}
+
+/** The way to the plans of other groups. Null in the version of the app without a server. */
+function buildGroups({ planner, state }: ViewContext) {
+  const { sharing, group } = planner;
+  if (!sharing || !group) return null;
+  const { open } = sharing;
+  const others = [
+    ...(open ? [{ id: null, name: 'My plans' }] : []),
+    ...sharing.groups.filter((g) => g.id !== open?.id),
+  ];
+  return {
+    /** While others are on their way. */
+    note: state.sharingForm.isBusy && !state.dialog ? 'Opening the plans.' : '',
+    choices: [
+      ...others.map(({ id, name }) => ({ name, run: () => void group.switchTo(id) })),
+      { name: 'Join with a link', run: () => planner.openDialog('open', 'input') },
+    ],
+  };
+}

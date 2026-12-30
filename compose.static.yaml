@@ -1,0 +1,12 @@
+# The app alone, without shared plans: docker compose -f compose.static.yaml up -d
+name: beltline-static
+services:
+  planner:
+    image: ghcr.io/tarow/beltline:latest-static
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Only reachable from this machine. Leave it out if the reverse proxy is in the same Docker network.
+    ports:
+      - 127.0.0.1:8080:8080

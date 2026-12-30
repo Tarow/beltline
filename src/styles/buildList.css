@@ -1,0 +1,246 @@
+.list-page {
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 12px 24px 32px 316px;
+}
+.list-page.has-details {
+  padding-right: 404px;
+}
+.is-narrow .list-page {
+  height: auto;
+  padding: 8px 14px 32px;
+}
+.build-list {
+  container-type: inline-size;
+  border-radius: 16px;
+  padding: 8px;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.list-progress {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 12px 14px;
+}
+.list-progress h2 {
+  font-size: 18px;
+  white-space: nowrap;
+}
+.progress-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  border-radius: 4px;
+  transition: width 0.25s;
+}
+
+.carry {
+  background: var(--fill);
+  border-radius: 12px;
+  margin: 0 4px 10px;
+}
+.carry-toggle {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.carry-toggle[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.carry-content {
+  padding: 2px 14px 14px;
+}
+.carry-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  align-content: start;
+  gap: 2px 12px;
+  padding: 10px 0;
+}
+.is-narrow .carry-items {
+  grid-template-columns: repeat(2, 1fr);
+}
+/* The next step can need more or fewer parts, so this keeps the list below from moving much. */
+.carry-items.is-short {
+  min-height: 96px;
+}
+.is-narrow .carry-items.is-short {
+  min-height: 168px;
+}
+.carry-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  line-height: 1.25;
+}
+.carry-item.is-done {
+  opacity: 0.45;
+}
+
+.sources-title {
+  padding: 6px 12px 4px;
+  font-weight: 500;
+}
+.sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 2px;
+  padding-bottom: 12px;
+}
+.source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.source-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  border-radius: 12px;
+  padding: 6px 12px 6px 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.source-rate {
+  font-weight: 400;
+}
+/* Parts that are brought in have nothing to build, but line up with the rest. */
+.no-tick {
+  flex: none;
+  width: 44px;
+}
+
+.steps-header {
+  display: flex;
+  gap: 12px;
+  padding: 6px 12px 4px 54px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.steps-header span:nth-child(1) {
+  flex: 1 1 0;
+  padding-left: 60px;
+  margin-left: -60px;
+}
+.steps-header span:nth-child(2) {
+  flex: 1 1 220px;
+}
+.steps-header span:nth-child(3) {
+  min-width: 130px;
+  text-align: right;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 12px;
+}
+.step.is-open {
+  background: var(--fill);
+}
+.step-tick {
+  flex: none;
+  width: 44px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+}
+.tick-box {
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 2px solid var(--off);
+  color: var(--panel);
+  display: grid;
+  place-items: center;
+}
+.is-built > .step-tick .tick-box {
+  border-color: var(--good);
+  background: var(--good);
+}
+.step-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  border-radius: 12px;
+  padding: 6px 12px 6px 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.is-built > .step-main > .item-icon,
+.is-built > .source-main > .item-icon {
+  opacity: 0.5;
+}
+.is-built .step-name {
+  color: var(--soft);
+}
+.step-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.step-needs {
+  flex: 1 1 220px;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.step-rate {
+  flex: none;
+  min-width: 118px;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+/* The only column left lines up with the title above the raw materials. */
+.is-narrow .steps-header {
+  padding-left: 12px;
+}
+.is-narrow .steps-header span {
+  padding-left: 0;
+  margin-left: 0;
+}
+/* No room next to the name, so what a step needs goes below it. */
+.is-narrow .step-needs {
+  order: 3;
+  flex-basis: 100%;
+  padding-left: 54px;
+}
+.is-narrow .step-rate {
+  min-width: 0;
+}
+@container (max-width: 660px) {
+  .steps-header span:nth-child(2) {
+    display: none;
+  }
+  .step-needs {
+    order: 3;
+    flex-basis: 100%;
+    padding-left: 54px;
+  }
+}
+.part-amount {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}

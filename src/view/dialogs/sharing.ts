@@ -1,0 +1,69 @@
+import { ownAddress } from '../../planner/address';
+import type { ViewContext } from '../context';
+
+/** Sending a plan to someone else, or all plans to another browser. */
+export function buildShare({ planner, state }: ViewContext) {
+  const { shareCode: code, shareNote: note, dialog } = state;
+  const isAll = dialog === 'shareAll';
+  const isLink = !isAll && !!ownAddress();
+  const explain = () => {
+    if (isAll)
+      return 'Keep this text somewhere safe. To get everything back, paste it under Plans, Open a link or file.';
+    if (isLink)
+      return 'Anyone with the link can open their own copy. Your plan stays as it is, and later changes need a new link.';
+    return "The planner isn't on its own web address yet, so this copies the plan as text. To open it, paste it under Plans, Open a link or file.";
+  };
+  const canSend = isLink && !!code && typeof navigator.share === 'function';
+  return {
+    title: isAll ? 'Copy everything' : 'Share this plan',
+    text: explain(),
+    code,
+    note,
+    copyLabel: isLink ? 'Copy link' : 'Copy text',
+    /** @param field shows the code. Older browsers copy from there. */
+    copy: async (field: HTMLInputElement | null) => {
+      const isCopied = await copyText(code, field);
+      planner.setState({ shareNote: isCopied ? 'Copied.' : 'Press Ctrl+C or Cmd+C to copy the selected text.' });
+    },
+    send: canSend
+      ? () => {
+          // Closing the system's share sheet counts as an error, but nothing is wrong.
+          navigator.share({ title: planner.planName, url: code }).catch(() => {});
+        }
+      : null,
+  };
+}
+
+export async function copyText(text: string, field: HTMLInputElement | null) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Not allowed inside another page. The old way still can be.
+    if (!field) return false;
+    field.focus();
+    field.select();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    }
+  }
+}
+
+export function buildOpenPlan({ planner, state }: ViewContext) {
+  const { library } = planner;
+  return {
+    title: state.page === 'settings' ? 'Open a backup' : 'Open a link or file',
+    isBackup: state.page === 'settings',
+    /** Pasting works for invites too, where plans can be shared. */
+    hint: planner.sharing
+      ? 'Paste a plan link, an invite link, or a plan you copied as text.'
+      : 'Paste a plan link, or a plan you copied as text.',
+    text: state.openText,
+    error: state.openError,
+    type: (text: string) => planner.setState({ openText: text, openError: '' }),
+    open: () => void library.openText(planner.state.openText),
+    openFile: (file: File) => void library.openFile(file),
+  };
+}

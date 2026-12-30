@@ -1,0 +1,139 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** Any error in the console fails the test. */
+const watchErrors = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  return errors;
+};
+/** On a phone the settings are folded away. */
+const openSetup = async (page: Page) => {
+  const summary = page.locator('.setup-summary');
+  if (await summary.isVisible()) await summary.click();
+};
+
+const goTo = (page: Page, place: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: place }).click();
+
+let errors: string[];
+test.beforeEach(async ({ page }) => {
+  errors = watchErrors(page);
+  await page.goto('/');
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+test('a plan is still there after loading the page again', async ({ page }) => {
+  await openSetup(page);
+  const motor = page.getByRole('textbox', { name: 'Motor a minute' });
+  await motor.fill('35');
+  await motor.press('Enter');
+  await page.reload();
+  await openSetup(page);
+  await expect(motor).toHaveValue('35');
+});
+
+test('a link opens the same plan somewhere else, and it is only kept when asked', async ({ page, browser }) => {
+  await openSetup(page);
+  const motor = (p: Page) => p.getByRole('textbox', { name: 'Motor a minute' });
+  await motor(page).fill('42');
+  await motor(page).press('Enter');
+  await page.getByRole('button', { name: 'Share' }).click();
+  const field = page.getByRole('textbox', { name: 'Share this plan' });
+  await expect(field).toHaveValue(/#plan=/);
+
+  const friend = await browser.newPage();
+  await friend.goto(await field.inputValue());
+  await expect(friend.getByText('Shared plan')).toBeVisible();
+  await openSetup(friend);
+  await expect(motor(friend)).toHaveValue('42');
+  await friend.getByRole('button', { name: 'Keep a copy' }).click();
+  await expect(friend.getByText('Shared plan')).toBeHidden();
+  await friend.reload();
+  await openSetup(friend);
+  await expect(motor(friend)).toHaveValue('42');
+  await friend.close();
+});
+
+test('all plans go into a file and come back from it', async ({ page, browser }) => {
+  await goTo(page, 'Plans');
+  await page.getByRole('button', { name: 'New plan' }).click();
+  await page.getByRole('textbox', { name: 'Search products' }).fill('computer');
+  await page.keyboard.press('Enter');
+  await goTo(page, 'Settings');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save a backup' }).click();
+  const file = await (await download).path();
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await other.goto('/');
+  await goTo(other, 'Plans');
+  await other.getByRole('button', { name: 'Open a link or file' }).click();
+  await other.locator('input[type=file]').setInputFiles({
+    name: 'factory-plans.json',
+    mimeType: 'application/json',
+    buffer: await (await import('node:fs/promises')).readFile(file),
+  });
+  await expect(other.getByText('Added 2 plans.')).toBeVisible();
+  await context.close();
+});
+
+test('a card can be dragged, and undo puts it back', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'On a phone a card is held first');
+  const card = page.locator('[data-card=concrete]');
+  await expect(card).toBeVisible();
+  // The chart glides into the room that the header leaves.
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().flatMap((a) => (a instanceof CSSTransition ? a.finished : []))),
+  );
+  const before = (await card.boundingBox())!;
+  await page.mouse.move(before.x + 20, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 80, before.y + 140, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await card.boundingBox())!.y).toBeGreaterThan(before.y + 80);
+  await expect(page.getByRole('complementary'), 'the drag is not a click').toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => Math.round((await card.boundingBox())!.y)).toBe(Math.round(before.y));
+});
+
+test('a plan can be taken off the map, and undo puts it back', async ({ page }) => {
+  await page.getByRole('button', { name: 'Location', exact: true }).click();
+  await page.getByRole('button', { name: /^Spot 1,/ }).click();
+  await page.getByRole('button', { name: 'Build here' }).click();
+  const pin = page.locator('[data-pin=mine]');
+  await expect(pin).toBeVisible();
+  await page.getByRole('button', { name: 'Remove from the map' }).click();
+  await expect(pin).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Where to build?' })).toBeVisible();
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect(pin).toBeVisible();
+});
+
+test('the map suggests a place, builds there and keeps it', async ({ page }) => {
+  await page.getByRole('button', { name: 'Location', exact: true }).click();
+  await page.getByRole('button', { name: /^Spot 1,/ }).click();
+  await page.getByRole('button', { name: 'Build here' }).click();
+  await expect(page.locator('[data-pin=mine]')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Raw materials' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Location', exact: true }).click();
+  await expect(page.locator('[data-pin=mine]')).toBeVisible();
+});
+
+test('nothing is wider than the screen', async ({ page }) => {
+  for (const tab of ['Flowchart', 'Build list', 'Location']) {
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test('without a server nothing asks to plan together', async ({ page }) => {
+  await goTo(page, 'Plans');
+  await expect(page.getByRole('button', { name: 'New plan' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Plan together' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Other plans' })).toBeHidden();
+});

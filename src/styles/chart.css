@@ -1,0 +1,153 @@
+.chart {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background-image: radial-gradient(circle, var(--dots) 1.2px, transparent 1.6px);
+}
+.chart-content {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.chart-content.glides {
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.belts {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.belts-all {
+  opacity: 0.85;
+  transition: opacity 0.16s;
+}
+.belts-all.is-dimmed {
+  opacity: 0.14;
+}
+.belt-flow {
+  stroke-dasharray: 2 14;
+  animation: belt-flow 0.7s linear infinite;
+}
+@keyframes belt-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.belt-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: var(--panel);
+  color: var(--accentInk);
+  box-shadow: inset 0 0 0 1px var(--accentInk);
+  border-radius: 7px;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  pointer-events: none;
+  white-space: nowrap;
+  text-align: center;
+}
+.belt-label.is-strong {
+  background: var(--chip);
+  color: var(--chipInk);
+  box-shadow: none;
+}
+
+/* The size has to match CARD_WIDTH and CARD_HEIGHT in chart/layout.ts. */
+.card {
+  position: absolute;
+  width: 138px;
+  height: 124px;
+  box-sizing: border-box;
+  padding: 8px 11px 10px;
+  border-radius: 12px;
+  background: var(--tile);
+  box-shadow: var(--lift);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  touch-action: none;
+  transition:
+    opacity 0.16s,
+    box-shadow 0.16s,
+    left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.card.is-leftover {
+  background: var(--panel);
+}
+.card.is-faded {
+  opacity: 0.3;
+}
+.card.is-goal {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--lift);
+}
+.card.is-focused {
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.card.is-held {
+  z-index: 3;
+  transition: none;
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 18px 40px rgba(0, 0, 0, 0.28);
+}
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+.card-top .item-icon {
+  margin-left: -4px;
+  transform-origin: 0 0;
+}
+.card.is-cramped .item-icon {
+  transform: scale(0.72);
+  margin-bottom: -16px;
+}
+.card-rate {
+  text-align: right;
+  line-height: 1.15;
+  padding-top: 5px;
+}
+.card-rate .soft {
+  font-size: 13px;
+}
+.card-rate .strong {
+  font-size: 16px;
+}
+.card-name {
+  display: block;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.card-note {
+  display: block;
+  font-size: 14px;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+.card-built {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--good);
+  color: var(--panel);
+  display: grid;
+  place-items: center;
+}

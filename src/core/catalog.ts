@@ -1,0 +1,104 @@
+import { ITEMS, MACHINES, RAWS, RECIPES } from '../data/recipes';
+import type { Incoming, ItemId, Recipe, Unlocked } from '../types';
+
+/** For keys that come from links and files, where `constructor` or `__proto__` must not count as an item. */
+export const hasKey = (record: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(record, key);
+
+const SPRITE_COLUMNS = 13;
+const spritePosition = (index: number) => {
+  const percent = (n: number) => `${(n * 100) / (SPRITE_COLUMNS - 1)}%`;
+  return `${percent(index % SPRITE_COLUMNS)} ${percent(Math.floor(index / SPRITE_COLUMNS))}`;
+};
+
+export const itemName = (id: ItemId) => ITEMS[id][0];
+/** CSS background position of the item's picture in the sprite sheet. */
+export const itemIcon = (id: ItemId) => spritePosition(ITEMS[id][1]);
+export const isFluid = (id: ItemId) => ITEMS[id][2] === 1;
+export const machineIcon = (machine: string) => spritePosition(MACHINES[machine][0]);
+
+const RAW_IDS = new Set(RAWS);
+const WASTE_IDS = new Set(['uraniumwaste', 'plutoniumwaste']);
+export const isRaw = (id: ItemId) => RAW_IDS.has(id);
+
+export const ALL_RECIPES: Recipe[] = RECIPES.map(([name, machine, alt, item, out, ins, by, power]) => ({
+  name,
+  machine,
+  alt: !!alt,
+  item,
+  out,
+  ins,
+  by,
+  // Only machines without a fixed power draw take it from the recipe.
+  power: MACHINES[machine][1] || power,
+}));
+export const ALTERNATES = ALL_RECIPES.filter((r) => r.alt);
+/** The alternate recipes among these names, whoever wrote them down. */
+export const cleanUnlocked = (names: Record<string, unknown>): Unlocked =>
+  Object.fromEntries(ALTERNATES.filter((r) => hasKey(names, r.name) && names[r.name]).map((r) => [r.name, 1]));
+export const RECIPE_BY_NAME: Record<string, Recipe> = Object.fromEntries(ALL_RECIPES.map((r) => [r.name, r]));
+export const isUnpackaging = (r: Recipe) => r.name.startsWith('Unpackage');
+
+export const RECIPES_BY_ITEM: Record<ItemId, Recipe[]> = {};
+ALL_RECIPES.forEach((r) => (RECIPES_BY_ITEM[r.item] ??= []).push(r));
+// A few things only ever come out as a second product: make them with that recipe, and the first product becomes the extra.
+ALL_RECIPES.forEach((r) =>
+  Object.keys(r.by).forEach((id) => {
+    if (RECIPES_BY_ITEM[id] || isRaw(id)) return;
+    const by = { ...r.by, [r.item]: r.out };
+    delete by[id];
+    RECIPES_BY_ITEM[id] = [{ ...r, item: id, out: r.by[id], by }];
+  }),
+);
+
+/** The recipe each item is made with unless another is picked. Its keys are all the items that can be made. */
+export const DEFAULT_RECIPE: Record<ItemId, Recipe> = {};
+Object.entries(RECIPES_BY_ITEM).forEach(([id, recipes]) => {
+  if (isRaw(id)) return;
+  DEFAULT_RECIPE[id] =
+    recipes.find((r) => r.name === itemName(id)) ?? recipes.find((r) => !r.alt && !isUnpackaging(r)) ?? recipes[0];
+});
+DEFAULT_RECIPE.biomass = RECIPE_BY_NAME['Biomass (Wood)'];
+DEFAULT_RECIPE.powershard = RECIPE_BY_NAME['Power Shard (1)'];
+
+/** Where a part comes from that this plan doesn't make. */
+export const sourceLabel = (id: ItemId, imports: Incoming) => {
+  if (imports[id] && typeof imports[id] !== 'number') return 'Brought in';
+  if (isRaw(id)) return isFluid(id) ? 'From extractors' : 'From miners';
+  return WASTE_IDS.has(id) ? 'Nuclear waste' : 'Gathered';
+};
+
+const SPACE_ELEVATOR_PARTS = new Set([
+  'Smart Plating',
+  'Versatile Framework',
+  'Automated Wiring',
+  'Modular Engine',
+  'Adaptive Control Unit',
+  'Assembly Director System',
+  'Magnetic Field Generator',
+  'Nuclear Pasta',
+  'Thermal Propulsion Rocket',
+  'Biochemical Sculptor',
+  'AI Expansion Server',
+  'Ballistic Warp Drive',
+]);
+const SUPPLIES =
+  /Nobelisk|Rebar|Ammo|Powder$|Protein|Biomass|Solid Biofuel|Fabric|Filter|Capsule|Portable Miner|Power Shard|Alien Power/;
+const PACKAGED = /^Packaged|^Empty|Fuel Rod/;
+const PROCESSED =
+  /Ingot|Scrap|^Concrete$|^Silica$|Quartz Crystal|^Plastic$|^Rubber$|Polymer|Coke|Compacted|Diamonds|Reanimated|Pellet|Uranium|Ficsonium$|Copper Powder|Crystal$/;
+
+/** The groups in the product picker, in the order they are shown. */
+export const CATEGORIES = [
+  'Parts',
+  'Space Elevator parts',
+  'Raw processing',
+  'Fluids, fuels and packaging',
+  'Ammo and supplies',
+] as const;
+export const categoryOf = (id: ItemId): (typeof CATEGORIES)[number] => {
+  const name = itemName(id);
+  if (SPACE_ELEVATOR_PARTS.has(name)) return 'Space Elevator parts';
+  if (SUPPLIES.test(name) && name !== 'Copper Powder') return 'Ammo and supplies';
+  if (isFluid(id) || PACKAGED.test(name)) return 'Fluids, fuels and packaging';
+  return PROCESSED.test(name) ? 'Raw processing' : 'Parts';
+};
