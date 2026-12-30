@@ -12,6 +12,7 @@ export class FocusKeeper {
   /** What had the focus last. */
   private last: Element | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private rescueTimer: ReturnType<typeof setTimeout> | undefined;
 
   attach(root: HTMLElement | null) {
     this.root?.removeEventListener('focusin', this.remember);
@@ -27,7 +28,7 @@ export class FocusKeeper {
       this.timer = undefined;
       if (this.last?.isConnected && !this.last.matches(':disabled')) return;
       this.last = null;
-      this.rescue();
+      this.fallBack();
     }, AFTER_REDRAW_MS);
   }
 
@@ -46,13 +47,13 @@ export class FocusKeeper {
     const origin = this.origin;
     this.origin = null;
     if (!(origin instanceof HTMLElement)) {
-      this.rescue('.page-name');
+      this.fallBack('.page-name');
       return;
     }
     setTimeout(() => {
       if (origin.isConnected) focus(origin);
       // It went away together with the panel.
-      else this.rescue('.page-name');
+      else this.fallBack('.page-name');
     }, 0);
   }
 
@@ -73,7 +74,9 @@ export class FocusKeeper {
    * always an open dialog, and the name of the page if there is nothing else.
    */
   rescue(selector?: string) {
-    setTimeout(() => {
+    clearTimeout(this.rescueTimer);
+    this.rescueTimer = setTimeout(() => {
+      this.rescueTimer = undefined;
       if (!this.root) return;
       const active = document.activeElement;
       const isLost = !active || active === document.body || (active as HTMLButtonElement).disabled;
@@ -82,6 +85,10 @@ export class FocusKeeper {
       const target = find('[role=dialog]') ?? find(selector ?? 'aside') ?? find('.page-name');
       if (target) focus(target);
     }, AFTER_REDRAW_MS);
+  }
+  /** Unless a better place is already known. */
+  private fallBack(selector?: string) {
+    if (!this.rescueTimer) this.rescue(selector);
   }
 }
 

@@ -85,16 +85,16 @@ describe('the app', () => {
     planner.setAmount(1, 2);
     await expect.poll(() => screen.getByRole('textbox', { name: 'Motor a minute' })).toHaveProperty('value', '2');
     await press(screen.getAllByRole('button', { name: 'Make less' })[1]);
-    expect(focused().getAttribute('aria-label')).toBe('Change product, now Motor');
+    await expect.poll(() => focused().getAttribute('aria-label')).toBe('Change product, now Motor');
     planner.setState({ past: planner.state.past.slice(-1) });
     await expect.poll(() => planner.canUndo).toBe(true);
     await press(button('Undo'));
-    expect(focused().getAttribute('aria-label')).toBe('Redo');
+    await expect.poll(() => focused().getAttribute('aria-label')).toBe('Redo');
     await user.click(button(/^Iron Rod,/));
     const details = within(screen.getByRole('complementary', { name: 'Details' }));
     await press(details.getAllByRole('button', { name: /Screws/ })[0]);
     expect(screen.getByRole('heading', { name: 'Screws' })).toBeTruthy();
-    expect(focused().tagName).toBe('ASIDE');
+    await expect.poll(() => focused().tagName).toBe('ASIDE');
   });
 
   test('the page takes the focus when nothing else is left to take it', async () => {
@@ -108,13 +108,13 @@ describe('the app', () => {
     await press(button(/^Power,/));
     await user.keyboard('{Escape}');
     await press(within(screen.getByRole('complementary', { name: 'Details' })).getByRole('button', { name: 'Close' }));
-    expect(isLost(), 'after the details').toBe(false);
+    await expect.poll(isLost, { message: 'after the details' }).toBe(false);
     planner.map.show();
     planner.map.place({ x: 0, y: 0 });
     await press(await screen.findByRole('button', { name: 'Remove from the map' }));
     await press(document.querySelector<HTMLElement>('.toast-action')!);
     expect(planner.state.site).not.toBeNull();
-    expect(isLost(), 'after undoing on the map').toBe(false);
+    await expect.poll(isLost, { message: 'after undoing on the map' }).toBe(false);
   });
 
   test('the focus finds a place whenever what had it goes away, also later', async () => {
@@ -126,10 +126,10 @@ describe('the app', () => {
     const focused = () => document.activeElement!.className;
     await press(button(/^Heavy Modular Frame, 4/), '{ArrowDown}');
     await press(button('Tidy up'));
-    expect(focused()).toContain('page-name');
+    await expect.poll(focused).toContain('page-name');
     planner.visit({ name: 'x', goals: [{ id: 'ironrod', text: '60' }] });
     await press(await screen.findByRole('button', { name: 'Keep a copy' }));
-    expect(focused()).toContain('page-name');
+    await expect.poll(focused).toContain('page-name');
     const share = button('Share');
     share.focus();
     await new Promise((resolve) => setTimeout(resolve, 200));

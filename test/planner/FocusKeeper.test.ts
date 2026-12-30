@@ -29,3 +29,22 @@ test('after a dialog, the page takes the focus if the button that opened it is g
   opener.remove();
   await expect.poll(() => document.activeElement?.className).toBe('page-name');
 });
+
+test('a place that someone asks for counts more than the page, whichever comes first', async () => {
+  const setUp = () => {
+    document.body.innerHTML = '<h1 class="page-name" tabindex="-1"></h1><button class="next"></button>';
+    const keeper = new FocusKeeper();
+    keeper.attach(document.body);
+    return keeper;
+  };
+  const focused = () => document.activeElement?.className;
+  const first = setUp();
+  first.leave();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  first.rescue('.next');
+  await expect.poll(focused).toBe('next');
+  const second = setUp();
+  second.rescue('.next');
+  second.leave();
+  await expect.poll(focused).toBe('next');
+});
