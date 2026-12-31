@@ -78,7 +78,8 @@ export const cleanSite = (site: unknown): Point | null => {
   const valid = [x, y].every((n) => Number.isFinite(n) && Math.abs(n as number) < 1e5);
   return valid ? keepOnMap({ x: x as number, y: y as number }) : null;
 };
+/** In the same order for everyone, whoever picked one first. */
 export const cleanNodes = (nodes: unknown): number[] => {
   const isNode = (i: unknown): i is number => Number.isInteger(i) && !!NODES[i as number];
-  return Array.isArray(nodes) ? [...new Set<unknown>(nodes)].filter(isNode) : [];
+  return Array.isArray(nodes) ? [...new Set<unknown>(nodes)].filter(isNode).sort((a, b) => a - b) : [];
 };

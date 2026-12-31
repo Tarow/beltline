@@ -54,6 +54,7 @@ describe('the overview', () => {
     expect(search(' wire')).toEqual({ factories: ['First'], quick: ['Second'] });
     expect(search('MOTORS').quick, 'all of them').toHaveLength(6);
     expect(search('second').quick).toEqual(['Second']);
+    expect(search('copper ore'), 'what goes in counts too').toMatchObject({ factories: ['First'] });
     expect(search('nonsense')).toEqual({ factories: [], quick: [] });
     expect(listOf(planner).emptyText).toContain('nonsense');
   });

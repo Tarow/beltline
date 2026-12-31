@@ -169,6 +169,41 @@
 .map .pin.bare:focus-visible .clip {
   display: block;
 }
+/* Larger than what is seen of it, so that a finger can hit it. */
+.map .pin.dot {
+  z-index: 4;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  background: none;
+  box-shadow: none;
+}
+.map .pin.dot::after {
+  left: 10px;
+  top: 10px;
+}
+.map .pin.dot .clip {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  max-width: 200px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  transform: translateX(-50%);
+  background: var(--tile);
+  box-shadow: var(--float);
+}
+.map .pin.dot:hover .clip,
+.map .pin.dot:focus-visible .clip {
+  display: block;
+}
+.map .pin.dot:hover,
+.map .pin.dot:focus-visible {
+  opacity: 1;
+}
 .map .pin:hover,
 .map .pin:focus-visible {
   z-index: 8;
@@ -387,6 +422,9 @@
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+.side .map-matches {
+  margin-top: 14px;
 }
 .side .part .lead {
   margin-top: 0;

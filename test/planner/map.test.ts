@@ -123,6 +123,74 @@ describe('without a selected factory', () => {
     expect(planner.map.stepBack()).toBe(false);
   });
 
+  test('factories are found by what they make, use and are called, and the rest become dots', () => {
+    const spread = Array.from({ length: 6 }, (_, i) => steel(`works ${i}`, { site: at(-2500 + 900 * i, 1500) }));
+    const planner = plannerWith(
+      { id: 'mine', name: 'Pit', goals: [goal('sulfur', 240)], site: at(-2000, -1500) },
+      { id: 'user', name: 'Boom', goals: [goal('blackpowder', 30)], site: at(1500, -1500) },
+      ...spread,
+    );
+    planner.setState({ width: 1440, height: 900 });
+    const search = (text: string) => {
+      overview(planner).panel.overview!.search!.type(text);
+      const { pins, panel } = buildView(planner).map!;
+      return {
+        named: pins.filter((p) => !p.isDot).map((p) => p.name),
+        groups: panel.overview!.found?.map((g) => [g.title, g.rows.map((r) => r.name)]),
+      };
+    };
+    expect(search('Sulfur')).toEqual({
+      named: ['Pit', 'Boom'],
+      groups: [
+        ['Makes', ['Pit']],
+        ['Uses', ['Boom']],
+      ],
+    });
+    expect(search('works 3').groups).toEqual([['By name', ['WORKS 3']]]);
+    expect(search('nonsense')).toEqual({ named: [], groups: [] });
+    expect(buildView(planner).map!.panel.overview!.emptyText).toContain('nonsense');
+    expect(planner.map.stepBack(), 'Escape ends the search').toBe(true);
+    expect(planner.state.mapQuery).toBe('');
+
+    search('sulfur');
+    buildView(planner).map!.panel.overview!.found![0].rows[0].open();
+    expect(planner.state.title).toBe('Pit');
+    planner.map.stepBack();
+    expect(planner.state.mapQuery, 'the search goes on after a look at one of them').toBe('sulfur');
+    planner.openPage('plans');
+    expect(planner.state.mapQuery).toBe('');
+  });
+
+  test('where names have no room, the largest factory keeps its own and the others are dots', () => {
+    const crowd = [60, 6000, 60, 60, 60, 60].map((rate, i) =>
+      steel(`f${i}`, { goals: [goal('ironingot', rate)], site: at(-681 + 12 * i, -1326) }),
+    );
+    const planner = plannerWith(...crowd);
+    planner.setState({ width: 1440, height: 900 });
+    const { pins } = overview(planner);
+    expect(pins.map((p) => p.name)).toEqual(['F0', 'F1', 'F2', 'F3', 'F4', 'F5']);
+    expect(pins.filter((p) => p.isDot).length).toBeGreaterThan(0);
+    expect(pins[1].isDot).toBe(false);
+    pins[5].open();
+    expect(mapOf(planner).pins.find((p) => p.isMine)!.isDot, 'the selected one is always named').toBe(false);
+  });
+
+  test('a factory can be nothing but a mine', () => {
+    const planner = plannerWith(steel('a'));
+    planner.map.showAll();
+    planner.map.offerPlace(at(500, 500));
+    planner.openDialog('picker');
+    planner.setState({ picking: 'new' });
+    const picker = () => buildView(planner).picker!;
+    picker().search('240 sulfur');
+    picker()
+      .groups[0].items.find((i) => i.name === 'Sulfur')!
+      .pick();
+    expect(planner.state.goals).toEqual([goal('sulfur', 240)]);
+    expect(planner.state.site).not.toBeNull();
+    expect(factoryOf(planner).needs.map((n) => n.name)).toEqual(['Sulfur']);
+  });
+
   test('an empty map offers a new plan', () => {
     const planner = plannerWith(steel('a', { site: null }));
     overview(planner).panel.overview!.newPlan!();

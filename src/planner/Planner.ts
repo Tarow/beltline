@@ -541,15 +541,19 @@ export class Planner {
 
   // ---- Which plan is on screen
 
-  /** What was going on with the plan before ends here. */
-  private replacePlan(plan: SavedPlan | undefined) {
-    this.map.reset();
+  /** Takes another plan in the place of the one before, and leaves everything else on screen as it is. */
+  private swapPlan(plan: SavedPlan | undefined) {
     this.typedInto = null;
     this.dragStart = null;
     const next = (this.savedPlan = plan ?? noPlan());
     const { id: planId, name: title } = next;
-    const page = plan ? null : 'plans';
-    this.state = { ...this.state, ...FRESH_PLAN_VIEW, ...unpackPlan(next), page, planId, title, shared: false };
+    this.state = { ...this.state, ...unpackPlan(next), planId, title, shared: false, past: [], future: [] };
+  }
+  /** What was going on with the plan before ends here. */
+  private replacePlan(plan: SavedPlan | undefined) {
+    this.map.reset();
+    this.state = { ...this.state, ...FRESH_PLAN_VIEW, page: plan ? null : 'plans' };
+    this.swapPlan(plan);
   }
 
   /** Puts another plan on screen, or the list if there is none. Save the one before first. */
@@ -678,6 +682,7 @@ export class Planner {
       page,
       selected: false,
       planQuery: '',
+      mapQuery: page === 'map' ? this.state.mapQuery : '',
       allQuick: false,
       open: null,
       hover: null,
@@ -905,10 +910,11 @@ export class Planner {
     }
     // A view that follows the factory would jump whenever someone else moves it.
     if (this.isOnMap && !this.state.mapView && this.map.frame) this.state.mapView = this.map.frame.view;
-    if (lost) {
+    if (lost && wasOpen) {
+      const mapView = this.isOnMap ? this.state.mapView : null;
       this.replacePlan(data.plans[0]);
-      Object.assign(this.state, CLOSED_DIALOG, { page: before.page ?? 'plans' });
-    }
+      Object.assign(this.state, CLOSED_DIALOG, { page: before.page ?? 'plans', mapView });
+    } else if (lost) this.swapPlan(data.plans[0]);
     this.setState({});
     this.backup.update();
     if (lost && this.movedTo) this.offerGroup(this.movedTo);

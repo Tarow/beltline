@@ -75,6 +75,7 @@ export class MapController {
   /** Forgets what belongs to the plan that was on screen. */
   reset() {
     this.stopGliding();
+    this.cancelDrag = null;
   }
 
   // ---- Placing
@@ -186,7 +187,7 @@ export class MapController {
   /** Leaves the innermost thing open on the map, such as the highlighted ore, and in the end the selected factory. */
   stepBack() {
     const { planner } = this;
-    const { dialog, ore, spot, finding, newAt } = planner.state;
+    const { dialog, ore, spot, finding, newAt, mapQuery } = planner.state;
     if (this.isDragging && this.cancelDrag) {
       this.cancelDrag();
       return true;
@@ -198,6 +199,7 @@ export class MapController {
       this.showWorld();
     } else if (finding) this.keepPlace();
     else if (newAt || planner.isPlanOpen) this.offerPlace(null);
+    else if (mapQuery) planner.setState({ mapQuery: '' });
     else return false;
     return true;
   }
@@ -333,6 +335,8 @@ export class MapController {
       this.isDragging = true;
       if (isPinch) planner.setState({ mapView: pinch(view, points, now, this.frame!.clamp), mapBusy: true, tip: null });
       else if (pin) {
+        // Someone else has deleted the factory under the pointer.
+        if (!this.isCarrying) return;
         carry(keepOnMap({ x: pin.from.x + dx / view.k, y: pin.from.y + dy / view.k }));
         planner.setState({ mapView: view, tip: null });
       } else planner.setState({ mapView: { ...view, x: view.x + dx, y: view.y + dy }, mapBusy: true, tip: null });
@@ -350,7 +354,7 @@ export class MapController {
       planner.setState({ site: back });
     };
     const dropPin = () => {
-      const dropped = pin;
+      const dropped = this.isCarrying ? pin : null;
       pin = null;
       this.cancelDrag = null;
       let { site } = planner.state;

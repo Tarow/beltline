@@ -28,6 +28,9 @@ function editGoals(goals: SavedPlan['goals'], random: () => number) {
   return goals.some((g) => g.id === id) ? goals.map((g) => (g.id === id ? changed : g)) : [...goals, changed];
 }
 
+const toggled = (nodes: number[], node: number) =>
+  nodes.includes(node) ? nodes.filter((n) => n !== node) : [...nodes, node].sort((a, b) => a - b);
+
 /** What people do to their plans, at random. */
 function edit(content: GroupContent, random: () => number): GroupContent {
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
@@ -45,6 +48,8 @@ function edit(content: GroupContent, random: () => number): GroupContent {
     () => ({ ...content, plans: plans.slice().reverse() }),
     () => change({ name: `Name ${n}` }),
     () => change({ site: { x: n, y: n }, nodes: [n] }),
+    () => (plan?.site ? change({ nodes: toggled(plan.nodes, n % 10) }) : content),
+    () => change({ site: null, nodes: [] }),
     () => change({ speed: pick([1, 2]) }),
     () => (plan ? change({ goals: editGoals(plan.goals, random) }) : content),
     () => change({ pos: { ironingot: { x: n, y: n } } }),

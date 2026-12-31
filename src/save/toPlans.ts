@@ -19,7 +19,7 @@ import {
 } from '../plan/content';
 import { miningOf } from '../plan/nodeUse';
 import { isMix } from '../plan/recipesFor';
-import { stepsOf, type Built } from '../plan/progress';
+import { remaining, stepsOf, type Built } from '../plan/progress';
 import type { ItemId, MinerTier, Recipe } from '../types';
 import { middleOf, nodesOf, type FoundFactory } from './found';
 import { minerTier, NOTICEABLE_SURPLUS, productsOf, ratesOf } from './rates';
@@ -94,19 +94,23 @@ function compareMachines(plan: PlanContent, buildings: SavedBuilding[]) {
   const solution = solve(toTargets(plan.goals), plan.rec, incomingOf(plan), plan.pace);
   if (solution.loops) return ['Recipe loop: amounts are wrong'];
   const count = (machines: Machines[] = []) => machines.reduce((sum, m) => sum + m.count, 0);
-  const planned = Object.fromEntries(stepsOf(solution, miningOf(plan, solution)).map((s) => [s.id, s.machines]));
+  const planned = Object.fromEntries(stepsOf(solution, miningOf(plan, solution)).map((s) => [s.id, s]));
   const items = new Set([...Object.keys(planned), ...Object.keys(plan.built)]);
   return [...items].flatMap((id) => {
     const stands = count(plan.built[id]?.machines);
-    const needed = count(planned[id]);
+    const needed = count(planned[id]?.machines);
     const isMined = buildings.some((b) => b.kind === 'miner' && b.item === id);
     // Raw materials that come from elsewhere are not decided in the plan, which is no difference.
-    if (stands === needed || (isRaw(id) && !stands)) return [];
+    if (isRaw(id) && !stands) return [];
+    if (stands === needed) {
+      const { shards } = remaining(plan.built, planned[id]);
+      return shards ? [`${itemName(id)}: plan needs ${countOf(shards, 'more power shard')}`] : [];
+    }
     const machine = isMined
       ? isFluid(id)
         ? 'extractor'
         : 'miner'
-      : (plan.built[id]?.machines ?? planned[id])[0].machine;
+      : (plan.built[id]?.machines ?? planned[id].machines)[0].machine;
     const [have, need] = [stands ? countOf(stands, machine) : `no ${machine}`, needed || 'none'];
     return `${itemName(id)}: ${have} built, plan needs ${need}`;
   });

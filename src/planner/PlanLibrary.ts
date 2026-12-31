@@ -113,7 +113,11 @@ export class PlanLibrary {
     if (!plan) return;
     const { site, nodes } = plan;
     this.patchStored(id, { site: null, nodes: [] });
-    undoWith(() => this.patchStored(id, { site, nodes }));
+    undoWith(() => {
+      // Someone else may have found another place for it since.
+      const isStillOff = planner.store.load().plans.some((p) => p.id === id && !p.site);
+      if (isStillOff) this.patchStored(id, { site, nodes });
+    });
   }
 
   remove(id: string, name: string) {

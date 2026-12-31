@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { cleanUnlocked } from '../core/catalog';
-import { cleanName, cleanPlan, isUsablePlan } from '../plan/content';
+import { cleanName, cleanPlan, isUsablePlan, type SavedPlan } from '../plan/content';
 import {
   ALL,
   contentChanges,
@@ -129,6 +129,17 @@ export class GroupDoc implements SharedPlans {
     return mergeContent(this.last, content, this.last);
   }
 
+  /**
+   * Two changes can leave something that makes no sense together, such as a node of a plan that was taken off the map.
+   * Reading skips it, but it would come back once the plan has a place again.
+   */
+  private clearHidden(plan: SavedPlan) {
+    const record = this.section('plans').get(plan.id);
+    if (!record) return;
+    const fields = toFields(plan);
+    [...record.keys()].filter((key) => !fields.has(key)).forEach((key) => record.delete(key));
+  }
+
   /** Writes down what differs from what was read last, and nothing else. */
   write(next: GroupContent) {
     const now = this.read();
@@ -147,6 +158,7 @@ export class GroupDoc implements SharedPlans {
       if (isNew) this.section('info').set(ALL, recordOf(toFields(toSections(next).info[ALL])));
       else changes.info.forEach((change, id) => apply(this.section('info'), id, change));
       changes.plans.forEach((change, id) => apply(this.section('plans'), id, change));
+      next.plans.filter(({ id }) => changes.plans.has(id)).forEach((plan) => this.clearHidden(plan));
       writeValues(this.owned, now.owned, next.owned);
       writeValues(this.gear, { ...now.gear }, { ...next.gear });
       this.log.add(describe(), this.me());

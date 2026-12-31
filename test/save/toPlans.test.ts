@@ -93,6 +93,30 @@ test('somersloops and mixed miners are listed as differences', () => {
   ]);
 });
 
+test('power shards that the plan needs on top are a difference', () => {
+  const other = iron.find((n) => n !== first && n.purity === first.purity)!;
+  const save = new FakeSave();
+  [first, other].forEach(({ x, y }, i) => {
+    const miner = save.add('Build_MinerMk2', x, y, { mCurrentPotential: 1 + i / 2 });
+    save.belt(miner, save.add('Build_StorageContainerMk1', x + 20, y));
+  });
+  const game = extractGame(save.parsed);
+  const all = findFactories(game, []);
+  const ids = all.map((f) => f.id);
+  const { found } = mergeFound(game, all, ids, []);
+  // The plan has both run at 125%, which takes a shard in each.
+  expect(toPlans(game, found, new Set())[0].differences).toEqual(['Iron Ore: plan needs 1 more power shard']);
+});
+
+test('miners alone are a factory if something can leave them', () => {
+  const save = new FakeSave();
+  save.add('Build_MinerMk2', first.x, first.y);
+  const mine = save.add('Build_MinerMk2', second.x, second.y);
+  save.belt(mine, save.add('Build_TrainDockingStation', second.x + 20, second.y));
+  const plans = importAll(save).map(({ plan }) => plan);
+  expect(plans.map((p) => [p.name, p.nodes])).toEqual([['Iron Ore', [second.index]]]);
+});
+
 test('a power plant becomes a factory that makes power', () => {
   const save = new FakeSave();
   [0, 1, 2].forEach((i) =>

@@ -9,9 +9,8 @@ import { amountText, type ViewContext } from './context';
 import { buildPicker } from './dialogs/picker';
 import { nodeLacks } from './mining';
 import { progressText } from './progress';
+import { SEARCH_FROM, searchFactories } from './search';
 
-/** With fewer plans, all of them are in sight anyway. */
-const SEARCH_FROM = 8;
 const QUICK_SHOWN = 5;
 
 /** What is rarely done with a plan. Most of it is seen in the list. */
@@ -30,9 +29,6 @@ export function listPlanActions(planner: ViewContext['planner'], { id, name, at 
   ];
 }
 
-const nameInList = ({ name, plan: { goals } }: Factory) =>
-  `${name} ${goals.map((g) => itemName(g.id)).join(' ')}`.toLowerCase();
-
 /** The page with all plans. */
 export function buildPlans(ctx: ViewContext) {
   const { planner, state } = ctx;
@@ -42,9 +38,9 @@ export function buildPlans(ctx: ViewContext) {
   const isBack = (id: string) => plans.some((p) => p.id === id);
   const deleted = state.deleted?.plans.every(({ plan }) => isBack(plan.id)) ? null : state.deleted;
 
-  const query = planQuery.trim().toLowerCase();
+  const query = planQuery.trim();
   const all = plans.map((p) => network.find(p.id)!);
-  const found = all.filter((f) => nameInList(f).includes(query));
+  const found = query ? searchFactories(network, all, query).map((f) => f.factory) : all;
   const factories = found.filter((f) => f.at).sort((a, b) => byName(a.name, b.name));
   const quick = found.filter((f) => !f.at).reverse();
   const isShown = ({ id }: Factory, i: number) => !!query || state.allQuick || i < QUICK_SHOWN || id === renaming?.id;
@@ -94,7 +90,7 @@ export function buildPlans(ctx: ViewContext) {
       plans.length >= SEARCH_FROM || query
         ? { text: planQuery, type: (text: string) => planner.setState({ planQuery: text }) }
         : null,
-    emptyText: plans.length && !found.length ? `Nothing matches "${planQuery.trim()}"` : '',
+    emptyText: plans.length && !found.length ? `Nothing matches "${query}"` : '',
     factories: factories.map(factoryRow),
     quick: shown.map(quickRow),
     showAll: shown.length < quick.length ? () => planner.setState({ allQuick: true }) : null,

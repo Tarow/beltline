@@ -133,8 +133,8 @@ function Lines({ map }: { map: MapView }) {
 function Pin({ pin }: { pin: Item<MapView['pins']> }) {
   const classes = [
     'pin',
-    pin.side,
-    pin.isBare && 'bare',
+    pin.isDot ? 'dot' : pin.side,
+    pin.isBare && !pin.isDot && 'bare',
     pin.isMine && 'mine',
     pin.isFaint && 'faint',
     !pin.isBuilt && 'planned',
@@ -150,9 +150,7 @@ function Pin({ pin }: { pin: Item<MapView['pins']> }) {
       aria-label={pin.label}
       style={{ left: `${pin.x}px`, top: `${pin.y}px` }}
     >
-      {pin.icons.map((icon) => (
-        <ItemIcon key={icon} at={icon} size={30} />
-      ))}
+      {!pin.isDot && pin.icons.map((icon) => <ItemIcon key={icon} at={icon} size={30} />)}
       <span class="clip">{pin.name}</span>
       <Faces faces={pin.visitors} />
     </button>

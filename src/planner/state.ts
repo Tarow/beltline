@@ -175,6 +175,8 @@ export interface PlannerState extends Snapshot {
   deleted: { plans: { plan: SavedPlan; index: number }[]; label: string } | null;
   /** What the list of plans is searched for. */
   planQuery: string;
+  /** What the map is searched for. */
+  mapQuery: string;
   /** Whether all quick plans are listed, and not only the latest. */
   allQuick: boolean;
   /** What came of adding plans. */
@@ -244,6 +246,7 @@ export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans'>
   ...CLOSED_DIALOG,
   deleted: null,
   planQuery: '',
+  mapQuery: '',
   allQuick: false,
   ...FRESH_PLAN_VIEW,
   owned: {},

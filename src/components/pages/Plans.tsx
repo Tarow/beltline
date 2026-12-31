@@ -50,7 +50,14 @@ export function Plans({ plans }: { plans: PlansView }) {
           <ProductList picker={first} />
         </div>
       )}
-      {search && <SearchField text={search.text} label="Search plans" placeholder="Search" onType={search.type} />}
+      {search && (
+        <SearchField
+          text={search.text}
+          label="Search plans"
+          placeholder="Name, product or input"
+          onType={search.type}
+        />
+      )}
       {plans.emptyText && <p class="soft">{plans.emptyText}</p>}
       {factories.length > 0 && (
         <section class="plan-section" aria-label="Factories">

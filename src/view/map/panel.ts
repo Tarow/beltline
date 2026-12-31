@@ -1,6 +1,6 @@
 import { oreColor } from '../../chart/colors';
 import { isFluid, POWER } from '../../core/catalog';
-import { countOf, formatAmount, joinNames } from '../../core/format';
+import { byName, countOf, formatAmount, joinNames } from '../../core/format';
 import { MAX_CLOCK, TINY } from '../../core/solver';
 import type { ItemId, Rates, Target } from '../../types';
 import { NODES } from '../../data/world';
@@ -10,8 +10,9 @@ import { distance, formatDistance } from '../../map/terrain';
 import type { MapFrame } from '../../planner/MapController';
 import { NOTICEABLE } from '../../plan/flows';
 import { shardsOf } from '../../plan/progress';
-import { amountText, label, percent, wholeAmount, type ViewContext } from '../context';
+import { amountText, label, percent, rateText, wholeAmount, type ViewContext } from '../context';
 import { progressText } from '../progress';
+import { SEARCH_FROM, type Found } from '../search';
 import { buildMiners } from './miners';
 import type { Scene } from './scene';
 import type { Trade } from './trades';
@@ -29,7 +30,7 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   const { mode } = frame;
   const { allOres } = state;
   return {
-    overview: mode === 'overview' ? buildOverview(ctx, factories.filter((f) => f.at).length) : null,
+    overview: mode === 'overview' ? buildOverview(ctx, factories.filter((f) => f.at).length, scene.found) : null,
     search: mode === 'looking' ? buildSearch(ctx, scene) : null,
     factory: mode === 'factory' ? buildFactory(ctx, scene) : null,
     allOres: {
@@ -45,13 +46,19 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   };
 }
 
-function buildOverview({ planner }: ViewContext, count: number) {
+function buildOverview({ planner, state: { mapQuery } }: ViewContext, count: number, found: Found[] | null) {
   const { made, used } = planner.network.power();
   const usedText = `ses ${wholeAmount(used)} MW`;
   return {
     power: count ? (made ? `Makes ${wholeAmount(made)} MW, u${usedText}` : `U${usedText}`) : '',
     title: count ? countOf(count, 'factory') : 'No factories yet',
     lead: 'Select an empty place to add a factory.',
+    search:
+      count >= SEARCH_FROM || mapQuery
+        ? { text: mapQuery, type: (text: string) => planner.setState({ mapQuery: text }) }
+        : null,
+    found: found && listFound(planner, found),
+    emptyText: found && !found.length ? `Nothing matches "${mapQuery.trim()}"` : '',
     newPlan: count
       ? null
       : () => {
@@ -59,6 +66,29 @@ function buildOverview({ planner }: ViewContext, count: number) {
           planner.setState({ picking: 'new', newAt: null });
         },
   };
+}
+
+/** By why they match. One that makes a part and uses another can be in both. */
+function listFound({ map }: ViewContext['planner'], found: Found[]) {
+  const rowsOf = (partsOf: (f: Found) => Target[]) =>
+    found
+      .flatMap((f) => {
+        const parts = partsOf(f);
+        return parts.length ? [{ factory: f.factory, parts }] : [];
+      })
+      .sort((a, b) => byName(a.factory.name, b.factory.name))
+      .map(({ factory: { id, name }, parts }) => ({
+        id,
+        name,
+        icon: label(parts[0].id).icon,
+        text: parts.map((t) => `${label(t.id).name} ${rateText(t.id, t.rate)}`).join(', '),
+        open: () => void map.openFactory(id),
+      }));
+  return [
+    { title: 'Makes', rows: rowsOf((f) => f.makes) },
+    { title: 'Uses', rows: rowsOf((f) => f.uses) },
+    { title: 'By name', rows: rowsOf((f) => (f.makes.length || f.uses.length ? [] : f.factory.targets)) },
+  ].filter((group) => group.rows.length);
 }
 
 /** Where the selected plan can go. */

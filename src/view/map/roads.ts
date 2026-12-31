@@ -36,7 +36,12 @@ export const buildOreLines = ({ view }: MapFrame, factories: Factory[], opacity:
 };
 
 /** One line for everything that a factory sends to another. The ones of the selected factory stand out. */
-export function buildRoads({ planner, state }: ViewContext, { view, mode, isClear }: MapFrame, links: Link[]) {
+export function buildRoads(
+  { planner, state }: ViewContext,
+  { view, mode, isClear }: MapFrame,
+  links: Link[],
+  matches: ReadonlySet<string> | null,
+) {
   const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
   const pairs = new Map<string, Link[]>();
   links.forEach((link) => {
@@ -73,7 +78,7 @@ export function buildRoads({ planner, state }: ViewContext, { view, mode, isClea
       path: linePath(at(0), at(tip - ARROW)),
       arrow: `${linePath(left, at(tip))}L${right.x.toFixed(1)} ${right.y.toFixed(1)}Z`,
       isShort: !!short.length,
-      isFaint: mode !== 'overview' && !isOwn,
+      isFaint: matches ? !matches.has(from.id) && !matches.has(to.id) : mode !== 'overview' && !isOwn,
       label: labelAt &&
         length > LABEL_ROOM && {
           ...labelAt,

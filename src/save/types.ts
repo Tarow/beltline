@@ -15,6 +15,8 @@ export interface SavedBuilding {
   node?: number;
   /** How many times the output somersloops make of it. */
   boost?: number;
+  /** A miner without a belt or pipe, so nothing leaves it. */
+  isUnconnected?: true;
 }
 
 /** A belt, a pipe or a train that carries something from one building to another. Both by their place in the list. */

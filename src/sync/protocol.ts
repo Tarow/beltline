@@ -1,7 +1,7 @@
 /** What the app and its server have to agree on. */
 
 /** Goes up when an older version of the app could no longer read shared plans, or would lose something in it. */
-export const FORMAT = 3;
+export const FORMAT = 4;
 
 /** Why the server doesn't let someone in. Anything else is a problem that can pass. */
 export const REFUSED = 'refused';

@@ -94,6 +94,8 @@ export const startServer = async (pulse?: number, maxGroupBytes?: number) => {
 };
 
 beforeEach(async () => {
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal('location', { hash: '' });
   vi.stubGlobal('document', { activeElement: null });
   vi.stubGlobal('HTMLElement', class {});

@@ -197,6 +197,28 @@ describe('asking another plan for more', () => {
     expect(amounts()).toEqual(['50', '10']);
   });
 
+  test('a raw material can come from two mines, half from each', () => {
+    const mine = (id: string, x: number) => ({ id, name: id, goals: [goal('sulfur', 250)], site: { x, y: 0 } });
+    const user = { id: 'user', name: 'User', goals: [goal('blackpowder', 1000)], site: { x: 0, y: 0 } };
+    const planner = plannerWith(user, mine('North', 500), mine('South', 900));
+    const need = nodeOf(planner, 'sulfur').rate;
+    expect(need).toBe(500);
+    const suppliers = () => detailsOf(planner, 'sulfur').suppliers!;
+    planner.supply.toggle('sulfur', need);
+    expect(suppliers().total).toBeNull();
+    const pick = (name: string) =>
+      suppliers()
+        .options.find((o) => o.name === name)!
+        .pick();
+    pick('North');
+    pick('South');
+    expect(suppliers().total!.text).toBe('500 of 500 covered');
+    expect(planner.network.supply('sulfur')!.suppliers.map((s) => [s.name, s.rate])).toEqual([
+      ['North', 250],
+      ['South', 250],
+    ]);
+  });
+
   test('covers what is short, also of a part that comes out as a by-product', () => {
     const plastic = { id: 'x', name: 'Plastic', goals: [goal('plastic', 20)] };
     const coke = {

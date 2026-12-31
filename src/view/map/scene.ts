@@ -4,6 +4,7 @@ import type { MapFrame, MapMode } from '../../planner/MapController';
 import type { Factory } from '../../planner/PlanNetwork';
 import type { ViewContext } from '../context';
 import { whereDragged } from '../people';
+import { searchFactories, type Found } from '../search';
 import { frameMap } from './frame';
 import { findSpots } from './spots';
 import { findLinks, tradesOf, type Link, type Trade } from './trades';
@@ -18,6 +19,8 @@ export interface Scene {
   trades: Trade[];
   /** The best places for the selected plan, while it looks for one. */
   suggestions: Suggestion[];
+  /** What matches the search, or null without one. */
+  found: Found[] | null;
 }
 
 export function readScene(ctx: ViewContext): Scene {
@@ -39,5 +42,13 @@ export function readScene(ctx: ViewContext): Scene {
     links: findLinks(ctx, factories),
     trades,
     suggestions: mode === 'looking' ? findSpots(ctx, trades) : [],
+    found:
+      mode === 'overview' && state.mapQuery.trim()
+        ? searchFactories(
+            planner.network,
+            factories.filter((f) => f.at),
+            state.mapQuery,
+          )
+        : null,
   };
 }

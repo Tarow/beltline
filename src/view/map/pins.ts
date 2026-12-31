@@ -21,6 +21,8 @@ interface Placement {
   box: Box;
   /** Only the pictures. The name shows on hover and focus. */
   isBare: boolean;
+  /** Not even the pictures have room. */
+  isDot: boolean;
 }
 /** Where names were on the last redraw, so that they don't jump from side to side. */
 interface Memory {
@@ -30,6 +32,7 @@ interface Memory {
 }
 const memories = new WeakMap<Planner, Memory>();
 const OUT_OF_SIGHT = 1000;
+const HIDES_PIN = 60;
 const HIDES_OWN_NODE = 20;
 /** How much better another side has to be before a name moves there. */
 const STAYS = 4;
@@ -51,9 +54,18 @@ const boxAt = (side: Side, pin: Point, width: number, height: number): Box => {
 
 /**
  * Each name goes on the side of its pin where it hides the least: other pins, suggested places, then nodes in use.
- * Without a free side, only the pictures stay.
+ * Without a free side, only the pictures stay, and without room for those a dot. The most important ones choose first.
+ *
+ * @param matches the only ones to name, while something is searched for
  */
-export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[], nodes: MapNode[], spots: Point[]) {
+export function buildPins(
+  ctx: ViewContext,
+  frame: MapFrame,
+  factories: Factory[],
+  nodes: MapNode[],
+  spots: Point[],
+  matches: ReadonlySet<string> | null,
+) {
   const { planner, state, width } = ctx;
   const { view, free } = frame;
   const { isDragging } = planner.map;
@@ -68,7 +80,7 @@ export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[
     const isMine = factory.id === state.planId;
     if (isMine && isDragging && memory.mine) {
       const { side, box, isBare } = memory.mine;
-      return { side, isBare, box: boxAt(side, at, box.width, box.height) };
+      return { side, isBare, isDot: false, box: boxAt(side, at, box.width, box.height) };
     }
     const height = isMine ? 46 : 38;
     const own = new Set(factory.nodes);
@@ -78,9 +90,9 @@ export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[
       const isInSight =
         x >= free.left - 50 && x + b.width <= width - 8 && y >= free.top - 20 && y + b.height <= free.bottom + 20;
       let sum = isInSight ? 0 : OUT_OF_SIGHT;
-      sum += 60 * placed.filter((o) => o.factory !== factory && contains(b, o.at, 9, 9)).length;
-      sum += 60 * spots.filter((s) => contains(b, s, 20, 20)).length;
-      sum += 60 * names.filter((n) => overlaps(b, n)).length;
+      sum += HIDES_PIN * placed.filter((o) => o.factory !== factory && contains(b, o.at, 9, 9)).length;
+      sum += HIDES_PIN * spots.filter((s) => contains(b, s, 20, 20)).length;
+      sum += HIDES_PIN * names.filter((n) => overlaps(b, n)).length;
       nodes.forEach((n) => {
         const isOwn = isMine ? n.isOn : own.has(n.index);
         if (contains(b, n, 15, 17)) sum += isOwn ? HIDES_OWN_NODE : 1;
@@ -98,15 +110,36 @@ export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[
     const icons = Math.min(2, factory.products.length) * (isMine ? 32 : 30);
     const named = best(Math.min(200, 26 + icons + factory.name.length * 8.4));
     const bare = named.cost % OUT_OF_SIGHT >= HIDES_OWN_NODE - STAYS ? best(14 + icons) : named;
-    return bare.cost < named.cost ? { ...bare, isBare: true } : { ...named, isBare: false };
+    const isBare = bare.cost < named.cost;
+    const { side, box, cost } = isBare ? bare : named;
+    return { side, box, isBare, isDot: !isMine && cost % OUT_OF_SIGHT >= HIDES_PIN - STAYS };
   };
 
-  const pins = placed.map(({ factory, at }) => {
+  const importance = placed.map(({ factory }) => ({
+    isMine: Number(factory.id === state.planId),
+    visitors: visitorsOf(ctx, factory.id).length,
+    machines: planner.network.solve(factory).machines,
+  }));
+  const placements: Placement[] = [];
+  placed
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const [one, other] = [importance[a], importance[b]];
+      return other.isMine - one.isMine || other.visitors - one.visitors || other.machines - one.machines;
+    })
+    .forEach((i) => {
+      const { factory, at } = placed[i];
+      const placement = place(factory, at);
+      if (matches && !matches.has(factory.id)) placement.isDot = true;
+      if (!placement.isDot) names.push(placement.box);
+      placements[i] = placement;
+    });
+
+  const pins = placed.map(({ factory, at }, i) => {
     const isMine = factory.id === state.planId;
-    const placement = place(factory, at);
+    const placement = placements[i];
     const visitors = visitorsOf(ctx, factory.id);
     const progress = planner.network.progress(factory.id);
-    names.push(placement.box);
     memory.sides[factory.id] = placement.side;
     if (isMine) {
       memory.mine = placement;
@@ -122,7 +155,8 @@ export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[
       visitors,
       side: placement.side,
       isBare: placement.isBare,
-      isFaint: isMine && state.finding,
+      isDot: placement.isDot,
+      isFaint: matches ? !matches.has(factory.id) : isMine && state.finding,
       isBuilt: progress.done === progress.total,
       label: `${isMine ? '' : 'Select '}${factory.name}, ${progressText(planner, factory.id).toLowerCase()}${saidOf(visitors)}${isMine ? '. Arrow keys move it.' : ''}`,
       open: () => {

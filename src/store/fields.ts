@@ -14,24 +14,24 @@ export const SEPARATOR = '\n';
 /** Only makes sense as a whole: a place, or a ticked step. */
 const isWhole = (path: string[], value: Plain) => ('x' in value && 'y' in value) || path.at(-2) === 'built';
 
-/** The list whose entries are fields of their own, by the item they make. The list itself keeps the order. */
-const GOALS = 'goals';
+/** The lists whose entries are fields of their own, and what each entry goes by. The list itself keeps the order. */
+const LISTS: Record<string, (entry: unknown) => string> = {
+  goals: (goal) => (goal as { id: string }).id,
+  nodes: String,
+};
+const isList = (key: string, value: unknown): value is unknown[] => Object.hasOwn(LISTS, key) && Array.isArray(value);
 /** Whether the field only holds the ones below it. */
 const isHolder = (key: string, value: unknown) =>
-  key === GOALS ? Array.isArray(value) : isPlain(value) && !isWhole(key.split(SEPARATOR), value);
+  Object.hasOwn(LISTS, key) ? Array.isArray(value) : isPlain(value) && !isWhole(key.split(SEPARATOR), value);
 
 export function toFields(record: object): Fields {
   const fields: Fields = new Map();
   const add = (path: string[], value: unknown) => {
     if (value === undefined) return;
     const key = path.join(SEPARATOR);
-    if (key === GOALS && Array.isArray(value)) {
-      const goals = value as { id: string }[];
-      fields.set(
-        key,
-        goals.map((goal) => goal.id),
-      );
-      goals.forEach((goal) => fields.set(key + SEPARATOR + goal.id, goal));
+    if (isList(key, value)) {
+      fields.set(key, value.map(LISTS[key]));
+      value.forEach((entry) => fields.set(key + SEPARATOR + LISTS[key](entry), entry));
     } else if (isPlain(value) && !isWhole(path, value)) {
       fields.set(key, {});
       Object.entries(value).forEach(([name, v]) => add([...path, name], v));
@@ -58,7 +58,7 @@ export function fromFields(fields: Fields): Plain {
       const target = objects.get(parent);
       if (!target) return;
       const name = key.slice(at + 1);
-      if (key === GOALS && Array.isArray(value)) put(target, name, goalsIn(fields, value as string[]));
+      if (isList(key, value)) put(target, name, entriesIn(fields, key, value as string[]));
       else if (isHolder(key, value)) {
         const own: Plain = {};
         objects.set(key, own);
@@ -67,9 +67,9 @@ export function fromFields(fields: Fields): Plain {
     });
   return record;
 }
-/** Someone else may have added a goal that the order doesn't know. Those come last. */
-function goalsIn(fields: Fields, order: string[]) {
-  const start = GOALS + SEPARATOR;
+/** Someone else may have added an entry that the order doesn't know. Those come last. */
+function entriesIn(fields: Fields, list: string, order: string[]) {
+  const start = list + SEPARATOR;
   const known = [...fields.keys()].filter((key) => key.startsWith(start)).map((key) => key.slice(start.length));
   return [...new Set([...order, ...known])].flatMap((id) => fields.get(start + id) ?? []);
 }

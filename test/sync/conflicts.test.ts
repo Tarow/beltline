@@ -61,6 +61,107 @@ describe('in the same plan', () => {
   });
 });
 
+describe('on the map', () => {
+  /** Both see the same factory, and have it selected. */
+  const atFactory = async () => {
+    const people = await together();
+    const { ada, ben, id } = people;
+    ada.planner.map.openFactory(id);
+    ada.planner.change({ site: { x: 100, y: 100 }, nodes: [1, 2] });
+    ada.planner.flush();
+    await soon(() => expect(planById(ben.planner, id).nodes).toEqual([1, 2]));
+    ben.planner.map.openFactory(id);
+    return people;
+  };
+  const nodesOf = (who: Person, id: string) => planById(who.planner, id).nodes;
+
+  test('nodes that both pick or give back at the same time all count', async () => {
+    const { ada, ben, id } = await atFactory();
+    ada.planner.change({ nodes: [1, 2, 9] });
+    ben.planner.change({ nodes: [2, 3] });
+    [ada, ben].forEach((p) => p.planner.flush());
+    await soon(() => [ada, ben].forEach((p) => expect(nodesOf(p, id)).toEqual([2, 3, 9])));
+    expect(ada.planner.state.nodes).toEqual([2, 3, 9]);
+  });
+  test('undo gives back the own node and leaves that of the other one', async () => {
+    const { ada, ben, id } = await atFactory();
+    ben.planner.change({ nodes: [1, 2, 9] });
+    ben.planner.flush();
+    await soon(() => expect(ada.planner.state.nodes).toContain(9));
+    ada.planner.change({ nodes: [1, 2, 3, 9] });
+    ada.planner.flush();
+    await soon(() => expect(ben.planner.state.nodes).toContain(3));
+    ben.planner.undo();
+    ben.planner.flush();
+    await soon(() => expect(nodesOf(ada, id)).toEqual([1, 2, 3]));
+  });
+  test('a node picked while the factory was taken off the map does not come back with it', async () => {
+    const { ada, ben, id } = await atFactory();
+    ada.planner.change({ site: null, nodes: [] });
+    ben.planner.change({ nodes: [1, 2, 9] });
+    [ada, ben].forEach((p) => p.planner.flush());
+    await soon(() => expect(planById(ben.planner, id)).toMatchObject({ site: null, nodes: [] }));
+    await pause(200);
+    ada.planner.change({ site: { x: 50, y: 50 } });
+    ada.planner.flush();
+    await soon(() => expect(planById(ben.planner, id).site).toEqual({ x: 50, y: 50 }));
+    expect([nodesOf(ada, id), nodesOf(ben, id)]).toEqual([[], []]);
+  });
+  test('two factories with the same node both say so', async () => {
+    const { ada, ben, id } = await atFactory();
+    const other = ben.addPlan('Other', 'ironingot');
+    await soon(() => expect(ada.plans).toContain('Other'));
+    ada.planner.change({ nodes: [1, 2, 7] });
+    ben.planner.change({ site: { x: 5, y: 5 }, nodes: [7] });
+    [ada, ben].forEach((p) => p.planner.flush());
+    await soon(() => {
+      expect(ada.planner.network.nodeOwners(id)[7]).toBe(other);
+      expect(ben.planner.network.nodeOwners(other)[7]).toBe(id);
+    });
+  });
+  test('a link between factories of two people counts for both', async () => {
+    const { ada, ben, id } = await atFactory();
+    const wire = ben.addPlan('Wire', 'wire');
+    await soon(() => expect(ada.plans).toContain('Wire'));
+    ada.planner.supply.setSources('wire', [{ from: wire }]);
+    ada.planner.flush();
+    await soon(() => expect(ben.planner.network.takers('wire', wire)[0]?.factory.id).toBe(id));
+  });
+  test('undo leaves a factory where someone else has put it since', async () => {
+    const { ada, ben, id } = await atFactory();
+    ada.addPlan('Other');
+    ada.planner.library.takeOffMap(id, 'Smelter');
+    const undo = ada.planner.state.toast!.action!.run;
+    await soon(() => expect(ben.planner.state.site).toBeNull());
+    ben.planner.change({ site: { x: 900, y: 900 }, nodes: [50] });
+    ben.planner.flush();
+    await soon(() => expect(planById(ada.planner, id).nodes).toEqual([50]));
+    undo();
+    expect(planById(ada.planner, id)).toMatchObject({ site: { x: 900, y: 900 }, nodes: [50] });
+  });
+  test('deleting a plan that waits behind the map of someone else changes nothing there', async () => {
+    const { ada, ben, id } = await atFactory();
+    ada.addPlan('Other');
+    await soon(() => expect(ben.plans).toHaveLength(2));
+    ben.planner.openPage('map');
+    ben.planner.openDialog('picker');
+    const seen = { page: 'map', dialog: 'picker', mapView: { k: 1, x: 5, y: 6 }, newAt: { x: 1, y: 1 } } as const;
+    ben.planner.setState(seen);
+    ada.remove(id);
+    await soon(() => expect(ben.plans).toEqual(['Other']));
+    expect(ben.planner.state).toMatchObject(seen);
+  });
+  test('the map stays where it is when the selected factory is deleted', async () => {
+    const { ada, ben, id } = await atFactory();
+    const mapView = { k: 1, x: 5, y: 6 };
+    ben.planner.setState({ mapView });
+    ada.remove(id);
+    await soon(() => expect(ben.plans).toEqual([]));
+    expect(ben.planner.state).toMatchObject({ page: 'map', selected: false, mapView });
+    expect(ben.planner.state.toast?.action?.label).toBe('Bring it back');
+  });
+});
+
 describe('what belongs to one person', () => {
   test('a drag that began in another group is let go', async () => {
     const { ada, ben } = await together();

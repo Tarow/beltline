@@ -64,10 +64,11 @@ function describe(game: SavedGame, parts: number[][], known: Known[], taken: Set
   return { ...factory, name: nameFor(game, factory, taken) };
 }
 
-/** Everything in a save that makes something, the largest first. */
+/** Everything in a save that makes something, the largest first. Miners alone only count if something can leave them. */
 export function findFactories(game: SavedGame, known: Known[]): FoundFactory[] {
   const taken = new Set(known.map((k) => k.name));
   return groupBuildings(game.buildings, game.feeds)
+    .filter((group) => !group.every((i) => game.buildings[i].isUnconnected))
     .map((group) => {
       const factory = describe(game, [group], known, taken);
       taken.add(factory.name);

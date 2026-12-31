@@ -19,7 +19,7 @@ const madeBy = ({ recipe, item }: SavedBuilding): ItemId[] => {
 };
 const uses = ({ recipe }: SavedBuilding, item: ItemId) => !!recipe && item in RECIPE_BY_NAME[recipe].ins;
 
-/** Follows every belt and pipe from where something is made to where it is used. */
+/** Follows every belt and pipe from where something is made to where it is used, and marks miners that have none. */
 export function traceFeeds(
   objects: GameObject[],
   buildings: SavedBuilding[],
@@ -93,6 +93,7 @@ export function traceFeeds(
   const loaded: { dock: string; item: ItemId; from: number }[] = [];
   names.forEach((from, owner) => {
     const building = buildings[from];
+    if (building.kind === 'miner' && !portsOf.has(owner)) building.isUnconnected = true;
     madeBy(building).forEach((item) => {
       const reached = follow(waysOut(owner, item, building.kind === 'miner'), item);
       reached.buildings.forEach((to) => feeds.push({ item, from, to }));

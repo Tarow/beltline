@@ -78,7 +78,7 @@ function SetupContent({ setup }: { setup: SetupView }) {
         {setup.settings.map((setting) => (
           <button key={setting.name} type="button" class="ghost setting" onClick={setting.open}>
             <span>{setting.name}</span>
-            <span class="soft small nowrap">{setting.value}</span>
+            <span class="soft small setting-value">{setting.value}</span>
           </button>
         ))}
       </div>

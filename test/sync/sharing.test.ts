@@ -305,7 +305,7 @@ test('a copy of shared plans goes into the backup file right away', async () => 
 function addMany({ planner }: Awaited<ReturnType<typeof person>>, count: number) {
   const data = planner.store.load();
   const [plan] = data.plans;
-  const nodes = NODES.map((n) => n.index);
+  const nodes = NODES.slice(0, 63).map((n) => n.index);
   const many = Array.from({ length: count }, (_, i) => ({ ...plan, id: `many${i}`, site: { x: 0, y: 0 }, nodes }));
   planner.write({ ...data, plans: [...data.plans, ...many] });
   return () => {

@@ -23,7 +23,7 @@ const scaleFor = (k: number, narrow: boolean) => {
 /** The map itself: terrain, nodes, factories and the lines between them. */
 export function buildSurface(ctx: ViewContext, scene: Scene) {
   const { planner, state, others, nodeUse, width, narrow, dark } = ctx;
-  const { frame, factories, links, trades, suggestions } = scene;
+  const { frame, factories, links, trades, suggestions, found } = scene;
   const { site, spot, miner, minerSpeed, newAt } = state;
   const { view, mode, ore } = frame;
   const preview = spot === null ? null : (suggestions[spot] ?? null);
@@ -34,12 +34,14 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
   const wanted = mode === 'overview' && state.allOres ? new Set(ITEMS_ON_MAP) : new Set(nodeUse.needs.map((n) => n.id));
   const chosen = new Set(mode === 'looking' ? preview?.nodes : state.nodes);
   const nodes = buildNodes(ctx, frame, { chosen, wanted, highlighted: ore, isPreview: !!preview });
+  const matches = found && new Set(found.map((f) => f.factory.id));
   const { pins, covered } = buildPins(
     ctx,
     frame,
     factories,
     nodes,
     suggestions.map((s) => toMap(s.at)),
+    matches,
   );
 
   const linesTo = (at: Point, indexes: number[], opacity: number) =>
@@ -77,7 +79,7 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
       ...buildOreLines(frame, others, ore ? 0.08 : 0.3),
       ...ownLines(),
     ],
-    roads: buildRoads(ctx, frame, links),
+    roads: buildRoads(ctx, frame, links, matches),
     pointers: buildPointers(planner, view.k),
     pins,
     spots: buildSpots(ctx, frame, suggestions, others, trades),

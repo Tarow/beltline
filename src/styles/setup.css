@@ -129,6 +129,13 @@
   padding: 0 8px;
   border-radius: 10px;
 }
+.setting > span:first-child {
+  white-space: nowrap;
+}
+.setting-value {
+  text-align: right;
+  text-wrap: balance;
+}
 
 .spares {
   margin-top: 8px;
