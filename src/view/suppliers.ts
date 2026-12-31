@@ -99,9 +99,6 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
         ]),
   ];
 
-  const lacking = chosen.find((s) => s.short && s.factory && supply.canOrderFrom(s.factory, item));
-  // What a quick plan takes doesn't count for the others, but here it does.
-  const missing = lacking ? lacking.rate + flows.taken(lacking.id, item, taker) - flows.output(lacking.id, item) : 0;
   const open = chosen.length ? short : need;
   return {
     options,
@@ -112,13 +109,6 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
           color: short ? RATE_COLOR.bad : RATE_COLOR.good,
         }
       : null,
-    order:
-      lacking?.factory && missing > NOTICEABLE
-        ? {
-            text: `Make ${formatAmount(ceilHundredths(missing))} more in ${lacking.name}`,
-            run: () => supply.orderMore(lacking.id, item, missing),
-          }
-        : null,
     visits: known.slice(0, 3).map((f) => ({ text: `Open ${f.name}`, run: () => visitFactory(planner, f.id, item) })),
     start:
       state.shared || open <= NOTICEABLE || !isProduct(item)

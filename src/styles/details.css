@@ -65,9 +65,6 @@
   justify-content: center;
   gap: 8px;
 }
-.supply-action.primary {
-  font-weight: 600;
-}
 .machines .small {
   line-height: 1.35;
 }

@@ -6,7 +6,7 @@ type SuppliersView = NonNullable<Part<'details'>['suppliers']>;
 
 /** The factories a part can come from. Several can be ticked, each with an amount. */
 export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
-  const { options, none, total, order, visits, start } = suppliers;
+  const { options, none, total, visits, start } = suppliers;
   return (
     <div role="group" aria-label="Which factory" class="stack suppliers">
       {none && <p class="soft small">{none}</p>}
@@ -44,11 +44,6 @@ export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
         <p class="strong" role="status" style={{ color: total.color }}>
           {total.text}
         </p>
-      )}
-      {order && (
-        <button type="button" class="primary supply-action" onClick={order.run}>
-          {order.text}
-        </button>
       )}
       {start && (
         <button type="button" class="filled supply-action" onClick={start.run}>

@@ -6,12 +6,12 @@ import type { SavedGame } from '../save/types';
 import type { GroupContent } from '../store/shared';
 import { NO_GEAR, type Gear } from '../store/Store';
 
-/** What a change did to another plan, so that undo can take that back too. */
-export type SideEffect =
-  /** The amount of one product was changed. An empty text stands for no such product. */
-  | { kind: 'goal'; planId: string; item: ItemId; from: string; to: string }
-  /** The plan was started, or with `add`, has to be put back. */
-  | { kind: 'plan'; planId: string; plan: SavedPlan; add: boolean };
+/** The plan that a change started, so that undo can take that back too. With `add`, it has to be put back. */
+export interface SideEffect {
+  planId: string;
+  plan: SavedPlan;
+  add: boolean;
+}
 
 /** The parts of the state that undo brings back. */
 export interface Snapshot extends PlanContent {

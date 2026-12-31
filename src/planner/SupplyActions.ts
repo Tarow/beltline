@@ -6,13 +6,11 @@ import type { ItemId, Source } from '../types';
 import { distance } from '../map/terrain';
 import {
   emptyPlan,
-  isProduct,
   newId,
   packPlan,
   suppliersIn,
   withMore,
   withSources,
-  type Goal,
   type PlanContent,
   type SavedPlan,
   withPortion,
@@ -20,8 +18,6 @@ import {
 import type { Planner } from './Planner';
 import type { Factory } from './PlanNetwork';
 import type { SideEffect } from './state';
-
-const textOf = (goals: Goal[], item: ItemId) => goals.find((g) => g.id === item)?.text ?? '';
 
 /** What a source is set to while someone fills in amounts. */
 type Portion = Source & { rate: number };
@@ -181,39 +177,15 @@ export class SupplyActions {
     const sources = [...this.portions(item), { from: plan.id }];
     planner.write({ ...data, plans: [...data.plans, plan] });
     planner.change(withSources(planner.state, item, sources), {
-      also: { kind: 'plan', planId: plan.id, plan, add: false },
+      also: { planId: plan.id, plan, add: false },
     });
     planner.settle();
-  }
-
-  /** Whether another plan can be told to make more from here. */
-  canOrderFrom({ targets }: Factory, item: ItemId) {
-    return isProduct(item) && !targets.some((g) => g.id === item && g.rate >= MAX_RATE);
   }
 
   /** What a plan has left of a part. It would use that up before it makes more. */
   private spareOf(planId: string, item: ItemId) {
     const plan = this.planner.network.find(planId);
     return (plan && this.planner.network.solve(plan).nodes[item]?.spare) ?? 0;
-  }
-  /** Has another plan make more of a part, without leaving this one. */
-  orderMore(planId: string, item: ItemId, amount: number) {
-    const { planner } = this;
-    planner.flush();
-    const data = planner.store.load();
-    const supplier = data.plans.find((p) => p.id === planId);
-    if (!supplier) return;
-    const goals = withMore(supplier.goals, item, amount + this.spareOf(planId, item));
-    planner.write({ ...data, plans: data.plans.map((p) => (p === supplier ? { ...p, goals } : p)) });
-    const also: SideEffect = {
-      kind: 'goal',
-      planId,
-      item,
-      from: textOf(supplier.goals, item),
-      to: textOf(goals, item),
-    };
-    planner.change({}, { also });
-    planner.settle();
   }
 
   /** Has this plan make more of a part that others take from it. */
@@ -231,19 +203,6 @@ export class SupplyActions {
     const { store, state } = this.planner;
     const data = store.load();
     const plan = data.plans.find((p) => p.id === effect.planId);
-    if (effect.kind === 'goal') {
-      if (!plan || textOf(plan.goals, effect.item) !== effect.to || (!effect.from && plan.goals.length < 2))
-        return undefined;
-      const others = plan.goals.filter((g) => g.id !== effect.item);
-      const before = { id: effect.item, text: effect.from };
-      const goals = !effect.from
-        ? others
-        : others.length === plan.goals.length
-          ? [...others, before]
-          : plan.goals.map((g) => (g.id === effect.item ? before : g));
-      this.planner.write({ ...data, plans: data.plans.map((p) => (p === plan ? { ...p, goals } : p)) });
-      return { ...effect, from: effect.to, to: effect.from };
-    }
     // Another plan may take parts from it by now.
     if (plan && data.plans.some((p) => p.id !== state.planId && suppliersIn(p).some((s) => s.from === effect.planId)))
       return undefined;

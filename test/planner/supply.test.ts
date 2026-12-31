@@ -14,7 +14,6 @@ import {
   listOf,
   newPlanner,
   nodeOf,
-  planById,
   plannerWith,
 } from '../helpers';
 
@@ -161,25 +160,15 @@ describe('parts from another plan', () => {
   });
 });
 
-describe('asking another plan for more', () => {
-  test('changes it there, and undo takes that back', () => {
+describe('parts from several plans', () => {
+  test('are only missed where they are used, and can be made in the plan they come from', () => {
     const planner = plannerWith(
       { ...FRAMES, ...PLACED, id: 'a', name: 'A', goals: [goal('reinforcedironplate', 5)] },
       { ...FRAMES, ...PLACED, id: 'b', name: 'B', goals: [goal('reinforcedironplate', 5)] },
       { id: 'y', name: 'Plates', goals: [goal('ironrod', 10)] },
     );
     const supplier = planner.state.plans[2].id;
-    const goals = () => planById(planner, supplier).goals;
     expect(alertTexts(planner), 'only what this plan misses').toEqual(['Iron Plate: 30 short']);
-    detailsOf(planner, 'ironplate').suppliers!.order!.run();
-    expect(goals()[1]).toEqual(goal('ironplate', 60));
-    expect(alertsOf(planner)).toEqual([]);
-    planner.undo();
-    expect(goals()).toHaveLength(1);
-    planner.redo();
-    expect(goals()).toHaveLength(2);
-    planner.undo();
-
     planner.openPlan(supplier);
     alertsOf(planner)[0].go();
     expect(planner.state.goals[1].text).toBe('60');
@@ -237,28 +226,6 @@ describe('asking another plan for more', () => {
     const taker = plannerWith(coke, plastic);
     const suppliers = () => detailsOf(taker, 'heavyoilresidue').suppliers!;
     expect(suppliers().total!.text).toBe('10 of 20 covered');
-    suppliers().order!.run();
-    expect(suppliers().total!.text).toBe('20 of 20 covered');
-  });
-
-  test('undo never touches newer work in the other plan', () => {
-    const planner = plannerWith(
-      { id: 'x', name: 'A', goals: [goal('modularframe', 10)], bring: { reinforcedironplate: [{ from: 'y' }] } },
-      { id: 'y', name: 'Plates', goals: [goal('reinforcedironplate', 5)] },
-    );
-    const { id } = planner.state.plans[1];
-    const plates = () => planById(planner, id);
-    detailsOf(planner, 'reinforcedironplate').suppliers!.order!.run();
-    expect(plates().goals[0].text).toBe('15');
-    editPlan(planner, id, (p) => ({ ...p, name: 'North', goals: [...p.goals, goal('cable', 9)] }));
-    planner.undo();
-    expect(plates()).toMatchObject({ name: 'North', goals: [{ text: '5' }, { text: '9' }] });
-
-    planner.redo();
-    deletePlan(planner, id);
-    planner.undo();
-    planner.redo();
-    expect(planner.state.plans, 'a deleted plan stays deleted').toHaveLength(1);
   });
 });
 
