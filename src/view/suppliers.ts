@@ -22,19 +22,7 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
   const chosen = found?.suppliers ?? [];
   const short = found?.short ?? 0;
 
-  const describe = ({ id, at }: Factory) => {
-    const { make = {}, use = {} } = flows.party(id) ?? {};
-    const taken = flows.taken(id, item, taker);
-    return [
-      !at && 'Quick plan',
-      here && at && formatDistance(distance(here, at)),
-      `makes ${formatAmount(make[item] ?? 0)}`,
-      use[item] > NOTICEABLE && `uses ${formatAmount(use[item])} itself`,
-      taken > NOTICEABLE && `${formatAmount(taken)} taken`,
-    ]
-      .filter(Boolean)
-      .join(', ');
-  };
+  const describe = ({ at }: Factory) => (!at ? 'Quick plan' : here ? formatDistance(distance(here, at)) : '');
 
   const known = chosen.flatMap((s) => (s.factory ? [s.factory] : []));
   const isEnough = (free: number) => free >= need - NOTICEABLE;
@@ -47,17 +35,20 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
       const { id, name } = factory;
       const own = chosen.find((s) => s.id === id);
       const isGood = own ? !own.short : isEnough(free);
-      const amount = `${formatAmount(free)} free`;
-      const left = own && !own.short ? `${formatAmount(free - own.rate)} left` : '';
+      const describeAmount = () => {
+        if (!own) return `${formatAmount(free)} free`;
+        return own.short ? `${formatAmount(own.short)} short` : `${formatAmount(free - own.rate)} left`;
+      };
       const field = `take:${item}:${id}`;
       return {
         id,
         name,
         about: describe(factory),
-        note: left || (free <= NOTICEABLE ? 'Nothing free' : isGood ? amount : `Only ${amount}`),
+        note: describeAmount(),
         color: isGood ? RATE_COLOR.good : RATE_COLOR.bad,
         isOn: !!own,
         pick: () => supply.toggleSource(item, id, need),
+        open: () => visitFactory(planner, id, item),
         /** How much of it comes from here. One that is alone gives whatever is needed. */
         take: own &&
           chosen.length > 1 && {
@@ -67,7 +58,6 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
           },
       };
     });
-  const isAlone = !rows.length && !chosen.length;
   const gone = chosen.filter((s) => !s.factory);
   const options = [
     ...gone.map((s) => ({
@@ -78,38 +68,22 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
       color: RATE_COLOR.bad,
       isOn: true,
       pick: () => supply.toggleSource(item, s.id, need),
+      open: null,
       take: null,
     })),
     ...rows,
-    ...(isAlone
-      ? []
-      : [
-          {
-            id: '',
-            name: 'Not decided',
-            about: '',
-            note: '',
-            color: RATE_COLOR.quiet,
-            isOn: !chosen.length,
-            pick: () => {
-              if (chosen.length) supply.setSources(item, []);
-            },
-            take: null,
-          },
-        ]),
   ];
 
-  const open = chosen.length ? short : need;
+  const open = short ? supply.missing(item, need) : chosen.length ? 0 : need;
   return {
     options,
-    none: isAlone ? 'No other plan makes this yet' : '',
+    none: !options.length ? 'No other plan makes this yet' : '',
     total: chosen.length
       ? {
           text: `${formatAmount(need - short)} of ${formatAmount(need)} covered`,
           color: short ? RATE_COLOR.bad : RATE_COLOR.good,
         }
       : null,
-    visits: known.slice(0, 3).map((f) => ({ text: `Open ${f.name}`, run: () => visitFactory(planner, f.id, item) })),
     start:
       state.shared || open <= NOTICEABLE || !isProduct(item)
         ? null

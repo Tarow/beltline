@@ -157,11 +157,13 @@ export class PlanLibrary {
     const open = removed.find((r) => r.plan.id === planner.state.planId);
     if (open) {
       const { page } = planner.state;
+      const mapView = (planner.isOnMap && planner.map.frame?.view) || null;
       planner.show(plans[Math.min(open.index, plans.length - 1)]);
-      planner.setState({ page });
+      planner.setState({ page, mapView });
     }
     planner.setState({ deleted: { plans: removed, label } });
-    planner.focus.rescue('.page-note button');
+    if (planner.isOnMap) planner.say(label, { label: 'Undo', run: () => this.restore() });
+    planner.focus.rescue(planner.isOnMap ? '.toast-action' : '.page-note button');
   }
   restore() {
     const { planner } = this;

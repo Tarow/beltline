@@ -1,12 +1,13 @@
 import type { Part } from '../view';
 import { AmountField } from './ui/fields';
 import { Icon } from './ui/Icon';
+import { IconButton } from './ui/IconButton';
 
 type SuppliersView = NonNullable<Part<'details'>['suppliers']>;
 
 /** The factories a part can come from. Several can be ticked, each with an amount. */
 export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
-  const { options, none, total, visits, start } = suppliers;
+  const { options, none, total, start } = suppliers;
   return (
     <div role="group" aria-label="Which factory" class="stack suppliers">
       {none && <p class="soft small">{none}</p>}
@@ -38,6 +39,7 @@ export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
               />
             </span>
           )}
+          {option.open && <IconButton icon="forward" label={`Open ${option.name}`} onClick={option.open} />}
         </div>
       ))}
       {total && (
@@ -51,11 +53,6 @@ export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
           <span class="clip">{start.text}</span>
         </button>
       )}
-      {visits.map((visit) => (
-        <button key={visit.text} type="button" class="filled supply-action" onClick={visit.run}>
-          <span class="clip">{visit.text}</span>
-        </button>
-      ))}
     </div>
   );
 }

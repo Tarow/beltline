@@ -38,12 +38,12 @@ test('the best belt marks links that need more than one', async () => {
   expect(within(screen.getByRole('complementary')).getAllByText(/\d+ belts/).length).toBeGreaterThan(0);
 });
 
-test('the miner picked in a plan counts for that plan too', async () => {
+test('the miner picked in a plan is for that plan, and can be undone', async () => {
   await user.click(button(/^Unlocked tiers/));
   const miners = within(screen.getByRole('group', { name: /^Miners/ }));
   await user.click(miners.getByRole('button', { name: /Mk\.3/ }));
   expect(miners.getByRole('button', { name: /Mk\.3/ }).getAttribute('aria-pressed')).toBe('true');
-  expect(planner.state).toMatchObject({ miner: 3, gear: { miner: 3 } });
+  expect(planner.state).toMatchObject({ miner: 3, gear: { miner: 2 } });
   await user.click(button('Close'));
   planner.undo();
   await expect.poll(() => button(/^Unlocked tiers/).textContent).toContain('Miner Mk.2');

@@ -10,7 +10,7 @@ import {
   RECIPES_BY_ITEM,
   sourceLabel,
 } from '../core/catalog';
-import { ceilHundredths, formatAmount, nounFor } from '../core/format';
+import { formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
 import { isProduct } from '../plan/content';
 import { isMix, paceWith, swappedIn } from '../plan/recipesFor';
@@ -134,7 +134,7 @@ function buildUses(ctx: ViewContext, node: PlanNode, goTo: (id: ItemId) => () =>
 
 /** The factories that take this part from here. */
 function buildCustomers({ planner, state }: ViewContext, id: ItemId) {
-  const { network, supply } = planner;
+  const { network } = planner;
   const takers = network.takers(id, state.planId);
   if (!takers.length) return null;
   const short = network.flows().shortage(state.planId, id);
@@ -149,9 +149,6 @@ function buildCustomers({ planner, state }: ViewContext, id: ItemId) {
     })),
     note: isShort ? `${formatAmount(short)} short` : -short < NOTICEABLE ? 'All used' : `${formatAmount(-short)} left`,
     color: isShort ? RATE_COLOR.bad : RATE_COLOR.good,
-    raise: isShort
-      ? { text: `Make ${formatAmount(ceilHundredths(short))} more`, run: () => supply.makeMore(id, short) }
-      : null,
   };
 }
 
@@ -217,7 +214,7 @@ function buildRecipe(ctx: ViewContext, { id, made, rate }: PlanNode, recipe: Rec
   const isExtra = isUnknown && recipe !== DEFAULT_RECIPE[id];
 
   const describeEffect = () => {
-    if (isOn) return 'In use';
+    if (isOn) return '';
     if (isStuck) return 'Would loop';
     if (needed) return `Needs ${result.nodes[needed].made!.recipe.name}`;
     const effects = [

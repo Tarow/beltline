@@ -18,9 +18,8 @@ const WAYS: [Preset, string][] = [
 
 /** The panel with what to make and how. */
 export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: string) => void) {
-  const { planner, state, targets, solution, nodes, recipesBy, narrow, height, raws, limits } = ctx;
+  const { planner, state, targets, solution, nodes, recipesBy, narrow, raws, limits } = ctx;
   const { goals, preset } = state;
-  const maxAlerts = !narrow && height < 680 ? 1 : 2;
   const machines = formatAmount(solution.machines);
   const power = wholeAmount(ctx.power);
   const hasOwnMix = preset === 'custom' || Object.values(state.rec).some(Boolean);
@@ -133,8 +132,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     spares: solution.order
       .filter((id) => nodes[id].spare > 0.005)
       .map((id) => ({ ...label(id), amount: formatAmount(nodes[id].spare), open: () => selectPart(id) })),
-    alerts: alerts.slice(0, maxAlerts),
-    hiddenAlerts: Math.max(0, alerts.length - maxAlerts),
+    alerts,
     machines,
     machinesNoun: nounFor(solution.machines, 'machine'),
     power,

@@ -1,5 +1,4 @@
 import type { Item, Part } from '../view';
-import { ChoiceGroup } from './ui/controls';
 import { Faces } from './ui/Faces';
 import { Icon } from './ui/Icon';
 import { ItemIcon } from './ui/ItemIcon';
@@ -84,8 +83,7 @@ function CarryList({ carry }: { carry: ListView['carry'] }) {
       </button>
       {carry.isOpen && (
         <div class="carry-content">
-          <ChoiceGroup label="Which machines" class="is-small" choices={carry.choices} />
-          <div class={`carry-items ${carry.isShort ? 'is-short' : ''}`}>
+          <div class="carry-items">
             {carry.items.map((item) => (
               <span key={item.name} class={`carry-item ${item.isDone ? 'is-done' : ''}`}>
                 <ItemIcon at={item.icon} size={38} />

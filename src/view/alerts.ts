@@ -1,9 +1,10 @@
-import { ALL_RECIPES, isRaw, itemIcon, itemName, lockedIn } from '../core/catalog';
-import { ceilHundredths, formatAmount, joinNames } from '../core/format';
+import { itemIcon, itemName, lockedIn } from '../core/catalog';
+import { formatAmount, joinNames } from '../core/format';
 import { NOTICEABLE } from '../plan/flows';
 import { nodeLacks } from './mining';
 import type { ItemId, PlanNode } from '../types';
 import { overLimit, type ViewContext } from './context';
+import { visitFactory } from './suppliers';
 
 export interface Alert {
   icon: string;
@@ -51,12 +52,13 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
   const forOthers = flows.requested(state.planId).flatMap((id) => {
     const lack = flows.shortage(state.planId, id);
     if (lack <= NOTICEABLE) return [];
+    const [{ factory: taker }, ...more] = network.takers(id, state.planId);
     const isMade = !!nodes[id];
     return {
       icon: itemIcon(id),
       text: `${itemName(id)}: ${formatAmount(lack)} short for others`,
-      note: isMade ? '' : `Make ${formatAmount(ceilHundredths(lack))} here`,
-      go: isMade ? openDetails(id) : () => planner.supply.makeMore(id, lack),
+      note: isMade ? '' : `to ${taker.name}${more.length ? ` and ${more.length} more` : ''}`,
+      go: isMade ? openDetails(id) : () => visitFactory(planner, taker.id, id),
     };
   });
   const overLimits = raws
@@ -78,17 +80,12 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
         },
       ]
     : [];
-  const hintFor = (id: ItemId) => {
-    // Only what is made straight from raw materials, because the rest comes much later in the game.
-    const other = ALL_RECIPES.find((r) => !r.alt && r.by[id] && Object.keys(r.ins).every(isRaw));
-    return other ? `Making ${itemName(other.item)} gives some too` : 'an alternate recipe';
-  };
   const locked = lockedIn(solution, state.owned);
   const names = locked.map((id) => nodes[id].made!.recipe.name);
   const toUnlock = locked.slice(0, 1).map((id) => ({
     icon: itemIcon(id),
     text: names.length > 1 ? `${names.length} recipes aren't unlocked` : `${names[0]} isn't unlocked`,
-    note: names.length > 1 ? joinNames(names) : hintFor(id),
+    note: names.length > 1 ? joinNames(names) : '',
     go: openDetails(id),
   }));
   return [...loops, ...fromOthers, ...forOthers, ...overLimits, ...fromNodes, ...toUnlock];

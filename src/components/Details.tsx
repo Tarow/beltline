@@ -112,17 +112,10 @@ function Machines({ machines }: { machines: NonNullable<DetailsView['machines']>
             onClick={count.fewer ?? undefined}
             disabled={!count.fewer}
             aria-label="Fewer machines"
-            title="Fewer machines, each runs faster"
           >
             <Icon name="minus" />
           </button>
-          <button
-            type="button"
-            class="filled"
-            onClick={count.more}
-            aria-label="More machines"
-            title="More machines, each runs slower"
-          >
+          <button type="button" class="filled" onClick={count.more} aria-label="More machines">
             <Icon name="plus" />
           </button>
         </span>
@@ -169,7 +162,9 @@ function RecipeOption({ recipe }: { recipe: Recipe }) {
           <span class="strong">{recipe.name}</span>
           {recipe.isLocked && <span class={isInFold ? 'only-said' : 'soft recipe-tag'}>Not unlocked</span>}
         </span>
-        <span class={`clip small block ${recipe.isBetter ? 'good-text' : 'soft'}`}>{recipe.effect}</span>
+        {recipe.effect && (
+          <span class={`clip small block ${recipe.isBetter ? 'good-text' : 'soft'}`}>{recipe.effect}</span>
+        )}
         <span class="recipe-parts">
           <span class="recipe-inputs">
             {recipe.inputs.map((part) => (
@@ -238,11 +233,6 @@ function Customers({ customers }: { customers: NonNullable<DetailsView['customer
       {customers.rows.map((row, i) => (
         <PartRow key={i} {...row} title="Open this plan" />
       ))}
-      {customers.raise && (
-        <button type="button" class="filled wide-button raise" onClick={customers.raise.run}>
-          {customers.raise.text}
-        </button>
-      )}
     </div>
   );
 }

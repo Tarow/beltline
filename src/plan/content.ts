@@ -1,6 +1,6 @@
 import { ITEMS } from '../data/recipes';
 import { DEFAULT_RECIPE, hasKey, isRaw, itemName, RECIPES_BY_ITEM } from '../core/catalog';
-import { ceilHundredths, MAX_RATE, MAX_SUPPLY, toRate } from '../core/format';
+import { MAX_RATE, MAX_SUPPLY, toRate } from '../core/format';
 import { isPlain } from '../core/plain';
 import { MAX_CLOCK } from '../core/solver';
 import type { Imports, Incoming, ItemId, MinerTier, Pace, Point, Rates, RecipeChoice, Source, Target } from '../types';
@@ -83,13 +83,6 @@ export const firstGoal = (id: ItemId, amount = 0): Goal => {
   const oneMachine = DEFAULT_RECIPE[id]?.out ?? nodeOutput({ item: id, purity: 1, well: false }, DEFAULT_MINER);
   return { id, text: String(Math.min(amount, MAX_RATE) || Math.max(1, Math.round(oneMachine))) };
 };
-/** The same goals with this much more of one item. */
-export const withMore = (goals: Goal[], id: ItemId, amount: number): Goal[] => {
-  if (!goals.some((g) => g.id === id)) return [...goals, { id, text: String(ceilHundredths(amount)) }];
-  const more = (text: string) => String(Math.min(MAX_RATE, ceilHundredths(toRate(text) + amount)));
-  return goals.map((g) => (g.id === id ? { ...g, text: more(g.text) } : g));
-};
-
 /** Everything in a plan that has only just been started. */
 export const emptyPlan = (goals: Goal[]): PlanContent => ({
   goals,

@@ -144,7 +144,6 @@ export interface PlannerState extends Snapshot {
   drag: ItemId | null;
 
   carryOpen: boolean;
-  carryView: 'all' | 'next';
 
   mapView: Viewport | 'world' | null;
   mapBusy: boolean;
@@ -259,7 +258,6 @@ export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans'>
   tab: null,
   setupOpen: false,
   carryOpen: false,
-  carryView: 'all',
   mapBusy: false,
   allOres: false,
 });

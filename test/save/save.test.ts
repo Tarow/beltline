@@ -146,6 +146,16 @@ test('a save sets what is unlocked and can be built, and undo takes that back', 
   expect(buildView(planner).save!.pick!.settings).toBeNull();
 });
 
+test('closing the window keeps what the save has set, with a way to take it back', async () => {
+  const planner = uploading();
+  planner.saveImport.ask();
+  await planner.saveImport.open(file());
+  planner.close();
+  expect(planner.state).toMatchObject({ dialog: null, owned: { 'Iron Wire': 1 } });
+  planner.state.toast!.action!.run();
+  expect(planner.state).toMatchObject({ owned: {}, gear: { belt: 0, pipe: 0, miner: 2 } });
+});
+
 test('a save without factories only sets what is unlocked', async () => {
   const planner = uploading();
   planner.saveImport.read = () => Promise.resolve({ ...smallGame(), buildings: [], feeds: [] });

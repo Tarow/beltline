@@ -130,14 +130,9 @@ describe('the build list', () => {
     };
     expect(carried(planner)).toEqual({ ...machines, ...miner });
     expect(listOf(planner).carry.summary).toBe('8 slots');
-    planner.setState({ carryView: 'next' });
-    expect(carried(planner), 'the mine comes first').toEqual(miner);
     toggle(planner, 'Iron Ore');
     const { ironore } = planner.state.built;
-    planner.setState({ carryView: 'all' });
     expect(carried(planner)).toEqual(machines);
-    planner.setState({ carryView: 'next' });
-    expect(carried(planner)).toEqual({ 'Iron Rod': '5', Wire: '8' });
     const ironingot = { recipe: 'Iron Ingot', machines: [{ machine: 'Smelter', count: 1, shards: 0 }] };
     const rods = (n: number) => ({ recipe: 'Iron Rod', machines: [{ machine: 'Constructor', count: n, shards: 0 }] });
     planner.setState({ built: { ironore, ironingot, ironrod: rods(1) } });

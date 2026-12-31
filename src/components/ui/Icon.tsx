@@ -9,6 +9,7 @@ interface Shape {
 const SHAPES = {
   chevron: { size: 14, stroke: 2.4, lines: <path d="M5 8l5 5 5-5" /> },
   back: { size: 14, stroke: 2.4, lines: <path d="M12 5l-5 5 5 5" /> },
+  forward: { size: 14, stroke: 2.4, lines: <path d="M8 5l5 5-5 5" /> },
   tick: { size: 14, stroke: 2.8, lines: <path d="M4.5 10.5l3.6 3.6 7.4-8" /> },
   minus: { size: 16, stroke: 2, lines: <path d="M5 10h10" /> },
   plus: { size: 16, stroke: 2, lines: <path d="M10 5v10M5 10h10" /> },

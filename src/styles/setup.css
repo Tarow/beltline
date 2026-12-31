@@ -172,8 +172,12 @@
   min-height: 48px;
   line-height: 1.25;
 }
-.more-alerts {
-  padding-left: 42px;
+/* Stays in sight with the totals, so a long list scrolls by itself. */
+.setup .alerts {
+  max-height: 35vh;
+  overflow-y: auto;
+  margin: 0 -8px 8px;
+  padding: 0 8px;
 }
 .total-row {
   display: flex;

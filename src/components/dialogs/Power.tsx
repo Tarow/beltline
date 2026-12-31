@@ -49,7 +49,6 @@ function Speeds({ speeds }: { speeds: Part<'power'>['speeds'] }) {
           </>
         )}
       </ChoiceGroup>
-      <p class="soft small">To speed up one step, select it and remove machines.</p>
     </>
   );
 }

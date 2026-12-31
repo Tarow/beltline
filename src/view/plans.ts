@@ -20,12 +20,13 @@ export function listPlanActions(planner: ViewContext['planner'], { id, name, at 
     if (state.page !== 'plans') planner.openPage('plans');
     run();
   };
+  const remove = () => library.remove(id, name);
   return [
     { name: 'Rename', run: there(() => library.startRenaming(id, name)) },
     { name: 'Copy as quick plan', run: there(() => library.copy(id, name)) },
     ...(at && isOnMap && !state.finding ? [{ name: 'Find another place', run: () => map.findPlace() }] : []),
     ...(at ? [{ name: 'Take off the map', run: () => library.takeOffMap(id, name) }] : []),
-    { name: 'Delete', run: there(() => library.remove(id, name)) },
+    { name: 'Delete', run: isOnMap ? remove : there(remove) },
   ];
 }
 

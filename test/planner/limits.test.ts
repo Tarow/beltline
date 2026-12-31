@@ -166,16 +166,11 @@ describe('making the most of what there is', () => {
 
 test('a plan says when it needs a recipe that is not unlocked', () => {
   const planner = plannerWith({ name: 'x', goals: [goal('polymerresin', 30)] });
-  expect(alertsOf(planner)).toMatchObject([
-    { text: "Polymer Resin isn't unlocked", note: 'Making Fuel gives some too' },
-  ]);
+  expect(alertTexts(planner)).toEqual(["Polymer Resin isn't unlocked"]);
   expect(detailsOf(planner, 'polymerresin').recipeTitle).toBe('Recipes');
   alertsOf(planner)[0].go();
   detailsOf(planner, planner.state.open!).recipes.find((r) => r.unlock)!.unlock!();
   expect(alertsOf(planner)).toEqual([]);
-
-  const other = plannerWith({ name: 'x', goals: [goal('compactedcoal', 30)] });
-  expect(alertsOf(other)[0].note, 'Ionized Fuel gives some, but comes much later').toBe('an alternate recipe');
 
   planner.change({ goals: [goal('polymerresin', 30), goal('turbofuel', 30)], owned: {} });
   expect(alertTexts(planner)).toEqual(["3 recipes aren't unlocked"]);

@@ -62,11 +62,7 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
           },
         }
       : null,
-    note: !mining.items.length
-      ? ''
-      : state.site
-        ? 'Miner speed is set on the map.'
-        : "Without miners and extractors until it's on the map.",
+    note: mining.items.length && !state.site ? "Without miners and extractors until it's on the map." : '',
     steps: [
       ...steps
         .filter(({ made }) => made.power)

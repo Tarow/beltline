@@ -4,7 +4,6 @@ import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, Rates } from '../types';
 import { BUILD_COSTS, STACK_SIZES } from '../data/buildCosts';
 import type { Machines } from '../map/mining';
-import type { PlannerState } from '../planner/state';
 import { label, lanesText, originText, pacedText, rateText, shortageText, unitOf, type ViewContext } from './context';
 import { minedText, nodeLacks } from './mining';
 import { readersOf, saidOf } from './people';
@@ -81,20 +80,16 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
   };
 }
 
-/** What to do when the nodes on the map give too little. */
+/** When the nodes on the map give too little. */
 const nodeShortageText = (ctx: ViewContext, id: ItemId) => {
   const lack = nodeLacks(ctx.nodeUse).find((l) => l.id === id);
-  return lack ? `${formatAmount(lack.rate)} short, select more nodes` : '';
+  return lack ? `${formatAmount(lack.rate)} short` : '';
 };
 
 const addTo = (total: Rates, item: ItemId, amount: number) => {
   if (amount) total[item] = (total[item] ?? 0) + amount;
 };
 
-const purposeOf = ({ id }: Step, left: Omit<Machines, 'shards'>[]) => {
-  if (left.length) return `For ${left.map((m) => countOf(m.count, m.machine)).join(' and ')} (${itemName(id)}).`;
-  return `Power shards for ${itemName(id)}.`;
-};
 const partsFor = (jobs: { machines: Omit<Machines, 'shards'>[]; shards: number }[]) => {
   const total: Rates = {};
   jobs.forEach(({ machines, shards }) => {
@@ -109,35 +104,20 @@ const partsFor = (jobs: { machines: Omit<Machines, 'shards'>[]; shards: number }
 /** Parts to carry for the machines that still have to be built. */
 function buildCarryList(ctx: ViewContext, steps: Step[]) {
   const { planner, state } = ctx;
-  const onlyNext = state.carryView === 'next';
   const left = steps
-    .map((step) => ({ step, ...remaining(state.built, step) }))
+    .map((step) => remaining(state.built, step))
     .filter(({ machines, shards }) => machines.length || shards);
-  const need = partsFor(onlyNext ? left.slice(0, 1) : left);
+  const need = partsFor(left);
   // Ordered by what the whole plan takes, and finished parts stay listed, so ticking a step moves nothing.
   const whole = partsFor(steps.map((step) => ({ machines: step.machines, shards: shardsOf(step) })));
-  const items = Object.keys(whole)
-    .filter((k) => !onlyNext || need[k])
-    .sort((a, b) => whole[b] / STACK_SIZES[b] - whole[a] / STACK_SIZES[a]);
+  const items = Object.keys(whole).sort((a, b) => whole[b] / STACK_SIZES[b] - whole[a] / STACK_SIZES[a]);
   const slots = items.reduce((sum, k) => sum + Math.ceil((need[k] ?? 0) / STACK_SIZES[k]), 0);
 
-  const explain = () => {
-    if (!left.length) return '';
-    const extra = 'Without belts, pipes and power poles.';
-    return onlyNext ? `${purposeOf(left[0].step, left[0].machines)} ${extra}` : extra;
-  };
-  const choice = (view: PlannerState['carryView'], name: string) => ({
-    name,
-    isOn: state.carryView === view,
-    pick: () => planner.setState({ carryView: view }),
-  });
   return {
     isOpen: state.carryOpen,
     toggle: () => planner.setState({ carryOpen: !state.carryOpen }),
     summary: left.length ? `${formatAmount(slots)} ${nounFor(slots, 'slot')}` : 'Nothing left',
-    choices: [choice('all', 'All'), choice('next', 'Next step')],
-    isShort: onlyNext,
     items: items.map((k) => ({ ...label(k), amount: formatAmount(need[k] ?? 0), isDone: !need[k] })),
-    note: explain(),
+    note: left.length ? 'Without belts, pipes and power poles.' : '',
   };
 }

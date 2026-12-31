@@ -140,11 +140,17 @@ export class Flows {
       .filter(([f]) => f.from === id && this.takers(id, f.item).length)
       .map(([f]) => f.item);
   }
+  /** What a flow misses. Factories that take too much together all miss the same share of it. */
+  private shortfall({ item, from, to, rate }: Flow, isPlaced: boolean) {
+    if (!isPlaced) return rate - this.free(from, item, to);
+    const taken = this.taken(from, item);
+    return taken > TINY ? (rate * this.shortage(from, item)) / taken : 0;
+  }
   /** Where a part comes from for one party, with what each source falls short of, and what no source covers. */
   supply(to: string, item: ItemId): { sources: (Flow & { short: number })[]; short: number } {
     const party = this.parties.get(to);
     const sources = (party ? this.shares(party, item) : []).map((flow) => {
-      const short = flow.rate - this.free(flow.from, item, to);
+      const short = this.shortfall(flow, !!party?.isPlaced);
       return { ...flow, short: short > NOTICEABLE ? short : 0 };
     });
     const taken = sources.reduce((sum, s) => sum + s.rate, 0);

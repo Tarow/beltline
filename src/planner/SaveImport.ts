@@ -146,8 +146,15 @@ export class SaveImport {
     this.planner.library.addFactories(factories);
   }
 
-  /** The window closes, so what is still being read no longer matters. */
+  /** What is still being read no longer matters. */
   stop() {
     this.reading = null;
+  }
+  /** The window closes. The recipes and the gear stay, so the way back does too. */
+  leave() {
+    this.stop();
+    const { importing } = this.planner.state;
+    if (importing?.is === 'read' && importing.undoSettings)
+      this.planner.say(SETTINGS_TAKEN, { label: 'Undo', run: importing.undoSettings });
   }
 }

@@ -49,8 +49,8 @@ describe('parts from another plan', () => {
     expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short for others']);
     const { customers } = detailsOf(planner, 'ironplate');
     expect(customers!.rows).toMatchObject([{ name: 'Frames', amount: '60' }]);
-    customers!.raise!.run();
-    expect(planner.state.goals[0].text).toBe('60');
+    expect(customers!.note).toBe('10 short');
+    planner.setAmount(0, 60);
     expect(alertsOf(planner)).toEqual([]);
     expect(detailsOf(planner, 'ironplate').customers!.note).toBe('All used');
 
@@ -107,12 +107,11 @@ describe('parts from another plan', () => {
       ['Near', true],
       ['Small', false],
       ['Idea', false],
-      ['Not decided', false],
     ]);
     expect(options()[3].about).toContain('Quick plan');
-    options()[4].pick();
+    options()[1].pick();
     expect(planner.state.bring.ironplate).toEqual([]);
-    expect(options().filter((o) => o.isOn)).toMatchObject([{ name: 'Not decided' }]);
+    expect(options().filter((o) => o.isOn)).toEqual([]);
   });
 
   test('are reserved by factories and not by quick plans, which still see what they lack', () => {
@@ -135,10 +134,7 @@ describe('parts from another plan', () => {
     const plates = planner.state.plans[1].id;
     planner.library.remove(plates, 'Plates');
     const { options } = detailsOf(planner, 'ironplate').suppliers!;
-    expect(options.map((o) => [o.name, o.note])).toEqual([
-      ['Deleted plan', '60 short'],
-      ['Not decided', ''],
-    ]);
+    expect(options.map((o) => [o.name, o.note])).toEqual([['Deleted plan', '60 short']]);
     planner.library.restore();
     expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
   });
@@ -161,7 +157,7 @@ describe('parts from another plan', () => {
 });
 
 describe('parts from several plans', () => {
-  test('are only missed where they are used, and can be made in the plan they come from', () => {
+  test('that are no longer made lead to who takes them, and nothing is changed', () => {
     const planner = plannerWith(
       { ...FRAMES, ...PLACED, id: 'a', name: 'A', goals: [goal('reinforcedironplate', 5)] },
       { ...FRAMES, ...PLACED, id: 'b', name: 'B', goals: [goal('reinforcedironplate', 5)] },
@@ -170,9 +166,12 @@ describe('parts from several plans', () => {
     const supplier = planner.state.plans[2].id;
     expect(alertTexts(planner), 'only what this plan misses').toEqual(['Iron Plate: 30 short']);
     planner.openPlan(supplier);
+    expect(alertsOf(planner)).toMatchObject([{ text: 'Iron Plate: 60 short for others', note: 'to A and 1 more' }]);
+    const { goals, plans } = planner.state;
     alertsOf(planner)[0].go();
-    expect(planner.state.goals[1].text).toBe('60');
-    expect(alertsOf(planner)).toEqual([]);
+    expect(planner.state).toMatchObject({ planId: plans[0].id, open: 'ironplate' });
+    planner.openPlan(supplier);
+    expect(planner.state.goals).toEqual(goals);
   });
 
   test('are only split up by amount once there are several sources', () => {
@@ -184,6 +183,56 @@ describe('parts from several plans', () => {
       .find((o) => o.name === 'More plates')!
       .pick();
     expect(amounts()).toEqual(['50', '10']);
+  });
+
+  test('are missed by all factories that take them, for as much as is missing at the supplier', () => {
+    const taker = (id: string, rate: number) => ({
+      ...FRAMES,
+      ...PLACED,
+      id,
+      name: id,
+      goals: [goal('reinforcedironplate', rate)],
+    });
+    const planner = plannerWith(taker('A', 10), taker('B', 20), {
+      ...PLATES,
+      ...PLACED,
+      goals: [goal('ironplate', 60)],
+    });
+    const [a, b, plates] = planner.state.plans.map((p) => p.id);
+    const shortAt = (id: string) => planner.network.supply('ironplate', id)!.short;
+    expect(planner.network.flows().shortage(plates, 'ironplate')).toBe(120);
+    expect([shortAt(a), shortAt(b)]).toEqual([40, 80]);
+    detailsOf(planner, 'ironplate').suppliers!.start!.run();
+    expect(alertsOf(planner), 'the new plan covers all of it').toEqual([]);
+  });
+
+  test('can be asked for in any amount, and no factory is dropped for it', () => {
+    const planner = plannerWith(FRAMES, PLATES, { ...PLATES, id: 'z', name: 'More plates' });
+    const option = (name: string) => detailsOf(planner, 'ironplate').suppliers!.options.find((o) => o.name === name)!;
+    option('More plates').pick();
+    const { take } = option('Plates');
+    if (!take) throw new Error('No amount to set');
+    take.type('500');
+    take.commit();
+    expect([option('Plates'), option('More plates')]).toMatchObject([
+      { isOn: true, take: { text: '60' }, note: '10 short' },
+      { isOn: true, take: { text: '0' }, note: '50 left' },
+    ]);
+  });
+
+  test('can be asked for where nothing is free, also when the others cover it', () => {
+    const planner = plannerWith(
+      { ...FRAMES, ...PLACED, goals: [goal('reinforcedironplate', 5)] },
+      PLATES,
+      { id: 'z', name: 'Busy', goals: [goal('ironplate', 30)] },
+      { ...FRAMES, ...PLACED, id: 'w', goals: [goal('reinforcedironplate', 5)], bring: { ironplate: [{ from: 'z' }] } },
+    );
+    const busy = () => detailsOf(planner, 'ironplate').suppliers!.options.find((o) => o.name === 'Busy')!;
+    expect(busy()).toMatchObject({ isOn: false, note: '0 free' });
+    busy().pick();
+    expect(busy()).toMatchObject({ isOn: true, take: { text: '0' } });
+    expect(planner.state.toast).toBeNull();
+    expect(alertsOf(planner)).toEqual([]);
   });
 
   test('a raw material can come from two mines, half from each', () => {
@@ -220,9 +269,6 @@ describe('parts from several plans', () => {
     const maker = plannerWith(plastic, coke);
     const customers = () => detailsOf(maker, 'heavyoilresidue').customers!;
     expect(customers().note).toBe('10 short');
-    customers().raise!.run();
-    expect(customers().note).toBe('All used');
-
     const taker = plannerWith(coke, plastic);
     const suppliers = () => detailsOf(taker, 'heavyoilresidue').suppliers!;
     expect(suppliers().total!.text).toBe('10 of 20 covered');

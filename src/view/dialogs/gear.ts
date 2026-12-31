@@ -21,7 +21,7 @@ export function buildGear({ planner, state }: ViewContext) {
       {
         label: 'Miners',
         title: 'Miners, /min on a normal node',
-        about: state.page ? 'For new plans' : 'For this plan and new ones',
+        about: state.page ? 'For new plans' : 'For this plan',
         choices: MINERS.map((miner) => {
           const speed = nodeOutput({ item: 'ironore', purity: 1, well: false }, miner);
           return {
@@ -30,8 +30,8 @@ export function buildGear({ planner, state }: ViewContext) {
             label: `Miner Mk.${miner}, ${speed} a minute`,
             isOn: state.miner === miner,
             pick: () => {
-              planner.setState({ gear: { ...planner.state.gear, miner } });
-              if (!state.page && state.miner !== miner) planner.change({ miner });
+              if (state.page) planner.setState({ gear: { ...planner.state.gear, miner } });
+              else if (state.miner !== miner) planner.change({ miner });
             },
           };
         }),

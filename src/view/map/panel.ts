@@ -1,7 +1,7 @@
 import { oreColor } from '../../chart/colors';
-import { isFluid, POWER } from '../../core/catalog';
+import { POWER } from '../../core/catalog';
 import { byName, countOf, formatAmount, joinNames } from '../../core/format';
-import { MAX_CLOCK, TINY } from '../../core/solver';
+import { TINY } from '../../core/solver';
 import type { ItemId, Rates, Target } from '../../types';
 import { NODES } from '../../data/world';
 import type { Mining } from '../../map/mining';
@@ -178,14 +178,12 @@ interface TradeRow extends ReturnType<typeof label> {
 }
 
 function describeTrade({ planner, state }: ViewContext, { item, other, isIncoming, rate, short }: Trade): TradeRow {
-  const { network, map } = planner;
-  const lack = isIncoming ? short : network.flows().shortage(state.planId, item);
   return {
     ...label(item),
     text: `${formatAmount(rate)} ${isIncoming ? 'from' : 'to'} ${other.name}`,
-    shortage: lack > NOTICEABLE ? `${formatAmount(lack)} short` : '',
+    shortage: short ? `${formatAmount(short)} short` : '',
     distance: other.at ? formatDistance(distance(state.site!, other.at)) : 'Quick plan',
-    open: () => void map.openFactory(other.id),
+    open: () => void planner.map.openFactory(other.id),
   };
 }
 
@@ -235,35 +233,30 @@ function listExports(ctx: ViewContext, trades: Trade[]): TradeRow[] {
 
 // ---- How things stand, in one or two sentences
 
-function explainSearch({ state, nodeUse }: ViewContext, suggestions: Suggestion[]) {
-  const { miner, minerSpeed } = state;
+function explainSearch({ nodeUse }: ViewContext, suggestions: Suggestion[]) {
   const { needs } = nodeUse;
-  const canMineFaster = (miner < 3 && needs.some((n) => !isFluid(n.id))) || minerSpeed < MAX_CLOCK;
-  const advice = canMineFaster ? 'Try better or faster miners, or make less.' : 'Make less, or use other recipes.';
   if (!needs.length) return 'No nodes needed. Select any place on the map.';
   if (!suggestions.length) return 'No free nodes left for this plan.';
-  if (suggestions[0].short) return `Not enough free nodes. ${advice}`;
+  if (suggestions[0].short) return 'Not enough free nodes.';
   return 'Or select any place on the map.';
 }
 
 function explainNodes({ state, nodeUse }: ViewContext) {
-  const { minerSpeed, nodes } = state;
+  const { nodes } = state;
   const { needs, output } = nodeUse;
   const site = state.site!;
   const used = nodes.filter((i) => needs.some((n) => n.id === NODES[i].item));
   const spare = nodes.length - used.length;
 
   if (!needs.length) return spare ? `${countOf(spare, 'node')} not needed` : '';
-  const lacking = needs.filter((n) => !covers(output[n.id] ?? 0, n.rate));
-  if (!lacking.length) {
+  if (needs.every((n) => covers(output[n.id] ?? 0, n.rate))) {
     const furthest = Math.max(...used.map((i) => distance(NODES[i], site)));
     // Keeps the number and its unit on one line.
     const reach = formatDistance(furthest).replace(' ', '\u00a0');
     const covered = `${countOf(used.length, 'node')}, ${used.length > 1 ? 'up to ' : ''}${reach} away`;
     return spare ? `${covered}. ${spare} not needed.` : covered;
   }
-  const speedHelps = lacking.every((n) => covers(((output[n.id] ?? 0) * MAX_CLOCK) / minerSpeed, n.rate));
-  return `Select nodes on the map${speedHelps ? ', or raise the speed' : ''}`;
+  return 'Select nodes on the map';
 }
 
 /** Two people can take the same node at once. Both keep it, so both have to know. */

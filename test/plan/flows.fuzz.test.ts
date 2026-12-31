@@ -29,6 +29,15 @@ test('whatever is linked, nobody takes more than they need, and what is missing 
     parties.forEach(({ id }) =>
       expect(flows.free(id, 'x'), `seed ${seed}, ${id}: quick plans reserve nothing`).toBe(withoutQuick.free(id, 'x')),
     );
+    parties.forEach(({ id }) => {
+      const missed = parties
+        .filter((p) => p.isPlaced)
+        .flatMap((p) => flows.supply(p.id, 'x').sources)
+        .reduce((sum, s) => sum + (s.from === id ? s.short : 0), 0);
+      const { length } = parties;
+      const lack = Math.max(0, flows.shortage(id, 'x'));
+      expect(Math.abs(missed - lack), `seed ${seed}, ${id}: both sides miss the same`).toBeLessThan(0.005 * length);
+    });
     parties.forEach(({ id, need, sources }) => {
       if (!sources.x) return;
       const { sources: from, short } = flows.supply(id, 'x');

@@ -751,8 +751,7 @@ export class Planner {
   /** Closes the dialog, or else the details. */
   close() {
     this.commitLimit();
-    // A save that is still being read is let go.
-    if (this.state.dialog === 'import') this.saveImport.stop();
+    if (this.state.dialog === 'import') this.saveImport.leave();
     const { open, dialog } = this.state;
     if (!open && !dialog) return;
     if (dialog === 'sharing') this.group?.commit();

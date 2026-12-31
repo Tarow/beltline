@@ -80,13 +80,6 @@
 .is-narrow .carry-items {
   grid-template-columns: repeat(2, 1fr);
 }
-/* The next step can need more or fewer parts, so this keeps the list below from moving much. */
-.carry-items.is-short {
-  min-height: 96px;
-}
-.is-narrow .carry-items.is-short {
-  min-height: 168px;
-}
 .carry-item {
   display: flex;
   align-items: center;

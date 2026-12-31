@@ -9,7 +9,6 @@ import {
   newId,
   packPlan,
   suppliersIn,
-  withMore,
   withSources,
   type PlanContent,
   type SavedPlan,
@@ -45,17 +44,22 @@ export class SupplyActions {
     this.planner.change(withSources(this.planner.state, item, sources));
   }
 
-  /** What each source gives now, as far as it has it. The ones that give nothing are left out. */
+  /** What each source gives now, as far as the other factories leave it. The ones that give nothing are left out. */
   private portions(item: ItemId): Portion[] {
-    return this.flows
-      .supply(this.taker, item)
-      .sources.map(({ from, rate, short }) => ({ from, rate: floorHundredths(rate - short) }))
+    const { flows, taker } = this;
+    return flows
+      .supply(taker, item)
+      .sources.map(({ from, rate }) => ({ from, rate: floorHundredths(Math.min(rate, flows.free(from, item, taker))) }))
       .filter((s) => s.rate > NOTICEABLE);
+  }
+  /** What a new plan would have to make, next to what the sources give. */
+  missing(item: ItemId, need: number) {
+    return need - this.portions(item).reduce((sum, s) => sum + s.rate, 0);
   }
 
   /**
    * Takes a part from one more factory, or no longer from this one. A new one fills up what is still missing. If nothing
-   * is, it takes over a fair share from the one that gives the most.
+   * is, it takes over a fair share from the one that gives the most, or nothing yet if it has nothing free.
    */
   toggleSource(item: ItemId, from: string, need: number) {
     const { sources, short } = this.flows.supply(this.taker, item);
@@ -66,13 +70,9 @@ export class SupplyActions {
       return;
     }
     const others = this.portions(item);
-    if (short || !others.length) {
-      this.setSources(item, [...others, { from }]);
-      return;
-    }
     const free = floorHundredths(this.flows.free(from, item, this.taker));
-    if (free <= NOTICEABLE) {
-      this.planner.say('That factory has nothing free, and the others already cover it.');
+    if (short || !others.length || free <= NOTICEABLE) {
+      this.setSources(item, [...others, { from }]);
       return;
     }
     const most = others.reduce((a, b) => (b.rate > a.rate ? b : a));
@@ -123,7 +123,7 @@ export class SupplyActions {
       return;
     }
     if (text && !(typed > 0)) return;
-    // What was typed last counts, so the others make room. Only one of them can give the rest.
+    // What was typed last counts, so the others make room. One that has none left stays, and gives the rest.
     let left = need ? need - (text ? typed : 0) : Infinity;
     const next = sources.map((s): Source => {
       if (s.from === from) return text ? { from, rate: typed } : { from };
@@ -131,12 +131,9 @@ export class SupplyActions {
       if (text && !own.rate) return own;
       const rate = floorHundredths(Math.min(own.rate ?? s.rate, left));
       left -= rate;
-      return rate > NOTICEABLE ? { from: s.from, rate } : { from: '' };
+      return rate > NOTICEABLE ? { from: s.from, rate } : { from: s.from };
     });
-    this.setSources(
-      item,
-      next.filter((s) => s.from),
-    );
+    this.setSources(item, next);
   }
 
   /** Switches between making a part here and importing it. */
@@ -179,19 +176,6 @@ export class SupplyActions {
     planner.change(withSources(planner.state, item, sources), {
       also: { planId: plan.id, plan, add: false },
     });
-    planner.settle();
-  }
-
-  /** What a plan has left of a part. It would use that up before it makes more. */
-  private spareOf(planId: string, item: ItemId) {
-    const plan = this.planner.network.find(planId);
-    return (plan && this.planner.network.solve(plan).nodes[item]?.spare) ?? 0;
-  }
-
-  /** Has this plan make more of a part that others take from it. */
-  makeMore(item: ItemId, amount: number) {
-    const { planner, taker } = this;
-    planner.change({ goals: withMore(planner.state.goals, item, amount + this.spareOf(taker, item)) });
     planner.settle();
   }
 

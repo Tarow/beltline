@@ -1,4 +1,5 @@
 import type { ItemId, Point, Viewport } from '../types';
+import { NODES } from '../data/world';
 import { paintTerrain } from '../map/paintTerrain';
 import { pickNodes } from '../map/siting';
 import { distance, isAtSea, keepOnMap, nearestLand } from '../map/terrain';
@@ -110,7 +111,12 @@ export class MapController {
   /** Takes the nearest free nodes that cover the plan, in place of the ones it has. */
   pickNearest() {
     const nodes = this.nearestNodes();
-    if (nodes) this.planner.change({ nodes, mapView: this.frame?.view ?? null });
+    if (!nodes) return;
+    const { frame } = this;
+    this.planner.change({ nodes, mapView: frame?.view ?? null });
+    if (!frame) return;
+    const { view, isClear } = frame;
+    if (!nodes.every((i) => isClear({ x: NODES[i].x * view.k, y: NODES[i].y * view.k }))) this.showFactory();
   }
   /** Null if the plan has these already, or no place yet. */
   nearestNodes(): number[] | null {

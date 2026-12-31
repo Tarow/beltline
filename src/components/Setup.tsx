@@ -154,7 +154,6 @@ function Totals({ setup }: { setup: SetupView }) {
               </span>
             </button>
           ))}
-          {setup.hiddenAlerts > 0 && <p class="soft small more-alerts">{`and ${setup.hiddenAlerts} more`}</p>}
         </div>
       )}
       <div aria-live="polite" class="total-row">

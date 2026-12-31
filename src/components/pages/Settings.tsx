@@ -44,7 +44,7 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
       </section>
       <p class="soft credits">
         Fan-made. Not affiliated with Coffee Stain Studios, who own Satisfactory, its map and its artwork. Resource
-        positions by the Satisfactory Node Heatmap project, MIT license.
+        positions by the Satisfactory Node Heatmap project, MIT license. Standard nodes only, not randomized.
         <br />
         Version {__VERSION__}.{' '}
         <a href="licenses.txt" target="_blank" rel="noreferrer">

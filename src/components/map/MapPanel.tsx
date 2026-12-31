@@ -35,10 +35,9 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
         )}
         {panel.hasUsedNodes && (
           <p class="soft small map-key">
-            <i /> Used by another factory
+            <i /> Used
           </p>
         )}
-        <p class="soft fine">Standard nodes only, not randomized.</p>
       </div>
     </section>
   );
@@ -144,7 +143,7 @@ function SelectedFactory({ factory }: { factory: NonNullable<PanelView['factory'
               )}
               {makeMost && (
                 <button type="button" class="filled" onClick={makeMost}>
-                  Match the nodes
+                  Max output
                 </button>
               )}
             </div>
