@@ -86,7 +86,7 @@ test('the menu of a plan has everything, and another page does not lose the step
     .getByRole('button', { name: /^More for/ })
     .last()
     .click();
-  // On a phone the last menu used to be cut off by the page.
+  // On a phone, the page must not cut off the last menu.
   await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
 

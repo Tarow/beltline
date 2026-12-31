@@ -1,10 +1,9 @@
 import { expect, test } from 'vitest';
 import { NODES } from '../../src/data/world';
-import { planMining } from '../../src/map/mining';
+import { planMining, type MinedItem } from '../../src/map/mining';
 import { nodeOutput } from '../../src/map/siting';
 import { isBuilt, remaining, withBuilt } from '../../src/plan/progress';
 import { stepText } from '../../src/view/progress';
-import type { MinedItem } from '../../src/map/mining';
 import type { ItemId, MinerTier } from '../../src/types';
 
 const pickOf = (item: ItemId, purity: number, count: number, well = false) =>

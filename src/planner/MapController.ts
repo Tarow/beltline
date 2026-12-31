@@ -6,7 +6,7 @@ import { distance, isAtSea, keepOnMap, nearestLand } from '../map/terrain';
 import type { Planner } from './Planner';
 import { DRAG_THRESHOLD, keepUnscrolled } from './StageController';
 import { FRESH_MAP } from './state';
-import { pinch, pointerIn, wheelFactor, zoomAround } from './viewport';
+import { pinch, pointerIn, scaled, wheelFactor, zoomAround } from './viewport';
 
 const GLIDE_MS = 420;
 /** How far one press of an arrow key moves the pin, in metres. */
@@ -120,7 +120,7 @@ export class MapController {
     this.planner.change({ nodes, mapView: frame?.view ?? null });
     if (!frame) return;
     const { view, isClear } = frame;
-    if (!nodes.every((i) => isClear({ x: NODES[i].x * view.k, y: NODES[i].y * view.k }))) this.showFactory();
+    if (!nodes.every((i) => isClear(scaled(NODES[i], view.k)))) this.showFactory();
   }
   /** Null if the plan has these already, or no place yet. */
   nearestNodes(): number[] | null {
@@ -157,7 +157,7 @@ export class MapController {
     const { view } = frame;
     // The map comes along when the pin would leave the part in sight.
     const step = NUDGE_STEP * view.k;
-    const mapView = frame.isClear({ x: to.x * view.k, y: to.y * view.k })
+    const mapView = frame.isClear(scaled(to, view.k))
       ? view
       : { ...view, x: view.x - dx * step, y: view.y - dy * step };
     planner.nudge('pin', { site: to, mapView });
@@ -364,14 +364,11 @@ export class MapController {
       else if (pin) {
         // Someone else has deleted the factory under the pointer.
         if (!this.isCarrying) return;
-        carry(keepOnMap({ x: pin.from.x + dx / view.k, y: pin.from.y + dy / view.k }));
-        planner.setState({ mapView: view, tip: null });
+        const site = keepOnMap({ x: pin.from.x + dx / view.k, y: pin.from.y + dy / view.k });
+        planner.setState({ site, mapView: view, tip: null });
       } else planner.setState({ mapView: { ...view, x: view.x + dx, y: view.y + dy }, mapBusy: true, tip: null });
     };
 
-    const carry = (to: Point) => {
-      planner.setState({ site: to });
-    };
     const cancel = () => {
       const back = pin!.from;
       pin = null;
@@ -390,14 +387,13 @@ export class MapController {
       if (isLost) {
         const { x, y } = nearestLand(site);
         site = { x: Math.round(x), y: Math.round(y) };
-        carry(site);
+        planner.setState({ site });
       }
       dropped.finish();
       // For the others, it would go back to the old place until this is saved.
       if (planner.store.shared) planner.flush();
       if (isLost) planner.say('Moved to the nearest land.');
-      const { k } = viewNow();
-      const at = { x: site.x * k, y: site.y * k };
+      const at = scaled(site, viewNow().k);
       // Dropped under the side panel or the zoom bar, the pin would be gone.
       if (this.frame!.isHidden(at)) this.glideTo(this.frame!.bringIn(at));
     };

@@ -1,15 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BIG_PLAN, keep } from './keep';
+import { BIG_PLAN, keep, watchErrors } from './keep';
 
-/** Any error in the console fails the test. */
-const watchErrors = (page: Page) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  return errors;
-};
 /** On a phone the settings are folded away. */
 const openSetup = async (page: Page) => {
   const summary = page.locator('.setup-summary');

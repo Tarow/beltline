@@ -48,13 +48,12 @@ export function buildView(planner: Planner) {
   const plan = !state.page;
   const map = state.page === 'map' ? buildMap(ctx) : null;
   return {
-    rootRef: planner.rootRef,
+    rootRef: planner.window.rootRef,
     panel: planner.panel,
     isNarrow: narrow,
     isDark: ctx.dark,
     isDetailsBeside: detailsBeside,
     centre: map?.panel.overlay ? '50%' : stage.centre,
-    tab,
     setup: buildSetup(ctx, alerts, selectPart),
     nav: buildNav(ctx),
     header: buildHeader(ctx),

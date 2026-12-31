@@ -1,18 +1,16 @@
 import * as Y from 'yjs';
 import { cleanUnlocked } from '../core/catalog';
 import { cleanName, cleanPlan, isUsablePlan, type SavedPlan } from '../plan/content';
+import { inOrder, mergePlanLists, orderOf, planChanges } from '../store/content';
 import {
-  ALL,
-  contentChanges,
-  fromSections,
+  fromFields,
   isSame,
-  mergeContent,
-  SECTIONS,
-  toSections,
-  type Content,
-  type Sections,
-} from '../store/content';
-import { fromFields, patchFields, toFields, type Fields, type RecordChange } from '../store/fields';
+  patchFields,
+  toFields,
+  type Fields,
+  type RecordChange,
+  type Records,
+} from '../store/fields';
 import { describeChanges, describeReturn, forAll } from '../store/log';
 import type { GroupContent, SharedPlans } from '../store/shared';
 import { cleanGear } from '../store/Store';
@@ -21,7 +19,6 @@ import type { Me } from './GroupList';
 import { GroupLog } from './GroupLog';
 
 type YRecord = Y.Map<unknown>;
-type Section = keyof Sections;
 
 /** Changes made here, to tell them apart from what others send. */
 export const LOCAL = 'local';
@@ -36,7 +33,7 @@ export class GroupDoc implements SharedPlans {
   private known: GroupContent | null = null;
   private last: GroupContent | null = null;
   private readonly touched = new Set<string>();
-  private readonly raw: Sections = { plans: {}, info: {} };
+  private readonly raw: Records = {};
 
   readonly log: GroupLog;
   /** The next change brings back how the plans were then. */
@@ -48,25 +45,23 @@ export class GroupDoc implements SharedPlans {
     private readonly me: () => Pick<Me, 'id' | 'name'> = () => ({ id: '', name: '' }),
   ) {
     this.log = new GroupLog(doc.getArray('log'));
-    SECTIONS.forEach((section) => {
-      this.section(section).observeDeep((events, { origin }) => {
-        events.forEach((e) => {
-          if (e.path.length) this.touched.add(`${section}/${String(e.path[0])}`);
-          else e.changes.keys.forEach((_, id) => this.touched.add(`${section}/${id}`));
-        });
-        if (origin !== LOCAL) this.known = null;
+    this.plans.observeDeep((events, { origin }) => {
+      events.forEach((e) => {
+        if (e.path.length) this.touched.add(String(e.path[0]));
+        else e.changes.keys.forEach((_, id) => this.touched.add(id));
       });
-      this.section(section).forEach((_, id) => this.touched.add(`${section}/${id}`));
+      if (origin !== LOCAL) this.known = null;
     });
-    [this.owned, this.gear].forEach((map) =>
+    this.plans.forEach((_, id) => this.touched.add(id));
+    [this.about, this.owned, this.gear].forEach((map) =>
       map.observe((_, { origin }) => {
         if (origin !== LOCAL) this.known = null;
       }),
     );
   }
 
-  private section(name: Section) {
-    return this.doc.getMap<YRecord>(name);
+  private get plans() {
+    return this.doc.getMap<YRecord>('plans');
   }
   private get owned() {
     return this.doc.getMap<number>('owned');
@@ -74,6 +69,7 @@ export class GroupDoc implements SharedPlans {
   private get gear() {
     return this.doc.getMap<number>('gear');
   }
+  /** Its name, and the order of the plans. */
   private get about() {
     return this.doc.getMap<unknown>('about');
   }
@@ -87,46 +83,37 @@ export class GroupDoc implements SharedPlans {
 
   /** False until a first version of it has arrived. */
   get hasContent() {
-    return this.section('info').size > 0;
+    return this.about.has('order');
   }
 
   /** Reads it, and checks it like anything that someone else wrote. */
   read(): GroupContent {
     if (this.known) return this.known;
-    this.touched.forEach((key) => {
-      const [section, id] = [key.slice(0, key.indexOf('/')) as Section, key.slice(key.indexOf('/') + 1)];
-      const record = this.section(section).get(id);
-      if (record instanceof Y.Map) this.raw[section] = { ...this.raw[section], [id]: fromFields(fieldsOf(record)) };
-      else if (Object.hasOwn(this.raw[section], id)) {
-        this.raw[section] = { ...this.raw[section] };
-        delete this.raw[section][id];
-      }
+    this.touched.forEach((id) => {
+      const record = this.plans.get(id);
+      if (record instanceof Y.Map) this.raw[id] = fromFields(fieldsOf(record));
+      else delete this.raw[id];
     });
     this.touched.clear();
     const owned = cleanUnlocked(Object.fromEntries(this.owned.entries()));
     this.known = {
-      ...this.readContent(),
+      plans: this.readPlans(),
       owned: this.last && isSame(owned, this.last.owned) ? this.last.owned : owned,
       gear: cleanGear(Object.fromEntries(this.gear.entries())),
     };
     this.last = this.known;
     return this.known;
   }
-  private readContent(): Content {
-    const { order } = (this.raw.info[ALL] ?? {}) as { order?: unknown };
-    const content = fromSections({
-      plans: Object.fromEntries(
-        Object.entries(this.raw.plans).flatMap(([id, raw]) => (isUsablePlan(raw) ? [[id, cleanPlan(id, raw)]] : [])),
+  private readPlans(): SavedPlan[] {
+    const order = this.about.get('order');
+    const plans = inOrder(
+      Object.fromEntries(
+        Object.entries(this.raw).flatMap(([id, raw]) => (isUsablePlan(raw) ? [[id, cleanPlan(id, raw)]] : [])),
       ),
-      info: {
-        [ALL]: {
-          order: Array.isArray(order) ? order.filter((id) => typeof id === 'string') : [],
-        },
-      },
-    });
-    if (!this.last) return content;
+      Array.isArray(order) ? order.filter((id) => typeof id === 'string') : [],
+    );
     // What stays the same stays the same object, which saves working it out again.
-    return mergeContent(this.last, content, this.last);
+    return this.last ? mergePlanLists(this.last.plans, plans, this.last.plans) : plans;
   }
 
   /**
@@ -134,7 +121,7 @@ export class GroupDoc implements SharedPlans {
    * Reading skips it, but it would come back once the plan has a place again.
    */
   private clearHidden(plan: SavedPlan) {
-    const record = this.section('plans').get(plan.id);
+    const record = this.plans.get(plan.id);
     if (!record) return;
     const fields = toFields(plan);
     [...record.keys()].filter((key) => !fields.has(key)).forEach((key) => record.delete(key));
@@ -143,7 +130,7 @@ export class GroupDoc implements SharedPlans {
   /** Writes down what differs from what was read last, and nothing else. */
   write(next: GroupContent) {
     const now = this.read();
-    const changes = contentChanges(now, next);
+    const changes = planChanges(now.plans, next.plans);
     const isNew = !this.hasContent;
     const others = [
       ...(isSame(now.owned, next.owned) ? [] : ['recipes']),
@@ -152,13 +139,13 @@ export class GroupDoc implements SharedPlans {
     const describe = () => {
       if (isNew) return [forAll('added', [])];
       if (this.returnsTo !== null) return [describeReturn(this.returnsTo)];
-      return describeChanges(changes, now, next, others);
+      return describeChanges(changes, now.plans, next.plans, others);
     };
     this.doc.transact(() => {
-      if (isNew) this.section('info').set(ALL, recordOf(toFields(toSections(next).info[ALL])));
-      else changes.info.forEach((change, id) => apply(this.section('info'), id, change));
-      changes.plans.forEach((change, id) => apply(this.section('plans'), id, change));
-      next.plans.filter(({ id }) => changes.plans.has(id)).forEach((plan) => this.clearHidden(plan));
+      const order = orderOf(next.plans);
+      if (isNew || !isSame(order, orderOf(now.plans))) this.about.set('order', order);
+      changes.forEach((change, id) => apply(this.plans, id, change));
+      next.plans.filter(({ id }) => changes.has(id)).forEach((plan) => this.clearHidden(plan));
       writeValues(this.owned, now.owned, next.owned);
       writeValues(this.gear, { ...now.gear }, { ...next.gear });
       this.log.add(describe(), this.me());
@@ -169,11 +156,11 @@ export class GroupDoc implements SharedPlans {
 
 const recordOf = (fields: Fields): YRecord => new Y.Map([...fields]);
 
-function apply(section: Y.Map<YRecord>, id: string, change: RecordChange) {
-  if (change.is === 'removed') section.delete(id);
-  else if (change.is === 'added') section.set(id, recordOf(change.fields));
+function apply(plans: Y.Map<YRecord>, id: string, change: RecordChange) {
+  if (change.is === 'removed') plans.delete(id);
+  else if (change.is === 'added') plans.set(id, recordOf(change.fields));
   else {
-    const record = section.get(id);
+    const record = plans.get(id);
     if (record) patchFields(record, change);
   }
 }

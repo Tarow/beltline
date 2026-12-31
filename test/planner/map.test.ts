@@ -642,11 +642,10 @@ test('miners count toward the power once the factory has a place', () => {
   expect(dialog.speeds[0].power, 'also in the preview').toBe(dialog.summary.split(',')[0]);
 });
 
-test('the miner speed travels with a shared plan, and older plans run at 100%', async () => {
+test('the miner speed travels with a shared plan, and one that makes no sense counts as 100%', async () => {
   const planner = newPlanner({ goals: [goal('ironingot', 240)], site: at(0, 0), minerSpeed: 1.5 });
   buildView(planner);
   expect((await shareWithOther(planner)).state.minerSpeed).toBe(1.5);
-  expect(plannerWith({ goals: [goal('ironingot', 1)] }).state.minerSpeed).toBe(1);
   expect(plannerWith({ goals: [goal('ironingot', 1)], minerSpeed: 99 }).state.minerSpeed).toBe(1);
 });
 

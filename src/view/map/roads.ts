@@ -5,6 +5,7 @@ import { NODES } from '../../data/world';
 import type { Factory } from '../../planner/PlanNetwork';
 import { distance } from '../../map/terrain';
 import type { MapFrame } from '../../planner/MapController';
+import { scaled } from '../../planner/viewport';
 import type { Point } from '../../types';
 import type { ViewContext } from '../context';
 import type { Link } from './trades';
@@ -22,7 +23,7 @@ export const linePath = (a: Point, b: Point) =>
 
 /** The lines from nodes to the other factories that use them. */
 export const buildOreLines = ({ view }: MapFrame, factories: Factory[], opacity: number) => {
-  const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
+  const toMap = (p: Point) => scaled(p, view.k);
   return factories.flatMap(({ at, nodes }) =>
     at
       ? nodes.map((i) => ({
@@ -42,7 +43,7 @@ export function buildRoads(
   links: Link[],
   matches: ReadonlySet<string> | null,
 ) {
-  const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
+  const toMap = (p: Point) => scaled(p, view.k);
   const pairs = new Map<string, Link[]>();
   links.forEach((link) => {
     const pair = `${link.from.id} ${link.to.id}`;

@@ -7,6 +7,9 @@ export const zoomAround = (v: Viewport, k: number, p: Point): Viewport => ({
   y: p.y - ((p.y - v.y) * k) / v.k,
 });
 
+/** Where a place is once the map is zoomed by `k`, in map pixels. */
+export const scaled = (p: Point, k: number): Point => ({ x: p.x * k, y: p.y * k });
+
 /** What a wheel or a trackpad pinch, which arrives as a wheel with ctrl held, zooms by. */
 export const wheelFactor = (e: WheelEvent) => Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
 

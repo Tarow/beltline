@@ -1,6 +1,8 @@
 import { automaticName, type SavedPlan } from '../plan/content';
-import { SEPARATOR } from './fields';
-import { ALL, type Content, type ContentChanges } from './content';
+import { SEPARATOR, type RecordChange } from './fields';
+
+/** Takes the place of a plan's id for what belongs to none. */
+export const ALL = 'all';
 
 /** One line in the history of a group: who did what to which plan. */
 export interface LogEntry {
@@ -60,13 +62,13 @@ export const returnedTo = ({ id, what, fields }: LogEntry) =>
 
 /** What a change is about, for the history. */
 export function describeChanges(
-  { plans }: ContentChanges,
-  before: Content,
-  after: Content,
+  changes: Map<string, RecordChange>,
+  before: SavedPlan[],
+  after: SavedPlan[],
   others: string[],
 ): LoggedChange[] {
-  const entries = [...plans].flatMap(([id, change]): LoggedChange[] => {
-    const plan = [...after.plans, ...before.plans].find((p) => p.id === id);
+  const entries = [...changes].flatMap(([id, change]): LoggedChange[] => {
+    const plan = [...after, ...before].find((p) => p.id === id);
     if (!plan) return [];
     const keys = change.is === 'changed' ? [...change.set.keys(), ...change.gone] : [];
     const parts = keys.flatMap((key) => {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
-import { mergeContent } from '../../src/store/content';
+import { mergePlanLists } from '../../src/store/content';
 import { GroupDoc } from '../../src/sync/GroupDoc';
 import { goal } from '../helpers';
 
@@ -32,11 +32,11 @@ test('what someone wrote into a plan that is gone does not come back with the ne
 });
 
 test('changes from two sides end up together, field by field', () => {
-  const before = { plans: [plan('a'), plan('b')] };
-  const mine = { plans: [plan('a', { name: 'Mine' }), plan('b'), plan('c')] };
-  const theirs = { plans: [plan('d'), plan('a', { speed: 2 })] };
-  const merged = mergeContent(before, mine, theirs);
-  expect(merged.plans.map((p) => p.id).sort()).toEqual(['a', 'c', 'd']);
-  expect(merged.plans.find((p) => p.id === 'a')).toMatchObject({ name: 'Mine', speed: 2 });
-  expect(mergeContent(before, before, theirs)).toBe(theirs);
+  const before = [plan('a'), plan('b')];
+  const mine = [plan('a', { name: 'Mine' }), plan('b'), plan('c')];
+  const theirs = [plan('d'), plan('a', { speed: 2 })];
+  const merged = mergePlanLists(before, mine, theirs);
+  expect(merged.map((p) => p.id).sort()).toEqual(['a', 'c', 'd']);
+  expect(merged.find((p) => p.id === 'a')).toMatchObject({ name: 'Mine', speed: 2 });
+  expect(mergePlanLists(before, before, theirs)).toBe(theirs);
 });

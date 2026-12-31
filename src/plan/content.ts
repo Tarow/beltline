@@ -172,12 +172,8 @@ const cleanRecord = <T>(record: unknown, isValid: (value: unknown, id: ItemId) =
     ),
   );
 
-const isGoal = (g: unknown): g is { id: ItemId; text: string | number } =>
-  isPlain(g) &&
-  typeof g.id === 'string' &&
-  isProduct(g.id) &&
-  (typeof g.text === 'string' || typeof g.text === 'number') &&
-  parseFloat(String(g.text)) > 0;
+const isGoal = (g: unknown): g is Goal =>
+  isPlain(g) && typeof g.id === 'string' && isProduct(g.id) && typeof g.text === 'string' && parseFloat(g.text) > 0;
 const isSource = (s: unknown): s is Source =>
   isPlain(s) &&
   typeof s.from === 'string' &&
@@ -221,7 +217,7 @@ export const isUsablePlan = (plan: unknown): plan is UncheckedPlan =>
 function cleanGoals(goals: unknown): Goal[] {
   const byId = new Map<ItemId, Goal>();
   (Array.isArray(goals) ? goals : []).filter(isGoal).forEach((g) => {
-    if (!byId.has(g.id)) byId.set(g.id, { id: g.id, text: String(Math.min(parseFloat(String(g.text)), MAX_RATE)) });
+    if (!byId.has(g.id)) byId.set(g.id, { id: g.id, text: String(Math.min(parseFloat(g.text), MAX_RATE)) });
   });
   return byId.size ? [...byId.values()] : [{ id: 'reinforcedironplate', text: '5' }];
 }

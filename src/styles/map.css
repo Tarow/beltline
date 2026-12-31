@@ -555,10 +555,6 @@
 .side .miners[open] summary::before {
   transform: rotate(45deg);
 }
-.side .acts button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
 .side .link {
   width: calc(100% + 16px);
   margin: 4px -8px 0;

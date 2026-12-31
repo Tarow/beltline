@@ -75,7 +75,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
       ? {
           name: 'Import',
           isOn: !!state.bring[id],
-          toggle: () => planner.supply.toggle(id, node.rate),
+          toggle: () => planner.supply.toggle(id),
         }
       : null,
     suppliers: state.bring[id] ? buildSuppliers(ctx, id, node.brought) : null,

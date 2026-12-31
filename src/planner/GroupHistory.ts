@@ -1,6 +1,6 @@
 import { formatMoment } from '../core/format';
-import { mergeContent } from '../store/content';
-import type { GroupContent } from '../store/shared';
+import type { SavedPlan } from '../plan/content';
+import { mergePlanLists } from '../store/content';
 import type { Planner } from './Planner';
 import { describeProblem, type Sharing } from './sharing';
 import type { HistoryView } from './state';
@@ -57,14 +57,14 @@ export class GroupHistory {
     const { earlier } = planner.state.history;
     if (!earlier) return;
     planner.flush();
-    const before = planner.store.load();
-    const put = ({ plans }: Pick<GroupContent, 'plans'>) => {
+    const before = planner.store.load().plans;
+    const put = (plans: SavedPlan[]) => {
       planner.flush();
       planner.store.save({ ...planner.store.load(), plans });
       planner.followStore();
     };
-    this.sharing.returnTo(earlier.at, () => put(earlier.content));
-    const after = planner.store.load();
+    this.sharing.returnTo(earlier.at, () => put(earlier.content.plans));
+    const after = planner.store.load().plans;
     planner.openPage('plans');
     const isOnline = this.sharing.open?.connection === 'online';
     const when = `Restored the plans from ${formatMoment(earlier.at)}.`;
@@ -72,7 +72,7 @@ export class GroupHistory {
       label: 'Undo',
       run: () => {
         planner.flush();
-        put(mergeContent(after, before, planner.store.load()));
+        put(mergePlanLists(after, before, planner.store.load().plans));
       },
     });
   }

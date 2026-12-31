@@ -1,3 +1,4 @@
+import { isPlain } from '../core/plain';
 import { MAX_CLOCK } from '../core/solver';
 import { isUsablePlan, type StoredPlan, type UncheckedPlan } from './content';
 
@@ -44,8 +45,7 @@ async function inflate(code: string) {
 const orUndefined = <T extends object>(o: T) => (Object.keys(o).length ? o : undefined);
 const mapValues = <A, B>(o: Record<string, A>, f: (v: A) => B) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
-const asRecord = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+const asRecord = (v: unknown) => (isPlain(v) ? v : {});
 const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const compact = (plan: Shareable) => ({
@@ -72,7 +72,7 @@ const expand = (data: unknown): UncheckedPlan => {
       const [id, amount] = asList(goal);
       return { id, text: String(amount) };
     }),
-    preset: t.m || 'standard',
+    preset: t.m,
     rec: t.r,
     bring: Object.fromEntries(asList(t.b).map((item) => [String(item), []])),
     partly: t.a,

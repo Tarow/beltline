@@ -236,7 +236,7 @@ describe('the app', () => {
     await expect.poll(focused).toMatch(/^Steel works/);
     await user.click(button('More for Steel works'));
     await user.click(button('Rename'));
-    await user.keyboard('{Escape}');
+    await user.keyboard('Other{Escape}');
     await expect.poll(focused).toMatch(/^Steel works/);
     await user.click(button('More for Steel works'));
     await user.click(button('Delete'));
@@ -245,30 +245,11 @@ describe('the app', () => {
     await expect.poll(focused).toBe('Plans');
   });
 
-  test('renames a plan, and Escape only stops the renaming', async () => {
-    const rename = async () => {
-      await user.click(button(/^More for/));
-      await user.click(button('Rename'));
-    };
-    await user.click(inNav('Plans'));
-    await rename();
-    await user.keyboard('Steel works{Enter}');
-    expect(button('More for Steel works')).toBeTruthy();
-    await rename();
-    await user.keyboard('Other{Escape}');
-    expect(button('More for Steel works')).toBeTruthy();
-  });
-
-  test('a field that is waiting for a link has the focus', async () => {
-    planner.openPage('plans');
-    await user.click(await screen.findByRole('button', { name: 'Open a link or file' }));
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Plan link or text' }));
-  });
-
   test('says why a link can’t be opened', async () => {
     await user.click(inNav('Plans'));
     await user.click(button('Open a link or file'));
-    await user.type(screen.getByRole('textbox', { name: 'Plan link or text' }), 'not a link{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Plan link or text' }));
+    await user.keyboard('not a link{Enter}');
     expect((await screen.findByRole('alert')).textContent).toMatch(/Damaged or incomplete link/);
   });
 

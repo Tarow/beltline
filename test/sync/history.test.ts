@@ -7,8 +7,7 @@ import { STORE_DELAY_MS } from '../../server/createServer';
 import { GroupDatabase } from '../../server/GroupDatabase';
 import { formatDay } from '../../src/core/format';
 import { buildHistory, describeEntry } from '../../src/view/dialogs/history';
-import { ALL } from '../../src/store/content';
-import type { LogEntry } from '../../src/store/log';
+import { ALL, type LogEntry } from '../../src/store/log';
 import { createContext } from '../../src/view/context';
 import { soon, together } from './people';
 

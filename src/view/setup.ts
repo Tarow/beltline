@@ -1,6 +1,7 @@
 import { DEFAULT_RECIPE, itemIcon, POWER } from '../core/catalog';
 import { countOf, formatAmount, nounFor, toRate } from '../core/format';
 import { solve } from '../core/solver';
+import { NOTICEABLE } from '../plan/flows';
 import type { Preset } from '../plan/content';
 import { paceWith } from '../plan/recipesFor';
 import type { Solution } from '../types';
@@ -130,7 +131,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
       gear,
     ],
     spares: solution.order
-      .filter((id) => nodes[id].spare > 0.005)
+      .filter((id) => nodes[id].spare > NOTICEABLE)
       .map((id) => ({ ...label(id), amount: formatAmount(nodes[id].spare), open: () => selectPart(id) })),
     alerts,
     machines,

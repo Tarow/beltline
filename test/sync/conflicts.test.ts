@@ -259,7 +259,7 @@ describe('sharing and leaving', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { doc } = roomOf(ada);
     doc.getMap('gear').set('belt', 5n);
-    doc.getMap('info').set('nonsense', 'text');
+    doc.getMap('about').set('order', 'text');
     const odd = { toString: 1, valueOf: 1 };
     const [plan] = [...doc.getMap<YMap<unknown>>('plans').values()];
     plan.set('goals\nwire', { id: 'wire', text: odd });

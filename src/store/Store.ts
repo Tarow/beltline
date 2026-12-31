@@ -2,7 +2,7 @@ import { cleanUnlocked } from '../core/catalog';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
 import type { MinerTier, Unlocked } from '../types';
 import { cleanPlan, DEFAULT_MINER, type SavedPlan } from '../plan/content';
-import { mergeContent, mergeGear, mergeUnlocked } from './content';
+import { mergeGear, mergePlanLists, mergeUnlocked } from './content';
 import type { SharedPlans } from './shared';
 
 export const STORAGE_KEY = 'beltline';
@@ -73,7 +73,7 @@ export const mergeSettings = (before: Settings, after: Settings, other: Settings
 /** Puts what changed between `before` and `after` into the other one. */
 export const mergeStored = (before: StoredData, after: StoredData, other: StoredData): StoredData => ({
   ...after,
-  ...mergeContent(before, after, other),
+  plans: mergePlanLists(before.plans, after.plans, other.plans),
   ...mergeSettings(before, after, other),
 });
 

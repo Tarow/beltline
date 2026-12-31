@@ -4,20 +4,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
-const LAYERS = [
-  'data',
-  'core',
-  'chart',
-  'map',
-  'plan',
-  'game',
-  'save',
-  'store',
-  'planner',
-  'view',
-  'components',
-  'sync',
-];
+const LAYERS = ['data', 'core', 'chart', 'map', 'plan', 'save', 'store', 'planner', 'view', 'components', 'sync'];
 
 export default defineConfig(
   globalIgnores(['dist', 'dist-sync', 'coverage', 'playwright-report', 'test-results']),

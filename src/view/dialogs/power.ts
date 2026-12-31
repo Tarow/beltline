@@ -1,5 +1,4 @@
-import { countOf } from '../../core/format';
-import { formatAmount } from '../../core/format';
+import { countOf, formatAmount } from '../../core/format';
 import { solve, TINY } from '../../core/solver';
 import type { ItemId, Production } from '../../types';
 import { SPEEDS } from '../../plan/content';

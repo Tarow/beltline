@@ -3,6 +3,7 @@ import { itemIcon } from '../../core/catalog';
 import type { MapFrame } from '../../planner/MapController';
 import type { Planner } from '../../planner/Planner';
 import type { Factory } from '../../planner/PlanNetwork';
+import { scaled } from '../../planner/viewport';
 import type { ViewContext } from '../context';
 import { saidOf, visitorsOf } from '../people';
 import { progressText } from '../progress';
@@ -72,7 +73,7 @@ export function buildPins(
   const memory = memories.get(planner) ?? { sides: {}, mine: null, covered: new Set() };
   memories.set(planner, memory);
   const covered = isDragging ? memory.covered : new Set<number>();
-  const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
+  const toMap = (p: Point) => scaled(p, view.k);
   const placed = factories.flatMap((f) => (f.at ? [{ factory: f, at: toMap(f.at) }] : []));
   const names: Box[] = [];
 

@@ -196,7 +196,7 @@ const precious = () => fakeFile(JSON.stringify({ plans: [{ id: 'a', name: 'Preci
 const openPage = async (storage: MemoryStorage, handles: HandleStore) => {
   const planner = new Planner(() => {}, storage);
   Object.assign(planner.backup, { handles });
-  planner.rootRef(document.createElement('div'));
+  planner.window.rootRef(document.createElement('div'));
   await vi.advanceTimersByTimeAsync(5000);
   return planner;
 };
@@ -209,7 +209,7 @@ test.each(['', '#/plans', '#/settings'])(
     const planner = await openPage(new MemoryStorage(), handles);
     expect(planner.backup.state.is).toBe('held');
     expect(file.content).toContain('Precious');
-    planner.rootRef(null);
+    planner.window.rootRef(null);
   },
 );
 
@@ -225,7 +225,7 @@ test('once all plans are shared, the last ones stay in the file', async () => {
   planner.library.start('motor');
   await vi.advanceTimersByTimeAsync(5000);
   expect(file.content, 'a plan of your own is backed up again').not.toContain('Precious');
-  planner.rootRef(null);
+  planner.window.rootRef(null);
 });
 
 test('what is unlocked is backed up before there is a plan', async () => {

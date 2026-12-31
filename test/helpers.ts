@@ -1,6 +1,5 @@
 import { buildView } from '../src/view';
 import { expect } from 'vitest';
-import { NODES } from '../src/data/world';
 import type { ItemId } from '../src/types';
 import type { SavedPlan, UncheckedPlan } from '../src/plan/content';
 import { encodePlan, decode } from '../src/plan/shareCode';
@@ -95,8 +94,3 @@ export const expectSaneView = (planner: Planner) => {
   expect([panel, rootRef]).not.toContain(undefined);
   expect(JSON.stringify(view)).not.toMatch(/NaN|Infinity|undefined/);
 };
-
-export const nodesFor = (item: ItemId, count: number) =>
-  NODES.filter((n) => n.item === item && !n.well)
-    .slice(0, count)
-    .map((n) => n.index);

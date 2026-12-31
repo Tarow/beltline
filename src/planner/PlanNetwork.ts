@@ -32,7 +32,7 @@ export interface Factory {
   /** What it makes, for its pictures. */
   products: ItemId[];
 }
-export interface Supplier {
+interface Supplier {
   id: string;
   /** Null if it isn't there any more. */
   factory: Factory | null;

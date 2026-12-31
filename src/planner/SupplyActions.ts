@@ -3,7 +3,6 @@ import { ceilHundredths, floorHundredths, formatAmount, MAX_RATE, parseAmount } 
 import { solve } from '../core/solver';
 import { NOTICEABLE } from '../plan/flows';
 import type { ItemId, Source } from '../types';
-import { distance } from '../map/terrain';
 import {
   emptyPlan,
   newId,
@@ -136,19 +135,9 @@ export class SupplyActions {
     this.setSources(item, next);
   }
 
-  /** Switches between making a part here and importing it. */
-  toggle(item: ItemId, need: number) {
-    const { bring } = this.planner.state;
-    this.setSources(item, bring[item] ? null : this.suggest(item, need));
-  }
-  /** The nearest factory that covers it alone, or else a quick plan. None if that would take several. */
-  private suggest(item: ItemId, need: number): Source[] {
-    const { site } = this.planner.state;
-    const away = ({ at }: Factory) => (!at ? Infinity : site ? distance(site, at) : 0);
-    const [nearest] = this.candidates(item)
-      .filter((f) => this.flows.free(f.id, item, this.taker) >= need - NOTICEABLE)
-      .sort((a, b) => (away(a) < away(b) ? -1 : 1));
-    return nearest ? [{ from: nearest.id }] : [];
+  /** Switches between making a part here and importing it. Where it comes from is left open. */
+  toggle(item: ItemId) {
+    this.setSources(item, this.planner.state.bring[item] ? null : []);
   }
 
   /** Starts a plan that makes just what is missing, in the same way and already linked. What is on screen stays open. */

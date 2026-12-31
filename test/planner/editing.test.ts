@@ -297,6 +297,14 @@ test('on a phone, the settings of a plan fold when another one opens', () => {
   expect(planner.state.setupOpen).toBe(false);
 });
 
+const renameInOtherTab = (planner: Planner, storage: Storage) => {
+  const other = newPlanner({}, storage);
+  other.library.startRenaming(planner.state.planId, 'Renamed');
+  other.library.finishRenaming();
+  other.flush();
+  planner.followStore();
+};
+
 test.each([
   { what: 'the miner', patch: { miner: 3 as const }, before: { miner: 2 } },
   { what: 'the speed of miners', patch: { minerSpeed: 2 }, before: { minerSpeed: 1 } },
@@ -308,11 +316,7 @@ test.each([
   planner.flush();
   planner.change(patch);
   planner.flush();
-  const other = newPlanner({}, storage);
-  other.library.startRenaming(planner.state.planId, 'Renamed');
-  other.library.finishRenaming();
-  other.flush();
-  planner.followStore();
+  renameInOtherTab(planner, storage);
   expect(planner.state).toMatchObject({ title: 'Renamed', ...patch });
   planner.undo();
   expect(planner.state).toMatchObject({ title: 'Renamed', ...before });
@@ -352,9 +356,9 @@ test('recipes that come to feed each other stay chosen, and the plan says so', (
   pick('packagedfuel', 'Diluted Packaged Fuel');
   pick('concrete', 'Wet Concrete');
   pick('wire', 'Iron Wire');
-  planner.supply.toggle('packagedwater', 60);
+  planner.supply.toggle('packagedwater');
   pick('water', 'Unpackage Water');
-  planner.supply.toggle('packagedwater', 60);
+  planner.supply.toggle('packagedwater');
   expect(planner.derive().solution.loops).toBe(true);
   expect(buildView(planner).setup.alerts[0].text).toBe('Recipe loop: amounts are wrong');
   buildView(planner).setup.alerts[0].go();
@@ -364,11 +368,7 @@ test('recipes that come to feed each other stay chosen, and the plan says so', (
   planner.change({ title: 'Fuel' });
   planner.flush();
   expect(planner.state.rec).toEqual(chosen);
-  const other = newPlanner({}, storage);
-  other.library.startRenaming(planner.state.planId, 'Renamed');
-  other.library.finishRenaming();
-  other.flush();
-  planner.followStore();
+  renameInOtherTab(planner, storage);
   expect(planner.state).toMatchObject({ title: 'Renamed', rec: chosen });
   const { planId } = planner.state;
   planner.openPage('plans');

@@ -11,11 +11,11 @@ import { GroupDatabase } from './GroupDatabase';
 import { GroupSizes } from './GroupSizes';
 
 /**
- * The largest single message. A save with thousands of machines is far below this. Together with the number of
- * connections, it is also the most memory that someone without a key can take up.
+ * The largest single message, far more than a group of plans takes. Together with the number of connections, it is also
+ * the most memory that someone without a key can take up.
  */
 const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
-/** The most that one group can hold, which is far more than plans and a save take. In memory it can be 50 times that. */
+/** The most that one group can hold, which is far more than plans take. In memory it can be 50 times that. */
 const MAX_GROUP_BYTES = 8 * 1024 * 1024;
 /** Whoever hasn't shown a key yet has little to say, and not much time. */
 const MAX_UNKNOWN_BYTES = 256 * 1024;

@@ -24,21 +24,15 @@ import {
   incomingOf,
 } from '../plan/content';
 import { miningOf, nodeUseOf, type NodeUse } from '../plan/nodeUse';
-import { decode, LINK_TOKEN } from '../plan/shareCode';
+import { LINK_TOKEN } from '../plan/shareCode';
 import { writeBackup } from '../store/backup';
-import { isSame, mergeGear, mergePlan, mergeUnlocked } from '../store/content';
+import { mergeGear, mergePlan, mergeUnlocked } from '../store/content';
+import { isSame } from '../store/fields';
 import { nameOf, returnedTo } from '../store/log';
 import type { SharedPlans } from '../store/shared';
-import {
-  browserStorage,
-  mergeSettings,
-  Store,
-  STORAGE_KEY,
-  type Gear,
-  type Settings,
-  type StoredData,
-} from '../store/Store';
-import { clearLink, INVITE_TOKEN } from './address';
+import { browserStorage, mergeSettings, Store, type Gear, type Settings, type StoredData } from '../store/Store';
+import { clearLink } from './address';
+import { AppWindow } from './AppWindow';
 import { BackupFile } from './BackupFile';
 import { Cache } from './cache';
 import { downloadText } from './download';
@@ -54,7 +48,6 @@ import { presenceOf } from './presence';
 import type { Group, Sharing } from './sharing';
 import { Router } from './Router';
 import type { Route } from './routes';
-import { followSight } from './viewport';
 import { StageController } from './StageController';
 import {
   CLOSED_DIALOG,
@@ -62,6 +55,7 @@ import {
   FRESH_MAP,
   FRESH_PLAN_VIEW,
   initialState,
+  NARROW_WIDTH,
   type Dialog,
   type HistoryEntry,
   type Page,
@@ -81,9 +75,6 @@ const TOAST_MS = 20_000;
 const APP_TITLE = 'Beltline';
 /** What others did longer ago isn't news. */
 const REPORT_MS = 60_000;
-/** Below this width the panels are stacked instead of floating over the chart. */
-export const NARROW_WIDTH = 820;
-
 /** What follows from the plan on screen. */
 export interface Derived {
   targets: Target[];
@@ -116,6 +107,7 @@ export class Planner {
   readonly focus = new FocusKeeper();
   readonly network: PlanNetwork;
   readonly router: Router;
+  readonly window: AppWindow;
   readonly stage: StageController;
   readonly map: MapController;
   readonly library: PlanLibrary;
@@ -138,13 +130,6 @@ export class Planner {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** The product amount that an unfinished run of typing has already changed. */
   private typedInto: number | null = null;
-  /** The page or tab, and the plan, that was on screen last. */
-  private viewBefore = '';
-  /** How far each view was scrolled. */
-  private readonly scrolled = new Map<string, number>();
-  private ignoreClicksUntil = 0;
-  private detach: (() => void) | null = null;
-  private openedLink = false;
 
   constructor(
     public onChange: () => void = () => {},
@@ -174,6 +159,7 @@ export class Planner {
     this.savedSettings = this.state;
     this.network = new PlanNetwork(() => this.state, this.cache);
     this.router = new Router(this);
+    this.window = new AppWindow(this);
     this.stage = new StageController(this);
     this.map = new MapController(this);
     this.library = new PlanLibrary(this);
@@ -204,32 +190,13 @@ export class Planner {
 
   setState(patch: Partial<PlannerState>) {
     this.state = { ...this.state, ...patch };
-    this.startAtTop();
+    this.window.startAtTop();
     this.comparison.follow();
     this.scheduleSave();
     this.onChange();
     this.focus.follow();
     this.announce();
     this.router.sync();
-  }
-  /** On a small screen all views scroll as one. */
-  private get scroller() {
-    return this.isNarrow ? this.root : (this.root?.querySelector('.page, .list-page') ?? null);
-  }
-  /** Another view starts at its top, also where it takes the same place. */
-  private startAtTop() {
-    const { page, planId } = this.state;
-    const view = [page ?? this.tab, this.isPlanOpen ? planId : ''].join();
-    if (view !== this.viewBefore) this.scrollTo(0);
-    this.viewBefore = view;
-  }
-  /** Leaves the view that was just opened as far down as it was last time. */
-  scrollBack() {
-    const top = this.scrolled.get(this.viewBefore);
-    if (top) requestAnimationFrame(() => this.scrollTo(top));
-  }
-  private scrollTo(top: number) {
-    if (this.scroller) this.scroller.scrollTop = top;
   }
   /** Lets the others in a group see where this person is. */
   announce() {
@@ -445,6 +412,13 @@ export class Planner {
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
     if (!this.isSaved) this.save();
+  }
+
+  /** Also what is still being typed. */
+  saveAll() {
+    this.commitLimit();
+    this.commitAmount();
+    this.flush();
   }
 
   /** The plan on screen, as it is stored. */
@@ -759,7 +733,7 @@ export class Planner {
   /** Unfolds the settings on a small screen, or folds them. That can be done from far down in them. */
   toggleSetup() {
     const { setupOpen } = this.state;
-    if (setupOpen) this.scrollTo(0);
+    if (setupOpen) this.window.scrollTo(0);
     this.setState({ setupOpen: !setupOpen });
   }
 
@@ -804,120 +778,11 @@ export class Planner {
 
   /** For after a change that slides other buttons under the pointer: a second click right away is ignored. */
   settle() {
-    this.ignoreClicksUntil = Date.now() + 450;
+    this.window.ignoreClicks();
     this.focus.rescue();
   }
 
-  // ---- The window
-
-  private root: HTMLElement | null = null;
-  /** For the element that holds the whole app. */
-  readonly rootRef = (root: HTMLElement | null) => {
-    this.detach?.();
-    this.detach = null;
-    this.root = root;
-    this.focus.attach(root);
-    if (root) this.detach = this.listen(root);
-    else this.flush();
-  };
-
-  private listen(root: HTMLElement) {
-    const listeners = new AbortController();
-    const { signal } = listeners;
-    this.router.start(signal);
-    window.addEventListener('keydown', this.onKeyDown, { signal });
-    window.addEventListener('pagehide', this.saveBeforeLeaving, { signal });
-    window.addEventListener('hashchange', () => void this.openLink(), { signal });
-    window.addEventListener('storage', this.followOtherTab, { signal });
-    window.addEventListener('click', this.dropHastyClick, { signal, capture: true });
-    const rememberScroll = ({ target }: Event) => {
-      if (target instanceof Element && target === this.scroller) this.scrolled.set(this.viewBefore, target.scrollTop);
-    };
-    root.addEventListener('scroll', rememberScroll, { signal, capture: true, passive: true });
-    followSight(root, signal);
-    /** What the header leaves. */
-    const screen = root.querySelector('.screen');
-    const header = root.querySelector<HTMLElement>('.page-header');
-    const measure = () => {
-      if (header) root.style.setProperty('--header', `${header.offsetHeight}px`);
-      const { clientWidth: width } = root;
-      // On a small screen, what is below the header scrolls with it.
-      const height = (width < NARROW_WIDTH ? root : (screen ?? root)).clientHeight;
-      if (width && (width !== this.state.width || height !== this.state.height)) this.setState({ width, height });
-    };
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.setState({}), { signal });
-    const resize = new ResizeObserver(measure);
-    resize.observe(root);
-    if (screen) resize.observe(screen);
-    if (header) resize.observe(header);
-    measure();
-    if (!this.openedLink) {
-      this.openedLink = true;
-      if (!this.router.open()) void this.openLink();
-      this.router.sync();
-      void this.backup.resume();
-    }
-    return () => {
-      listeners.abort();
-      resize.disconnect();
-    };
-  }
-
-  private readonly onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      if (!this.map.stepBack()) this.close();
-      return;
-    }
-    const isTyping = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-    if (!(e.ctrlKey || e.metaKey) || isTyping || this.state.dialog || !this.isPlanOpen) return;
-    const key = e.key.toLowerCase();
-    if (key !== 'z' && key !== 'y') return;
-    e.preventDefault();
-    if (key === 'y' || e.shiftKey) this.redo();
-    else this.undo();
-  };
-
-  private readonly saveBeforeLeaving = () => {
-    this.commitLimit();
-    this.commitAmount();
-    this.flush();
-  };
-
-  private readonly dropHastyClick = (e: MouseEvent) => {
-    if (Date.now() >= this.ignoreClicksUntil) return;
-    e.stopPropagation();
-    e.preventDefault();
-  };
-
-  /** Opens a shared plan or an invite from the address, when the page loads or when the address changes later. */
-  private readonly openLink = async () => {
-    if (this.group && this.sharing?.isInvite(location.hash)) {
-      const invite = location.hash;
-      clearLink(INVITE_TOKEN);
-      this.group.invited(invite);
-      return;
-    }
-    if (!location.hash.includes(LINK_TOKEN)) return;
-    const arrive = this.router.hold();
-    try {
-      const shared = await decode(location.hash);
-      if (!('plan' in shared)) throw new Error('No plan in this link');
-      this.visit(shared.plan);
-    } catch {
-      clearLink();
-      this.setState({
-        ...CLOSED_DIALOG,
-        dialog: 'open',
-        openError: 'Damaged or incomplete link. Copy it again.',
-      });
-    }
-    arrive();
-  };
-
-  /** Keeps up with changes made in another tab. */
-  private readonly followOtherTab = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) this.followStore();
-  };
+  // ---- What others have changed
 
   /** Takes in what another tab or another person has changed, and keeps what isn't saved here yet. */
   followStore() {
@@ -1009,7 +874,7 @@ export class Planner {
 
   /** Puts the plans of a group in the place of the ones that are open, or with null the ones kept here. */
   openGroup(shared: SharedPlans | null) {
-    this.saveBeforeLeaving();
+    this.saveAll();
     // It was meant for the plans that were open.
     this.saveImport.stop();
     this.store.shared = shared;

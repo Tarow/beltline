@@ -2,6 +2,7 @@ import type { Point } from '../../types';
 import { oreColor } from '../../chart/colors';
 import { NODES } from '../../data/world';
 import { ITEMS_ON_MAP, nodeOutput } from '../../map/siting';
+import { scaled } from '../../planner/viewport';
 import type { ViewContext } from '../context';
 import { buildPointers } from '../people';
 import { buildNodes, buildTip, selectNode } from './nodes';
@@ -28,7 +29,7 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
   const { view, mode, ore } = frame;
   const preview = spot === null ? null : (suggestions[spot] ?? null);
   planner.map.paint(view, width, frame.height, dark);
-  const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
+  const toMap = (p: Point) => scaled(p, view.k);
 
   // With nothing selected, no node is more useful than another.
   const wanted = mode === 'overview' && state.allOres ? new Set(ITEMS_ON_MAP) : new Set(nodeUse.needs.map((n) => n.id));

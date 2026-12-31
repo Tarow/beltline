@@ -18,7 +18,7 @@ import { readersOf, saidOf } from './people';
 import { isBuilt, stepOf } from '../plan/progress';
 import { areConnected, type Stage } from './stage';
 
-export type CardState = 'held' | 'focused' | 'goal' | 'plain';
+type CardState = 'held' | 'focused' | 'goal' | 'plain';
 
 /** The flowchart: cards, belts and the amounts on them. */
 export function buildChart(ctx: ViewContext, stage: Stage, selectPart: (id: ItemId) => void) {

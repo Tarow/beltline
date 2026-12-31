@@ -1,8 +1,8 @@
 import { oreColor } from '../../chart/colors';
-import { isRaw, POWER } from '../../core/catalog';
+import { isFluid, isRaw, POWER } from '../../core/catalog';
 import { byName, countOf, formatAmount, joinNames } from '../../core/format';
 import { TINY } from '../../core/solver';
-import type { ItemId, Rates, Target } from '../../types';
+import type { ItemId, MinerTier, Rates, Target } from '../../types';
 import { NODES } from '../../data/world';
 import type { Mining } from '../../map/mining';
 import { covers, type Suggestion } from '../../map/siting';
@@ -10,12 +10,12 @@ import { distance, formatDistance } from '../../map/terrain';
 import type { MapFrame } from '../../planner/MapController';
 import type { Factory } from '../../planner/PlanNetwork';
 import { NOTICEABLE } from '../../plan/flows';
+import { SPEEDS } from '../../plan/content';
 import { shardsOf } from '../../plan/progress';
 import { balanceOf, lacksOf } from '../balance';
 import { amountText, label, percent, rateText, wholeAmount, type ViewContext } from '../context';
 import { progressText } from '../progress';
 import { SEARCH_FROM, type Found } from '../search';
-import { buildMiners } from './miners';
 import type { Scene } from './scene';
 import type { Trade } from './trades';
 
@@ -248,15 +248,30 @@ const buildNeed = ({ planner, state: { ore } }: ViewContext, frame: MapFrame, { 
 /** The miners, how fast they may run and what that costs. Null if nothing is mined. */
 function buildMining({ planner, state, nodeUse, mining }: ViewContext, { view, mode }: MapFrame) {
   if (!nodeUse.needs.length) return null;
-  const { miners, speeds } = buildMiners(nodeUse.needs, state, (patch) =>
-    planner.change({ ...patch, mapView: view, spot: null }),
-  );
-  const speed = percent(state.minerSpeed);
+  const { miner, minerSpeed } = state;
+  const change = (patch: { miner: MinerTier } | { minerSpeed: number }) =>
+    planner.change({ ...patch, mapView: view, spot: null });
+  const miners = nodeUse.needs.some((n) => !isFluid(n.id))
+    ? ([1, 2, 3] as MinerTier[]).map((tier) => ({
+        name: `Mk.${tier}`,
+        isOn: miner === tier,
+        pick: () => {
+          if (miner !== tier) change({ miner: tier });
+        },
+      }))
+    : null;
+  const speed = percent(minerSpeed);
   return {
     title: miners ? 'Miners' : 'Extractors',
-    summary: miners ? `Mk.${state.miner}, up to ${speed}` : `Up to ${speed}`,
+    summary: miners ? `Mk.${miner}, up to ${speed}` : `Up to ${speed}`,
     miners,
-    speeds,
+    speeds: SPEEDS.map((s) => ({
+      name: percent(s),
+      isOn: s === minerSpeed,
+      pick: () => {
+        if (s !== minerSpeed) change({ minerSpeed: s });
+      },
+    })),
     text: mode === 'factory' ? describeMining(mining) : '',
   };
 }

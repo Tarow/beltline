@@ -1,14 +1,13 @@
-import { hasKey, isRaw, itemIcon, itemName, POWER, sourceLabel } from '../core/catalog';
+import { hasKey, isFluid, isRaw, itemIcon, itemName, POWER, sourceLabel } from '../core/catalog';
 import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, PlanNode, Production, Rates } from '../types';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
-import { isFluid } from '../core/catalog';
 import { layoutChart, type ChartLayout } from '../chart/layout';
-import { NARROW_WIDTH, type Derived, type Planner } from '../planner/Planner';
+import type { Derived, Planner } from '../planner/Planner';
 import type { Supply } from '../planner/PlanNetwork';
 import { NOTICEABLE } from '../plan/flows';
-import type { Tab } from '../planner/state';
+import { NARROW_WIDTH, type Tab } from '../planner/state';
 
 /** Wide enough for the details to sit beside the chart. */
 const DETAILS_BESIDE_WIDTH = 1180;

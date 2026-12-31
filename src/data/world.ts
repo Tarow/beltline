@@ -6,7 +6,7 @@
 import type { ItemId } from '../types';
 
 /** 0 impure, 1 normal, 2 pure. */
-export type Purity = 0 | 1 | 2;
+type Purity = 0 | 1 | 2;
 export interface ResourceNode {
   /** Its place in `NODES`, which is what saved plans store. */
   index: number;

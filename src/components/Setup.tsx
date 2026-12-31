@@ -1,6 +1,6 @@
 import type { Item, Part } from '../view';
 import { AmountField } from './ui/fields';
-import { RadioDot } from './ui/controls';
+import { RadioDot, SettingButtons } from './ui/controls';
 import { Icon } from './ui/Icon';
 import { IconButton } from './ui/IconButton';
 import { ItemIcon } from './ui/ItemIcon';
@@ -75,12 +75,7 @@ function SetupContent({ setup }: { setup: SetupView }) {
         </>
       )}
       <div class="settings">
-        {setup.settings.map((setting) => (
-          <button key={setting.name} type="button" class="ghost setting" onClick={setting.open}>
-            <span>{setting.name}</span>
-            <span class="soft small setting-value">{setting.value}</span>
-          </button>
-        ))}
+        <SettingButtons settings={setup.settings} />
       </div>
 
       {setup.spares.length > 0 && (

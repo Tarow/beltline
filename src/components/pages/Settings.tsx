@@ -1,5 +1,5 @@
 import type { Part } from '../../view';
-import { ChoiceGroup } from '../ui/controls';
+import { ChoiceGroup, SettingButtons } from '../ui/controls';
 
 export function Settings({ settings }: { settings: Part<'settings'> }) {
   const { game, themes, backup, save } = settings;
@@ -8,12 +8,7 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
       <section class="page-card float" aria-label="Game">
         <h2>Game</h2>
         {settings.gameAbout && <p class="soft">{settings.gameAbout}</p>}
-        {game.map((setting) => (
-          <button key={setting.name} type="button" class="ghost setting" onClick={setting.open}>
-            <span>{setting.name}</span>
-            <span class="soft small setting-value">{setting.value}</span>
-          </button>
-        ))}
+        <SettingButtons settings={game} />
       </section>
       <section class="page-card float split is-row" aria-label="Theme">
         <h2>Theme</h2>

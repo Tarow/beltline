@@ -3,6 +3,7 @@ import { suggestSites, type Suggestion } from '../../map/siting';
 import { distance, formatDistance, regionName } from '../../map/terrain';
 import type { MapFrame } from '../../planner/MapController';
 import type { Factory } from '../../planner/PlanNetwork';
+import { scaled } from '../../planner/viewport';
 import type { ViewContext } from '../context';
 import type { Trade } from './trades';
 
@@ -25,15 +26,13 @@ export function buildSpots(
   others: Factory[],
   trades: Trade[],
 ) {
-  const { k } = frame.view;
   return suggestions.map((s, i) => {
     // Told apart by the way to a connected factory, or else to the nearest one.
     const nearest = others.filter((f) => f.at).sort((a, b) => distance(a.at!, s.at) - distance(b.at!, s.at))[0];
     const reference = trades.find((t) => t.other.at)?.other ?? nearest;
     const name = regionName(s.at);
     return {
-      x: s.at.x * k,
-      y: s.at.y * k,
+      ...scaled(s.at, frame.view.k),
       number: i + 1,
       name,
       label: `Spot ${i + 1}, ${name}`,

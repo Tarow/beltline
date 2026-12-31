@@ -1,7 +1,6 @@
 import { countOf, formatDay, formatMoment, formatTime, joinNames } from '../../core/format';
-import { ALL } from '../../store/content';
-import { changesBetween } from '../../store/fields';
-import { nameOf, returnedTo, type LogEntry } from '../../store/log';
+import { planChanges } from '../../store/content';
+import { ALL, nameOf, returnedTo, type LogEntry } from '../../store/log';
 import type { SavedPlan } from '../../plan/content';
 import type { ViewContext } from '../context';
 
@@ -40,13 +39,11 @@ export function describeEntry(entry: LogEntry): string {
   return parts ? `changed ${parts} of ${subject}` : `changed ${subject}`;
 }
 
-const byId = (plans: SavedPlan[]) => Object.fromEntries(plans.map((p) => [p.id, p]));
 /** What bringing back these plans would do to the ones of today. */
 function describeReturn(then: SavedPlan[], now: SavedPlan[]) {
-  const [before, after] = [byId(now), byId(then)];
-  const rows = [...changesBetween(before, after)].map(([id, { is }]) => ({
+  const rows = [...planChanges(now, then)].map(([id, { is }]) => ({
     id,
-    name: nameOf(after[id] ?? before[id]),
+    name: nameOf([...then, ...now].find((p) => p.id === id)!),
     text: is === 'removed' ? 'Would be gone' : is === 'added' ? 'Would come back' : 'Would be as it was',
     isLoss: is === 'removed',
   }));

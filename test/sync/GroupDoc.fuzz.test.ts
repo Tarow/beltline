@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
-import { isSame } from '../../src/store/content';
+import { isSame } from '../../src/store/fields';
 import type { GroupContent } from '../../src/store/shared';
 import { GroupDoc } from '../../src/sync/GroupDoc';
 import { goal } from '../helpers';
@@ -110,7 +110,7 @@ test('what makes no sense in it is left out', () => {
   doc.write({ ...EMPTY, plans: [planFor('a')] });
   doc.doc.getMap('plans').set('odd', new Y.Map([['goals', 'x']]));
   doc.doc.getMap('plans').set('text', 'x');
-  (doc.doc.getMap('info').get('all') as Y.Map<unknown>).set('order', [5, 'a', 'gone']);
+  doc.doc.getMap('about').set('order', [5, 'a', 'gone']);
   const { plans } = new GroupDoc(doc.doc).read();
   expect(plans.map((p) => p.id)).toEqual(['a']);
 });

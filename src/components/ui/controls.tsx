@@ -55,3 +55,17 @@ export function ChoiceGroup<T extends Choice>({
     </div>
   );
 }
+
+/** Settings with what they are set to. Each opens its dialog. */
+export function SettingButtons({ settings }: { settings: { name: string; value: string; open: () => void }[] }) {
+  return (
+    <>
+      {settings.map(({ name, value, open }) => (
+        <button key={name} type="button" class="ghost setting" onClick={open}>
+          <span>{name}</span>
+          <span class="soft small setting-value">{value}</span>
+        </button>
+      ))}
+    </>
+  );
+}

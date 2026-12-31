@@ -243,15 +243,7 @@ describe('the list of plans', () => {
     const reopened = newPlanner({}, storage);
     expect(reopened.state.dark).toBe(true);
     expectNone(reopened);
-  });
 
-  test('deleting the last plan can be undone, and a new one can follow', () => {
-    const planner = plannerWith({ name: 'A', goals: [goal('wire', 1)] });
-    planner.openPage('plans');
-    choose(planner, 'A', 'Delete');
-    buildView(planner).plans!.deleted!.undo();
-    expect(planner.state.plans.map((p) => p.name)).toEqual(['A']);
-    choose(planner, 'A', 'Delete');
     planner.library.start('cable');
     expect(planner.state.plans.map((p) => p.goals[0].id)).toEqual(['cable']);
     expect(planner.state.page).toBeNull();

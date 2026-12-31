@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ironWorks } from './ironWorks';
-import { BIG_PLAN, keep } from './keep';
+import { BIG_PLAN, keep, watchErrors } from './keep';
 
 const upload = async (page: Page, file: ReturnType<typeof ironWorks>) =>
   page.locator('input[type=file][accept=".sav"]').setInputFiles(file);
 
 let errors: string[];
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  errors = watchErrors(page);
   await keep(page, { plans: [BIG_PLAN] });
   await page.goto('/#/settings');
   await page.getByRole('button', { name: /^Import from a save/ }).click();

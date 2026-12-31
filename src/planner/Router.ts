@@ -76,7 +76,7 @@ export class Router {
     if (isThere) planner.goTo(route);
     else planner.openPage('missing');
     // The list of plans is something to come back to, whichever way.
-    if (isArriving || route.at === 'plans') planner.scrollBack();
+    if (isArriving || route.at === 'plans') planner.window.scrollBack();
   }
 
   /** After a change of the state. Several in one go are one step in the history. */

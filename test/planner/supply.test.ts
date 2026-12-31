@@ -58,60 +58,36 @@ describe('parts from another plan', () => {
     expect(alertsOf(planner)).toEqual([]);
   });
 
-  test('come from the plan with the most to spare, or from a new one', () => {
-    const planner = plannerWith(
-      { name: 'Frames', goals: [goal('reinforcedironplate', 10)] },
-      { name: 'Small', goals: [goal('ironplate', 5)] },
-      { name: 'Big', goals: [goal('ironplate', 90)] },
-    );
-    detailsOf(planner, 'ironplate').supplier!.toggle();
-    expect(planner.state.bring.ironplate).toEqual([{ from: planner.state.plans[2].id }]);
-
-    detailsOf(planner, 'screws').supplier!.toggle();
-    expect(planner.state.bring.screws, 'no plan makes screws yet').toEqual([]);
-    detailsOf(planner, 'screws').suppliers!.start!.run();
-    const started = planner.state.plans[3];
-    expect(started.goals).toEqual([goal('screws', 120)]);
-    expect(planner.state.bring.screws).toEqual([{ from: started.id }]);
-    expect(alertsOf(planner)).toEqual([]);
-  });
-
-  test('are never spread over several plans without being asked for', () => {
-    const planner = plannerWith(
-      { name: 'Frames', goals: [goal('reinforcedironplate', 10)] },
-      { ...PLATES, id: 'a' },
-      { ...PLATES, id: 'b' },
-    );
-    detailsOf(planner, 'ironplate').supplier!.toggle();
-    expect(planner.state.bring.ironplate).toEqual([]);
-    expect(alertsOf(planner), 'not decided is no warning').toEqual([]);
-  });
-
-  test('come from the nearest factory that has enough, and only then from a quick plan', () => {
-    const plates = (name: string, rate: number, x?: number) => ({
-      name,
-      goals: [goal('ironplate', rate)],
-      ...(x === undefined ? {} : { site: { x, y: 0 } }),
-    });
+  test('come from nowhere until a plan is picked, whatever the others have to spare', () => {
     const planner = plannerWith(
       { name: 'Frames', goals: [goal('reinforcedironplate', 10)], ...PLACED },
-      plates('Idea', 500),
-      plates('Far', 200, 2000),
-      plates('Near', 100, 500),
-      plates('Small', 40, 100),
+      { name: 'Near', goals: [goal('ironplate', 90)], site: { x: 500, y: 0 } },
+      { name: 'Idea', goals: [goal('ironplate', 500)] },
     );
     detailsOf(planner, 'ironplate').supplier!.toggle();
     const options = () => detailsOf(planner, 'ironplate').suppliers!.options;
     expect(options().map((o) => [o.name, o.isOn])).toEqual([
-      ['Far', false],
-      ['Near', true],
-      ['Small', false],
+      ['Near', false],
       ['Idea', false],
     ]);
-    expect(options()[3].about).toContain('Quick plan');
-    options()[1].pick();
+    expect(options()[1].about).toContain('Quick plan');
     expect(planner.state.bring.ironplate).toEqual([]);
-    expect(options().filter((o) => o.isOn)).toEqual([]);
+    expect(alertsOf(planner), 'not decided is no warning').toEqual([]);
+
+    options()[0].pick();
+    expect(planner.state.bring.ironplate).toEqual([{ from: planner.state.plans[1].id }]);
+    options()[0].pick();
+    expect(planner.state.bring.ironplate).toEqual([]);
+  });
+
+  test('can come from a new plan that makes just that', () => {
+    const planner = plannerWith({ name: 'Frames', goals: [goal('reinforcedironplate', 10)] });
+    detailsOf(planner, 'screws').supplier!.toggle();
+    detailsOf(planner, 'screws').suppliers!.start!.run();
+    const started = planner.state.plans[1];
+    expect(started.goals).toEqual([goal('screws', 120)]);
+    expect(planner.state.bring.screws).toEqual([{ from: started.id }]);
+    expect(alertsOf(planner)).toEqual([]);
   });
 
   test('are reserved by factories and not by quick plans, which still see what they lack', () => {
@@ -242,7 +218,7 @@ describe('parts from several plans', () => {
     const need = nodeOf(planner, 'sulfur').rate;
     expect(need).toBe(500);
     const suppliers = () => detailsOf(planner, 'sulfur').suppliers!;
-    planner.supply.toggle('sulfur', need);
+    planner.supply.toggle('sulfur');
     expect(suppliers().total).toBeNull();
     const pick = (name: string) =>
       suppliers()

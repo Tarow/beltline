@@ -44,7 +44,10 @@ export interface SaveChoice {
   /** Takes the recipes and the gear back. Null once that is done. */
   undoSettings: (() => void) | null;
 }
-export type Importing = { is: 'reading' } | { is: 'failed'; error: string } | SaveChoice;
+type Importing = { is: 'reading' } | { is: 'failed'; error: string } | SaveChoice;
+
+/** Below this width the panels are stacked instead of floating over the chart. */
+export const NARROW_WIDTH = 820;
 
 export type Tab = 'flow' | 'list';
 /** What is on screen instead of a plan. The one behind it stays open. */
