@@ -683,6 +683,7 @@ export class Planner {
       selected: false,
       planQuery: '',
       mapQuery: page === 'map' ? this.state.mapQuery : '',
+      mapPart: page === 'map' ? this.state.mapPart : null,
       allQuick: false,
       open: null,
       hover: null,

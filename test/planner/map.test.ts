@@ -161,6 +161,68 @@ describe('without a selected factory', () => {
     expect(planner.state.mapQuery).toBe('');
   });
 
+  test('the parts of all factories are listed with what is made, free and short, and lead to who makes and uses them', () => {
+    const planner = plannerWith(
+      { id: 'n', name: 'North', goals: [goal('ironplate', 60)], site: at(-2000, -1500) },
+      { id: 's', name: 'South', goals: [goal('ironplate', 40)], site: at(-2000, 1500) },
+      {
+        id: 't',
+        name: 'Taker',
+        goals: [goal('reinforcedironplate', 15)],
+        bring: { ironplate: [{ from: 'n' }] },
+        site: at(1500, 0),
+      },
+      { id: 'q', name: 'Quick', goals: [goal('ironplate', 500)] },
+    );
+    planner.setState({ width: 1440, height: 900 });
+    const panel = () => overview(planner).panel.overview!;
+    const rows = (list: { name: string; amount: string }[]) => list.map((r) => [r.name, r.amount]);
+    expect(rows(panel().parts!.short), 'what is free in the south does not help yet').toEqual([['Iron Plate', '30']]);
+    const all = Object.fromEntries(panel().parts!.all.map((r) => [r.name, [r.text, r.amount]]));
+    expect(all).toMatchObject({
+      'Iron Plate': ['100/min', '40 free'],
+      'Reinforced Iron Plate': ['15/min', '15 free'],
+      Screws: ['180/min', '0 free'],
+    });
+
+    panel().parts!.short[0].open();
+    expect(panel().parts).toBeNull();
+    expect(panel().part).toMatchObject({ name: 'Iron Plate' });
+    expect(panel().part!.groups.map((g) => [g.title, g.total, g.rows.map((r) => [r.name, r.rate, r.text])])).toEqual([
+      [
+        'Makes',
+        '100/min',
+        [
+          ['North', '60/min', '0 free'],
+          ['South', '40/min', '40 free'],
+        ],
+      ],
+      ['Uses', '90/min', [['Taker', '90/min', '30 short']]],
+    ]);
+    expect(planner.map.stepBack(), 'Escape goes back to all parts').toBe(true);
+    expect(panel().part).toBeNull();
+    expect(panel().parts).not.toBeNull();
+  });
+
+  test('without room next to the map, the overview opens on top of it', () => {
+    const planner = plannerWith(steel('a', { site: at(0, 0) }), steel('b', { site: at(900, 0) }));
+    const overlay = () => overview(planner).panel.overlay;
+    planner.setState({ width: 1440, height: 900 });
+    expect(overlay()).toBeNull();
+    planner.setState({ width: 900 });
+    expect(overlay()).toMatchObject({ isOpen: false, name: 'Overview' });
+    expect(planner.map.frame!.covered).toBe(0);
+    overlay()!.open();
+    overview(planner)
+      .panel.overview!.parts!.all.find((r) => r.name === 'Iron Ingot')!
+      .open();
+    expect(planner.map.stepBack(), 'Escape closes it').toBe(true);
+    expect(overlay()).toMatchObject({ isOpen: false, name: 'Iron Ingot' });
+    overview(planner).pins[0].open();
+    expect(mapOf(planner).panel.overlay, 'the selected factory keeps its panel').toBeNull();
+    expect(planner.map.frame!.covered).toBeGreaterThan(0);
+  });
+
   test('where names have no room, the largest factory keeps its own and the others are dots', () => {
     const crowd = [60, 6000, 60, 60, 60, 60].map((rate, i) =>
       steel(`f${i}`, { goals: [goal('ironingot', rate)], site: at(-681 + 12 * i, -1326) }),

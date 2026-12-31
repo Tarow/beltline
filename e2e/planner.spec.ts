@@ -176,7 +176,7 @@ test('without a server nothing asks to plan together', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Other plans' })).toBeHidden();
 });
 
-test('the map is searched by what factories use, and a match can be opened', async ({ page }) => {
+test('the map is searched by what factories use, and a match can be opened', async ({ page, isMobile }) => {
   await page.evaluate(() => {
     const plans = ['sulfur', 'blackpowder', ...Array<string>(6).fill('ironplate')].map((id, i) => ({
       id: `p${i}`,
@@ -188,6 +188,7 @@ test('the map is searched by what factories use, and a match can be opened', asy
   });
   await page.reload();
   await goTo(page, 'Map');
+  if (isMobile) await page.getByRole('button', { name: 'Overview' }).click();
   await page.getByRole('textbox', { name: 'Search factories' }).fill('sulfur');
   await expect(page.locator('.pin.dot')).toHaveCount(6);
   await page.getByRole('button', { name: /^Place 1\s*Sulfur/ }).click();

@@ -14,6 +14,7 @@ const SHAPES = {
   minus: { size: 16, stroke: 2, lines: <path d="M5 10h10" /> },
   plus: { size: 16, stroke: 2, lines: <path d="M10 5v10M5 10h10" /> },
   cross: { size: 18, stroke: 2, lines: <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /> },
+  menu: { size: 18, stroke: 2, lines: <path d="M3 5.5h14M3 10h14M3 14.5h14" /> },
   undo: { size: 18, stroke: 2, lines: <path d="M7 4L3 8l4 4M3 8h9a4 4 0 010 8H8" /> },
   redo: { size: 18, stroke: 2, lines: <path d="M13 4l4 4-4 4M17 8H8a4 4 0 000 8h4" /> },
   more: { size: 18, stroke: 3, lines: <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" /> },

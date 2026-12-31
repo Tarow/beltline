@@ -1,7 +1,8 @@
 import { isRaw, itemName } from '../core/catalog';
 import { TINY } from '../core/solver';
 import type { Factory, PlanNetwork } from '../planner/PlanNetwork';
-import type { Target } from '../types';
+import { NOTICEABLE } from '../plan/flows';
+import type { ItemId, Target } from '../types';
 
 /** With fewer to choose from, all of them are in sight anyway. */
 export const SEARCH_FROM = 8;
@@ -31,5 +32,18 @@ export function searchFactories(network: PlanNetwork, factories: Factory[], text
     const makes = factory.targets.filter((t) => matches(itemName(t.id)));
     const uses = inputsOf(network, factory).filter((t) => matches(itemName(t.id)));
     return makes.length || uses.length || matches(factory.name) ? [{ factory, makes, uses }] : [];
+  });
+}
+
+/** The factories that make or use one part, also when it stays inside. */
+export function findPart(network: PlanNetwork, factories: Factory[], id: ItemId): Found[] {
+  const flows = network.flows();
+  return factories.flatMap((factory) => {
+    const { make, use, need } = flows.party(factory.id)!;
+    const made = make[id] ?? 0;
+    const used = Math.max(use[id] ?? 0, need[id] ?? 0);
+    const makes = made > NOTICEABLE ? [{ id, rate: made }] : [];
+    const uses = used > NOTICEABLE ? [{ id, rate: used }] : [];
+    return makes.length || uses.length ? [{ factory, makes, uses }] : [];
   });
 }

@@ -2,6 +2,7 @@ import type { Item } from '../../view';
 import { SwitchTrack } from '../ui/controls';
 import { SearchField } from '../ui/fields';
 import { Icon } from '../ui/Icon';
+import { IconButton } from '../ui/IconButton';
 import { ItemIcon } from '../ui/ItemIcon';
 import type { MapView } from './FactoryMap';
 import { MinerSettings } from './MinerSettings';
@@ -17,33 +18,48 @@ interface MapPanelProps {
 /** Next to the map, or below it on a small screen. */
 export function MapPanel({ map, isNarrow }: MapPanelProps) {
   const { panel } = map;
-  const { overview, search, factory, allOres } = panel;
+  const { overview, search, factory, allOres, overlay } = panel;
+  if (overlay && !overlay.isOpen)
+    return (
+      <button type="button" class="float side-open" onClick={overlay.open} aria-expanded={false}>
+        <Icon name="menu" />
+        <span class="clip">{overlay.name}</span>
+      </button>
+    );
+  const place = overlay ? 'is-overlay' : isNarrow ? 'low' : '';
   return (
-    <section class={`float side ${isNarrow ? 'low' : ''}`} aria-label="About the map">
-      {overview && <Overview overview={overview} />}
-      {search && <Search search={search} spots={map.spots} isNarrow={isNarrow} />}
-      {factory && <SelectedFactory factory={factory} />}
-      <div class="part">
-        <button type="button" class="switch-row" onClick={allOres.toggle} role="switch" aria-checked={allOres.isOn}>
-          <span>{allOres.name}</span>
-          <SwitchTrack isOn={allOres.isOn} />
-        </button>
-        {panel.hasUnbuilt && (
-          <p class="soft small map-key is-planned">
-            <i /> Not fully built
-          </p>
-        )}
-        {panel.hasUsedNodes && (
-          <p class="soft small map-key">
-            <i /> Used
-          </p>
-        )}
-      </div>
-    </section>
+    <>
+      {overlay && <div class="side-backdrop" onClick={overlay.close} />}
+      <section class={`float side ${place}`} aria-label="About the map">
+        {overlay && <IconButton icon="cross" label="Close" class="side-close" onClick={overlay.close} />}
+        {overview && <Overview overview={overview} />}
+        {search && <Search search={search} spots={map.spots} isNarrow={isNarrow} />}
+        {factory && <SelectedFactory factory={factory} />}
+        <div class="part">
+          <button type="button" class="switch-row" onClick={allOres.toggle} role="switch" aria-checked={allOres.isOn}>
+            <span>{allOres.name}</span>
+            <SwitchTrack isOn={allOres.isOn} />
+          </button>
+          {panel.hasUnbuilt && (
+            <p class="soft small map-key is-planned">
+              <i /> Not fully built
+            </p>
+          )}
+          {panel.hasUsedNodes && (
+            <p class="soft small map-key">
+              <i /> Used
+            </p>
+          )}
+        </div>
+      </section>
+    </>
   );
 }
 
-function Overview({ overview }: { overview: NonNullable<PanelView['overview']> }) {
+type OverviewView = NonNullable<PanelView['overview']>;
+
+function Overview({ overview }: { overview: OverviewView }) {
+  if (overview.part) return <PartFactories part={overview.part} />;
   return (
     <>
       <h2>{overview.title}</h2>
@@ -77,6 +93,73 @@ function Overview({ overview }: { overview: NonNullable<PanelView['overview']> }
           New plan
         </button>
       )}
+      {overview.parts && <Parts parts={overview.parts} />}
+    </>
+  );
+}
+
+function Parts({ parts }: { parts: NonNullable<OverviewView['parts']> }) {
+  const list = (rows: typeof parts.all, isShort: boolean) =>
+    rows.map((row) => (
+      <button key={row.name} type="button" class={`link ghost ${row.text ? '' : 'is-line'}`} onClick={row.open}>
+        <ItemIcon at={row.icon} size={30} />
+        <span>
+          {row.name}
+          {row.text && <span class="soft">{row.text}</span>}
+        </span>
+        <b class={isShort ? 'alert-text' : row.isQuiet ? 'soft' : ''}>{row.amount}</b>
+      </button>
+    ));
+  return (
+    <>
+      {parts.short.length > 0 && (
+        <div class="part">
+          <h3>Short /min</h3>
+          {list(parts.short, true)}
+        </div>
+      )}
+      {parts.all.length > 0 && (
+        <div class="part">
+          <button type="button" class="ghost parts-fold" aria-expanded={parts.isOpen} onClick={parts.toggle}>
+            <span class="grow strong">All parts</span>
+            <span class="soft small">{parts.count}</span>
+            <Icon name="chevron" />
+          </button>
+          {parts.isOpen && list(parts.all, false)}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PartFactories({ part }: { part: NonNullable<OverviewView['part']> }) {
+  return (
+    <>
+      <div class="part-title">
+        <button type="button" class="icon-button ghost part-back" onClick={part.close} aria-label="All parts">
+          <Icon name="back" />
+        </button>
+        <ItemIcon at={part.icon} size={36} />
+        <h2>{part.name}</h2>
+      </div>
+      {part.groups.map((group) => (
+        <div key={group.title} class="map-matches">
+          <div class="split">
+            <h3>{group.title}</h3>
+            <b>{group.total}</b>
+          </div>
+          {group.rows.map((row) => (
+            <button key={row.id} type="button" class="link ghost" onClick={row.open}>
+              <ItemIcon at={row.icon} size={30} />
+              <span>
+                {row.name}
+                <span class="soft">{row.rate}</span>
+              </span>
+              {row.text && <b class={row.isShort ? 'alert-text' : ''}>{row.text}</b>}
+            </button>
+          ))}
+        </div>
+      ))}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { oreColor } from '../../chart/colors';
-import { POWER } from '../../core/catalog';
+import { isRaw, POWER } from '../../core/catalog';
 import { byName, countOf, formatAmount, joinNames } from '../../core/format';
 import { TINY } from '../../core/solver';
 import type { ItemId, Rates, Target } from '../../types';
@@ -8,8 +8,10 @@ import type { Mining } from '../../map/mining';
 import { covers, type Suggestion } from '../../map/siting';
 import { distance, formatDistance } from '../../map/terrain';
 import type { MapFrame } from '../../planner/MapController';
+import type { Factory } from '../../planner/PlanNetwork';
 import { NOTICEABLE } from '../../plan/flows';
 import { shardsOf } from '../../plan/progress';
+import { balanceOf, lacksOf } from '../balance';
 import { amountText, label, percent, rateText, wholeAmount, type ViewContext } from '../context';
 import { progressText } from '../progress';
 import { SEARCH_FROM, type Found } from '../search';
@@ -28,9 +30,18 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   const { planner, state, owners } = ctx;
   const { frame, factories } = scene;
   const { mode } = frame;
-  const { allOres } = state;
+  const { allOres, overviewOpen, mapPart, mapQuery } = state;
   return {
-    overview: mode === 'overview' ? buildOverview(ctx, factories.filter((f) => f.at).length, scene.found) : null,
+    /** Where there is no room next to the map. Closed, its button says what the map is searched for. */
+    overlay: frame.isOverlaid
+      ? {
+          isOpen: overviewOpen,
+          name: mapPart ? label(mapPart).name : mapQuery.trim() || 'Overview',
+          open: () => planner.map.showOverview(true),
+          close: () => planner.map.showOverview(false),
+        }
+      : null,
+    overview: mode === 'overview' ? buildOverview(ctx, scene) : null,
     search: mode === 'looking' ? buildSearch(ctx, scene) : null,
     factory: mode === 'factory' ? buildFactory(ctx, scene) : null,
     allOres: {
@@ -46,10 +57,16 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   };
 }
 
-function buildOverview({ planner, state: { mapQuery } }: ViewContext, count: number, found: Found[] | null) {
+function buildOverview({ planner, state }: ViewContext, { factories, found }: Scene) {
+  const { mapQuery, mapPart } = state;
+  const placed = factories.filter((f) => f.at);
+  const count = placed.length;
   const { made, used } = planner.network.power();
   const usedText = `ses ${wholeAmount(used)} MW`;
   return {
+    part: mapPart && found ? buildPart(planner, mapPart, found) : null,
+    /** One factory alone has it all in its own panel. */
+    parts: count > 1 && !found ? buildParts(planner, placed) : null,
     power: count ? (made ? `Makes ${wholeAmount(made)} MW, u${usedText}` : `U${usedText}`) : '',
     title: count ? countOf(count, 'factory') : 'No factories yet',
     lead: 'Select an empty place to add a factory.',
@@ -57,7 +74,7 @@ function buildOverview({ planner, state: { mapQuery } }: ViewContext, count: num
       count >= SEARCH_FROM || mapQuery
         ? { text: mapQuery, type: (text: string) => planner.setState({ mapQuery: text }) }
         : null,
-    found: found && listFound(planner, found),
+    found: found && !mapPart ? listFound(planner, found) : null,
     emptyText: found && !found.length ? `Nothing matches "${mapQuery.trim()}"` : '',
     newPlan: count
       ? null
@@ -65,6 +82,83 @@ function buildOverview({ planner, state: { mapQuery } }: ViewContext, count: num
           planner.openDialog('picker');
           planner.setState({ picking: 'new', newAt: null });
         },
+  };
+}
+
+/** How much the factories make of each part, what they have left, and what they lack. */
+function buildParts(planner: ViewContext['planner'], factories: Factory[]) {
+  const { made, short, free } = balanceOf(planner.network, factories);
+  const rowsOf = (rates: Rates, describe: (id: ItemId) => { text: string; amount: string; isQuiet: boolean }) =>
+    Object.keys(rates)
+      .map((id) => ({ ...label(id), ...describe(id), open: () => planner.map.showPart(id) }))
+      .sort((a, b) => byName(a.name, b.name));
+  const { partsOpen } = planner.state;
+  const all = rowsOf(made, (id) => ({
+    text: rateText(id, made[id]),
+    amount: `${formatAmount(free[id])} free`,
+    isQuiet: free[id] <= NOTICEABLE,
+  }));
+  return {
+    short: rowsOf(short, (id) => ({ text: '', amount: formatAmount(short[id]), isQuiet: false })),
+    all,
+    count: String(all.length),
+    isOpen: partsOpen,
+    toggle: () => planner.setState({ partsOpen: !partsOpen }),
+  };
+}
+
+/** Who makes a part and who uses it. */
+function buildPart({ network, map }: ViewContext['planner'], id: ItemId, found: Found[]) {
+  const flows = network.flows();
+  const lackOf = (factory: Factory) => lacksOf(network, factory).find((l) => l.id === id)?.rate;
+  const rowsOf = (
+    rateOf: (f: Found) => number | undefined,
+    describe: (f: Factory) => { text: string; isShort: boolean },
+  ) =>
+    found
+      .flatMap((f) => {
+        const rate = rateOf(f);
+        const { factory } = f;
+        if (rate === undefined) return [];
+        return {
+          id: factory.id,
+          name: factory.name,
+          icon: label(factory.products[0]).icon,
+          rate: rateText(id, rate),
+          ...describe(factory),
+          open: () => void map.openFactory(factory.id),
+        };
+      })
+      .sort((a, b) => byName(a.name, b.name));
+  const totalOf = (partsOf: (f: Found) => Target[]) =>
+    rateText(
+      id,
+      found.flatMap(partsOf).reduce((sum, t) => sum + t.rate, 0),
+    );
+  return {
+    ...label(id),
+    close: () => map.showPart(null),
+    groups: [
+      {
+        title: isRaw(id) ? 'Extracts' : 'Makes',
+        total: totalOf((f) => f.makes),
+        rows: rowsOf(
+          (f) => f.makes[0]?.rate,
+          (f) => ({ text: `${formatAmount(flows.free(f.id, id))} free`, isShort: false }),
+        ),
+      },
+      {
+        title: 'Uses',
+        total: totalOf((f) => f.uses),
+        rows: rowsOf(
+          (f) => f.uses[0]?.rate,
+          (f) => {
+            const lack = lackOf(f);
+            return { text: lack ? `${formatAmount(lack)} short` : '', isShort: true };
+          },
+        ),
+      },
+    ].filter((group) => group.rows.length),
   };
 }
 

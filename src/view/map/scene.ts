@@ -4,7 +4,7 @@ import type { MapFrame, MapMode } from '../../planner/MapController';
 import type { Factory } from '../../planner/PlanNetwork';
 import type { ViewContext } from '../context';
 import { whereDragged } from '../people';
-import { searchFactories, type Found } from '../search';
+import { findPart, searchFactories, type Found } from '../search';
 import { frameMap } from './frame';
 import { findSpots } from './spots';
 import { findLinks, tradesOf, type Link, type Trade } from './trades';
@@ -19,7 +19,7 @@ export interface Scene {
   trades: Trade[];
   /** The best places for the selected plan, while it looks for one. */
   suggestions: Suggestion[];
-  /** What matches the search, or null without one. */
+  /** What matches the search or the selected part, or null without one. */
   found: Found[] | null;
 }
 
@@ -36,19 +36,26 @@ export function readScene(ctx: ViewContext): Scene {
     : whereDragged(planner, all);
   const trades = tradesOf(findLinks(ctx, all), state.planId);
   const subject = mode === 'factory' ? [site!, ...state.nodes.map((i) => NODES[i])] : null;
+  const find = () => {
+    const { mapPart, mapQuery } = state;
+    const placed = factories.filter((f) => f.at);
+    if (mapPart) return findPart(planner.network, placed, mapPart);
+    return mapQuery.trim() ? searchFactories(planner.network, placed, mapQuery) : null;
+  };
   return {
-    frame: { ...frameMap(ctx, mode, subject), ore: nodeUse.needs.some((n) => n.id === ore) ? ore : null },
+    frame: {
+      ...frameMap(
+        ctx,
+        mode,
+        factories.some((f) => f.at),
+        subject,
+      ),
+      ore: nodeUse.needs.some((n) => n.id === ore) ? ore : null,
+    },
     factories,
     links: findLinks(ctx, factories),
     trades,
     suggestions: mode === 'looking' ? findSpots(ctx, trades) : [],
-    found:
-      mode === 'overview' && state.mapQuery.trim()
-        ? searchFactories(
-            planner.network,
-            factories.filter((f) => f.at),
-            state.mapQuery,
-          )
-        : null,
+    found: mode === 'overview' ? find() : null,
   };
 }

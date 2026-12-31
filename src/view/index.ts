@@ -46,13 +46,14 @@ export function buildView(planner: Planner) {
 
   const { dialog, toast } = state;
   const plan = !state.page;
+  const map = state.page === 'map' ? buildMap(ctx) : null;
   return {
     rootRef: planner.rootRef,
     panel: planner.panel,
     isNarrow: narrow,
     isDark: ctx.dark,
     isDetailsBeside: detailsBeside,
-    centre: stage.centre,
+    centre: map?.panel.overlay ? '50%' : stage.centre,
     tab,
     setup: buildSetup(ctx, alerts, selectPart),
     nav: buildNav(ctx),
@@ -63,7 +64,7 @@ export function buildView(planner: Planner) {
     missing: state.page === 'missing' ? buildMissing(ctx) : null,
     chart: plan && tab === 'flow' ? buildChart(ctx, stage, selectPart) : null,
     list: plan && tab === 'list' ? buildBuildList(ctx, selectPart) : null,
-    map: state.page === 'map' ? buildMap(ctx) : null,
+    map,
     details: open ? buildDetails(ctx, open) : null,
     picker: dialog === 'picker' ? buildPicker(ctx) : null,
     book: dialog === 'book' ? buildRecipeBook(ctx) : null,

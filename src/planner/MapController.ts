@@ -44,6 +44,10 @@ export interface MapFrame {
   free: { left: number; right: number; top: number; bottom: number };
   /** Under the side panel or the zoom bar. */
   isHidden: (p: Point) => boolean;
+  /** How far the panel reaches over the map from the left. */
+  covered: number;
+  /** Whether the map has all the space, and the overview opens on top of it. */
+  isOverlaid: boolean;
   mode: MapMode;
   /** The ore that is highlighted. */
   ore: ItemId | null;
@@ -190,21 +194,34 @@ export class MapController {
     } else this.planner.openPage('map');
   }
 
+  /** Shows only the factories that make or use a part, or with null all of them again. */
+  showPart(mapPart: ItemId | null) {
+    this.planner.setState({ mapPart });
+    this.planner.focus.rescue(mapPart ? '.part-back' : '.parts-fold');
+  }
+  /** Opens or closes the overview on top of the map. What it was searched for stays. */
+  showOverview(overviewOpen: boolean) {
+    this.planner.setState({ overviewOpen });
+    this.planner.focus.rescue(overviewOpen ? '.side-close' : '.side-open');
+  }
+
   /** Leaves the innermost thing open on the map, such as the highlighted ore, and in the end the selected factory. */
   stepBack() {
     const { planner } = this;
-    const { dialog, ore, spot, finding, newAt, mapQuery } = planner.state;
+    const { dialog, ore, spot, finding, newAt, mapQuery, mapPart, overviewOpen } = planner.state;
     if (this.isDragging && this.cancelDrag) {
       this.cancelDrag();
       return true;
     }
     if (!planner.isOnMap || dialog || !this.frame) return false;
-    if (ore && this.frame.ore) planner.setState({ ore: null });
+    if (overviewOpen && this.frame.isOverlaid) this.showOverview(false);
+    else if (ore && this.frame.ore) planner.setState({ ore: null });
     else if (spot !== null) {
       planner.setState({ spot: null });
       this.showWorld();
     } else if (finding) this.keepPlace();
     else if (newAt || planner.isPlanOpen) this.offerPlace(null);
+    else if (mapPart) this.showPart(null);
     else if (mapQuery) planner.setState({ mapQuery: '' });
     else return false;
     return true;

@@ -50,9 +50,9 @@ function describeNode({ planner, state: { miner, minerSpeed }, owners }: ViewCon
 
 /** The nodes in or near the part that is in sight. */
 export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number }, layer: NodeLayer): MapNode[] {
-  const { planner, state, width, narrow, owners } = ctx;
+  const { planner, state, width, owners } = ctx;
   const { chosen, wanted, highlighted, isPreview } = layer;
-  const { view, mode, height } = frame;
+  const { view, mode, height, covered } = frame;
   const { k } = view;
   const tile = [Math.floor(view.x / TILE), Math.floor(view.y / TILE)];
   const { allOres, tip, miner, minerSpeed } = state;
@@ -61,6 +61,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
     tile,
     width,
     height,
+    covered,
     [...chosen],
     owners,
     // Their names are part of the labels.
@@ -93,7 +94,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
         if (!isWanted) return 0.45;
         return isPreview ? 0.4 : 1;
       };
-      const isInSight = x > (narrow ? 0 : 330) && x < width && y > 0 && y < height;
+      const isInSight = x > covered && x < width && y > 0 && y < height;
       return {
         index: n.index,
         x: n.x * k,
@@ -141,8 +142,8 @@ const beltNote = ({ state, mining }: ViewContext, n: ResourceNode) => {
 };
 
 /** The note next to the node under the pointer. */
-export function buildTip(ctx: ViewContext, { view, mode }: MapFrame) {
-  const { state, nodeUse, owners, width, narrow } = ctx;
+export function buildTip(ctx: ViewContext, { view, mode, covered }: MapFrame) {
+  const { state, nodeUse, owners, width } = ctx;
   if (state.tip === null) return null;
   const n = NODES[state.tip];
   const isMine = state.nodes.includes(n.index);
@@ -154,7 +155,7 @@ export function buildTip(ctx: ViewContext, { view, mode }: MapFrame) {
   };
   const y = view.y + n.y * view.k;
   return {
-    x: Math.max(narrow ? 140 : 440, Math.min(width - 140, view.x + n.x * view.k)),
+    x: Math.max(covered + (covered ? 120 : 140), Math.min(width - 140, view.x + n.x * view.k)),
     y,
     isBelow: y < 170,
     title: nodeName(n),

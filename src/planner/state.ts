@@ -176,6 +176,12 @@ export interface PlannerState extends Snapshot {
   planQuery: string;
   /** What the map is searched for. */
   mapQuery: string;
+  /** The part whose factories are shown on the map. */
+  mapPart: ItemId | null;
+  /** Whether the overview of the map is open, where it only fits on top of it. */
+  overviewOpen: boolean;
+  /** Whether all parts of the factories are listed. */
+  partsOpen: boolean;
   /** Whether all quick plans are listed, and not only the latest. */
   allQuick: boolean;
   /** What came of adding plans. */
@@ -218,6 +224,7 @@ export const FRESH_MAP = {
   newAt: null,
   ore: null,
   tip: null,
+  overviewOpen: false,
 } satisfies Partial<PlannerState>;
 
 /** What is forgotten when another plan comes on screen. */
@@ -246,6 +253,8 @@ export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans'>
   deleted: null,
   planQuery: '',
   mapQuery: '',
+  mapPart: null,
+  partsOpen: false,
   allQuick: false,
   ...FRESH_PLAN_VIEW,
   owned: {},

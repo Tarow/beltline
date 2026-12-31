@@ -2,12 +2,12 @@ import { itemIcon, itemName } from '../core/catalog';
 import { byName, formatAmount, joinNames, toRate } from '../core/format';
 import { NOTICEABLE } from '../plan/flows';
 import { suppliersIn } from '../plan/content';
-import { nodeUseOf } from '../plan/nodeUse';
 import type { Factory } from '../planner/PlanNetwork';
+import type { Target } from '../types';
+import { lacksOf } from './balance';
 import { describeConnection } from './connection';
 import { amountText, type ViewContext } from './context';
 import { buildPicker } from './dialogs/picker';
-import { nodeLacks } from './mining';
 import { progressText } from './progress';
 import { SEARCH_FROM, searchFactories } from './search';
 
@@ -60,7 +60,7 @@ export function buildPlans(ctx: ViewContext) {
     };
   };
   const factoryRow = (factory: Factory) => {
-    const warning = missingAt(planner, factory) || shortageAt(planner, factory);
+    const warning = describeLacks(lacksOf(network, factory)) || shortageAt(planner, factory);
     return { ...describe(factory), status: warning || progressText(planner, factory.id), isShort: !!warning };
   };
   const quickRow = (factory: Factory) => {
@@ -112,27 +112,17 @@ export function buildPlans(ctx: ViewContext) {
   };
 }
 
-type Lack = { item: string; amount: number };
-const describeLacks = ([first, ...more]: Lack[], whose = '') =>
+const describeLacks = ([first, ...more]: Target[], whose = '') =>
   first
-    ? `${itemName(first.item)}: ${formatAmount(first.amount)} short${whose}${more.length ? `, and ${more.length} more` : ''}`
+    ? `${itemName(first.id)}: ${formatAmount(first.rate)} short${whose}${more.length ? `, and ${more.length} more` : ''}`
     : '';
 
-/** What a factory doesn't get enough of, from others or from its nodes. Or an empty text. */
-function missingAt({ network }: ViewContext['planner'], factory: Factory) {
-  const { id, plan } = factory;
-  const imports = Object.keys(plan.bring)
-    .map((item): Lack => ({ item, amount: network.supply(item, id)?.short ?? 0 }))
-    .filter((l) => l.amount);
-  const ores = nodeLacks(nodeUseOf(plan, network.solve(factory))).map((l): Lack => ({ item: l.id, amount: l.rate }));
-  return describeLacks([...imports, ...ores]);
-}
 /** What a factory makes too little of for the others, or an empty text. */
 function shortageAt({ network }: ViewContext['planner'], { id }: Factory) {
   const flows = network.flows();
   const lacks = flows
     .requested(id)
-    .map((item): Lack => ({ item, amount: flows.shortage(id, item) }))
-    .filter((l) => l.amount > NOTICEABLE);
+    .map((item): Target => ({ id: item, rate: flows.shortage(id, item) }))
+    .filter((l) => l.rate > NOTICEABLE);
   return describeLacks(lacks, ' for others');
 }
