@@ -1,5 +1,5 @@
 import { countOf, joinNames } from '../core/format';
-import type { ItemId } from '../types';
+import type { ItemId, Point } from '../types';
 import {
   emptyPlan,
   firstGoal,
@@ -30,18 +30,24 @@ export class PlanLibrary {
 
   constructor(private readonly planner: Planner) {}
 
-  start(item: ItemId, amount?: number) {
+  /** @param site where on the map it goes. Without one it is a quick plan. */
+  start(item: ItemId, amount?: number, site: Point | null = null) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
     const content = {
       ...emptyPlan([firstGoal(item, amount)]),
       miner: planner.state.gear.miner,
+      site,
     };
     const plan: SavedPlan = { id: newId(), name: '', ...packPlan(content) };
     planner.write({ ...data, plans: [...data.plans, plan] });
-    planner.show(plan);
     planner.setState({ deleted: null });
+    if (site) {
+      planner.map.openFactory(plan.id);
+      return;
+    }
+    planner.show(plan);
     // On a small screen the amount is folded away, and that is what comes next.
     planner.setState({ setupOpen: true });
   }
@@ -59,10 +65,13 @@ export class PlanLibrary {
     if (renaming.id === planId) {
       planner.setState({ title: name });
       planner.flush();
-      return;
-    }
+    } else this.patchStored(renaming.id, { name });
+  }
+  /** Changes a plan that isn't on screen. */
+  private patchStored(id: string, patch: Partial<SavedPlan>) {
+    const { planner } = this;
     const data = planner.store.load();
-    planner.write({ ...data, plans: data.plans.map((p) => (p.id === renaming.id ? { ...p, name } : p)) });
+    planner.write({ ...data, plans: data.plans.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
   }
 
   stopRenaming() {
@@ -72,13 +81,12 @@ export class PlanLibrary {
     this.planner.focus.rescue(`[data-plan=${JSON.stringify(renaming.id)}] button`);
   }
 
-  /** Puts a copy right after the plan. It is another factory, so it has no place on the map and nothing of it is built. */
+  /** The copy is a quick plan. It has no place on the map, and nothing of it is built. */
   copy(id: string, name: string) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
-    const index = data.plans.findIndex((p) => p.id === id);
-    const original: StoredPlan = data.plans[index] ?? packPlan(planner.state);
+    const original: StoredPlan = data.plans.find((p) => p.id === id) ?? packPlan(planner.state);
     const copy: SavedPlan = {
       ...structuredClone(original),
       id: newId(),
@@ -87,29 +95,70 @@ export class PlanLibrary {
       nodes: [],
       built: {},
     };
-    planner.write({ ...data, plans: insertAt(data.plans, index < 0 ? data.plans.length : index + 1, copy) });
+    planner.write({ ...data, plans: [...data.plans, copy] });
     planner.setState({ deleted: null });
   }
 
+  /** Turns a factory into a quick plan. Its links, amounts and ticked steps stay. */
+  takeOffMap(id: string, name: string) {
+    const { planner } = this;
+    const undoWith = (undo: () => void) => planner.say(`${name} is a quick plan now.`, { label: 'Undo', run: undo });
+    if (id === planner.state.planId) {
+      planner.change({ site: null, nodes: [] });
+      if (planner.isOnMap) planner.map.offerPlace(null);
+      undoWith(() => planner.undo());
+      return;
+    }
+    const plan = planner.store.load().plans.find((p) => p.id === id);
+    if (!plan) return;
+    const { site, nodes } = plan;
+    this.patchStored(id, { site: null, nodes: [] });
+    undoWith(() => this.patchStored(id, { site, nodes }));
+  }
+
   remove(id: string, name: string) {
+    const customers = this.planner.network
+      .factories()
+      .filter((f) => f.id !== id && suppliersIn(f.plan).some((s) => s.from === id))
+      .map((f) => f.name);
+    this.removeAll([id], `Deleted ${name}.${customers.length ? ` ${joinNames(customers)} took parts from it.` : ''}`);
+  }
+  /** Deletes every quick plan that no factory needs. */
+  removeQuick() {
+    const { spare, kept } = this.quickPlans();
+    const keptText = kept
+      ? ` ${countOf(kept, 'plan')} that factories need ${kept === 1 ? 'is' : 'are'} still here.`
+      : '';
+    this.removeAll(spare, `Deleted ${countOf(spare.length, 'quick plan')}.${keptText}`);
+  }
+  /** The ids of the quick plans that no factory needs, not even through another quick plan, and how many are needed. */
+  quickPlans(): { spare: string[]; kept: number } {
+    const all = this.planner.network.factories();
+    const needed = new Set(all.filter((f) => f.at).map((f) => f.id));
+    // Those that are added on the way are looked at as well.
+    needed.forEach((id) => {
+      const factory = all.find((f) => f.id === id);
+      if (factory) suppliersIn(factory.plan).forEach((s) => needed.add(s.from));
+    });
+    const quick = all.filter((f) => !f.at).map((f) => f.id);
+    const spare = quick.filter((id) => !needed.has(id));
+    return { spare, kept: quick.length - spare.length };
+  }
+  private removeAll(ids: string[], label: string) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
-    const index = data.plans.findIndex((p) => p.id === id);
-    if (index < 0) return;
-    const customers = planner.network
-      .factories()
-      .filter((f) => f.id !== id && f.plan && suppliersIn(f.plan).some((s) => s.from === id))
-      .map((f) => f.name);
-    const plans = data.plans.filter((p) => p.id !== id);
+    const removed = data.plans.flatMap((plan, index) => (ids.includes(plan.id) ? [{ plan, index }] : []));
+    if (!removed.length) return;
+    const plans = data.plans.filter((p) => !ids.includes(p.id));
     planner.write({ ...data, plans });
-    if (id === planner.state.planId) {
+    const open = removed.find((r) => r.plan.id === planner.state.planId);
+    if (open) {
       const { page } = planner.state;
-      planner.show(plans[Math.min(index, plans.length - 1)]);
+      planner.show(plans[Math.min(open.index, plans.length - 1)]);
       planner.setState({ page });
     }
-    const label = `Deleted ${name}.` + (customers.length ? ` ${joinNames(customers)} took parts from it.` : '');
-    planner.setState({ deleted: { plan: data.plans[index], index, label } });
+    planner.setState({ deleted: { plans: removed, label } });
     planner.focus.rescue('.page-note button');
   }
   restore() {
@@ -118,8 +167,9 @@ export class PlanLibrary {
     if (!deleted) return;
     planner.flush();
     const data = planner.store.load();
-    if (!data.plans.some((p) => p.id === deleted.plan.id))
-      planner.write({ ...data, plans: insertAt(data.plans, deleted.index, deleted.plan) });
+    const back = deleted.plans.filter(({ plan }) => !data.plans.some((p) => p.id === plan.id));
+    const plans = back.reduce((list, { plan, index }) => list.toSpliced(index, 0, plan), data.plans);
+    if (back.length) planner.write({ ...data, plans });
     planner.setState({ deleted: null });
     planner.focus.rescue('.page-name');
   }
@@ -138,7 +188,7 @@ export class PlanLibrary {
       ...packPlan({
         ...state,
         preset: isStandard ? 'standard' : 'custom',
-        rec: isStandard ? {} : inPlan(swappedIn(recipes)),
+        rec: inPlan(swappedIn(recipes)),
         pos: inPlan(state.pos),
         pace: inPlan(state.pace),
         bring: inPlan(state.bring),
@@ -163,16 +213,12 @@ export class PlanLibrary {
     }
   }
 
-  /**
-   * Puts plans from a backup next to the ones that are here.
-   *
-   * @param factories the ids of factories in the game that they may take parts from
-   */
-  add(plans: Parameters<typeof mergePlans>[1], factories?: ReadonlySet<unknown>) {
+  /** Puts plans from a backup next to the ones that are here. */
+  add(plans: Parameters<typeof mergePlans>[1]) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
-    const merged = mergePlans(data.plans, plans, factories);
+    const merged = mergePlans(data.plans, plans);
     planner.write({ ...data, plans: merged.plans });
 
     const { shared, planId } = planner.state;
@@ -185,6 +231,18 @@ export class PlanLibrary {
     ];
     planner.openPage('plans');
     planner.setState({ note: note.filter(Boolean).join(' ') });
+  }
+
+  /** Puts new factories on the map, all at once. */
+  addFactories(factories: SavedPlan[]) {
+    const { planner } = this;
+    planner.flush();
+    const data = planner.store.load();
+    planner.write({ ...data, plans: [...data.plans, ...factories] });
+    planner.openPage('map');
+    const count = countOf(factories.length, 'factory');
+    const ids = factories.map((f) => f.id);
+    planner.say(`Added ${count}.`, { label: 'Undo', run: () => this.removeAll(ids, `Took ${count} back out.`) });
   }
 
   /** Opens a link or copied text. A plan is only shown, a backup is added. */
@@ -205,12 +263,7 @@ export class PlanLibrary {
   }
 
   async openFile(file: File) {
-    if (/\.sav$/i.test(file.name)) {
-      await this.planner.saveImport.open(file);
-      return;
-    }
-    if (!(await this.restoreFile(file)))
-      this.planner.setState({ openError: "That isn't a backup from this app, or a save of the game." });
+    if (!(await this.restoreFile(file))) this.planner.setState({ openError: "That isn't a backup from this app." });
   }
 
   /**
@@ -229,33 +282,18 @@ export class PlanLibrary {
     }
   }
 
-  /** Adds what is in a file to what is here. The newer save of the two counts. */
+  /** Adds what is in a file to what is here. */
   private restoreBackup(backup: Backup, isReturning = false) {
-    const { plans, game } = backup;
-    const { planner } = this;
-    planner.flush();
-    const { game: here, plans: plansHere } = planner.store.load();
-    // A file never takes the place of a save that belongs to others too.
-    const isNewer = !!game && !planner.store.shared && (!here || (game.savedAt ?? 0) > (here.savedAt ?? 0));
-    if (isNewer) planner.setGame(game);
-    const factories = planner.state.game?.factories.map((f) => f.id);
     // On a browser with no plans yet this is a move, so what the player has unlocked comes along too.
-    if (isReturning || !plansHere.length) this.takeSettings(backup);
-    if (plans.length) this.add(plans, new Set(factories));
-    else {
-      planner.openPage('plans');
-      const kept = planner.store.shared
-        ? 'The save in this file was left out, because everyone here shares one.'
-        : 'You already have a newer save here.';
-      planner.setState({ note: isNewer ? 'Your save is back.' : kept });
-    }
+    if (isReturning || !this.planner.store.load().plans.length) this.takeSettings(backup);
+    this.add(backup.plans);
   }
 
   /** What has been set here already counts more. */
   private takeSettings({ owned, gear }: Backup) {
     const { planner } = this;
     const { state } = planner;
-    planner.setGame(state.game, { ...state.owned, ...owned }, mergeGear(NO_GEAR, state.gear, gear));
+    planner.takeSettings({ ...state.owned, ...owned }, mergeGear(NO_GEAR, state.gear, gear));
   }
 
   /** Everything there is, for another browser or for safekeeping. */
@@ -268,5 +306,3 @@ export class PlanLibrary {
     downloadText(`factory-plans-${date}.json`, writeBackup(this.planner.store.load()));
   }
 }
-
-const insertAt = <T>(list: T[], index: number, item: T) => [...list.slice(0, index), item, ...list.slice(index)];

@@ -17,6 +17,7 @@ const SHAPES = {
   redo: { size: 18, stroke: 2, lines: <path d="M13 4l4 4-4 4M17 8H8a4 4 0 000 8h4" /> },
   more: { size: 18, stroke: 3, lines: <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" /> },
   plans: { size: 18, stroke: 1.7, lines: <path d="M3 4h5v4H3zM12 12h5v4h-5zM5.5 8v6H12" /> },
+  map: { size: 18, stroke: 1.7, lines: <path d="M3 5l4.7-2 4.6 2L17 3v12l-4.7 2-4.6-2L3 17zM7.7 3v12M12.3 5v12" /> },
   gear: {
     size: 18,
     stroke: 1.7,

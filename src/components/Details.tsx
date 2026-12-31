@@ -42,10 +42,10 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
       {portion && (
         <div class="portion">
           <span class="grow">
-            <span class="block strong">Bring in a minute</span>
+            <span class="block strong">Import a minute</span>
             <span class="block small soft tight">{portion.note}</span>
           </span>
-          <AmountField text={portion.text} label="Bring in a minute" onType={portion.type} onCommit={portion.commit} />
+          <AmountField text={portion.text} label="Import a minute" onType={portion.type} onCommit={portion.commit} />
         </div>
       )}
       {suppliers && <Suppliers suppliers={suppliers} />}

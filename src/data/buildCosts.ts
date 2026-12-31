@@ -2,6 +2,16 @@
 import type { ItemId } from '../types';
 
 export const BUILD_COSTS: Record<string, Record<ItemId, number>> = {
+  'Biomass Burner': { ironplate: 15, ironrod: 15, wire: 25 },
+  'Coal-Powered Generator': { reinforcedironplate: 20, rotor: 10, cable: 30 },
+  'Fuel-Powered Generator': { motor: 15, encasedindustrialbeam: 15, coppersheet: 30, rubber: 50, quickwire: 50 },
+  'Nuclear Power Plant': {
+    supercomputer: 10,
+    heavymodularframe: 25,
+    alcladaluminumsheet: 100,
+    cable: 200,
+    concrete: 250,
+  },
   Constructor: { reinforcedironplate: 2, cable: 8 },
   Smelter: { ironrod: 5, wire: 8 },
   Foundry: { modularframe: 10, rotor: 10, concrete: 20 },

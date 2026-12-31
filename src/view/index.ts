@@ -13,8 +13,7 @@ import { buildRecipeBook } from './dialogs/recipeBook';
 import { buildGroup } from './dialogs/group';
 import { buildHistory } from './dialogs/history';
 import { buildOpenPlan, buildShare } from './dialogs/sharing';
-import { buildSave } from './game';
-import { buildParts } from './game/parts';
+import { buildSave } from './dialogs/save';
 import { buildMap } from './map';
 import { buildMissing } from './missing';
 import { buildHeader, buildNav } from './navigation';
@@ -64,7 +63,7 @@ export function buildView(planner: Planner) {
     missing: state.page === 'missing' ? buildMissing(ctx) : null,
     chart: plan && tab === 'flow' ? buildChart(ctx, stage, selectPart) : null,
     list: plan && tab === 'list' ? buildBuildList(ctx, selectPart) : null,
-    map: plan && tab === 'map' ? buildMap(ctx) : null,
+    map: state.page === 'map' ? buildMap(ctx) : null,
     details: open ? buildDetails(ctx, open) : null,
     picker: dialog === 'picker' ? buildPicker(ctx) : null,
     book: dialog === 'book' ? buildRecipeBook(ctx) : null,
@@ -75,7 +74,6 @@ export function buildView(planner: Planner) {
     group: dialog === 'sharing' || dialog === 'join' ? buildGroup(ctx) : null,
     history: dialog === 'history' ? buildHistory(ctx) : null,
     save: dialog === 'import' ? buildSave(ctx) : null,
-    parts: dialog === 'parts' ? buildParts(ctx) : null,
     openPlan: dialog === 'open' ? buildOpenPlan(ctx) : null,
     toast: toast && {
       text: toast.text,

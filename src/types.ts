@@ -28,8 +28,8 @@ export interface Source {
   from: string;
   rate?: number;
 }
-/** Parts that come from elsewhere: from these plans, or `true` for somewhere outside the saved plans. */
-export type Imports = Record<ItemId, Source[] | true>;
+/** The parts that are imported, each from these plans. Without any, where it comes from is not decided. */
+export type Imports = Record<ItemId, Source[]>;
 /** What the solver knows of it. A number is all that comes in, and the rest is made here. */
 export type Incoming = Record<ItemId, number | true>;
 /** Clock speeds for the steps that were set by hand. 1 is 100%. */
@@ -54,7 +54,7 @@ export interface Production {
 
 export interface PlanNode {
   id: ItemId;
-  /** Made, mined or brought in a minute, by-products from other steps not included. */
+  /** Made, mined or imported a minute, by-products from other steps not included. */
   rate: number;
   /** What comes from outside. All of `rate` if it isn't made here, or an amount that comes on top of it. */
   brought: number;

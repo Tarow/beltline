@@ -22,6 +22,11 @@ export function BuildList({ list, isNarrow, hasDetailsBeside }: BuildListProps) 
           <span class="progress-bar">
             <span style={{ width: `${list.donePercent}%` }} />
           </span>
+          {list.buildAll && (
+            <button type="button" class="ghost" onClick={list.buildAll}>
+              Mark as built
+            </button>
+          )}
         </div>
         <CarryList carry={list.carry} />
         {list.sources.length > 0 && (

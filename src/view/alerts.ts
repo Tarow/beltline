@@ -1,7 +1,6 @@
 import { ALL_RECIPES, isRaw, itemIcon, itemName, lockedIn } from '../core/catalog';
 import { ceilHundredths, formatAmount, joinNames } from '../core/format';
-import { freeOutput } from '../map/siting';
-import { NOTICEABLE } from '../game/flows';
+import { NOTICEABLE } from '../plan/flows';
 import { nodeLacks } from './mining';
 import type { ItemId, PlanNode } from '../types';
 import { overLimit, type ViewContext } from './context';
@@ -27,16 +26,13 @@ function isInLoop(id: ItemId, nodes: Record<ItemId, PlanNode>) {
 
 /** What keeps the plan from working: recipes that go round in circles, and everything it has too little of, with a way to where it can be solved. */
 export function buildAlerts(ctx: ViewContext): Alert[] {
-  const { planner, state, solution, nodes, supplies, raws, limits, nodeUse, tab } = ctx;
+  const { planner, state, solution, nodes, supplies, raws, limits, nodeUse } = ctx;
   const { network } = planner;
   const openDetails = (id: string) => () => {
     planner.focus.enter();
     planner.openDetails(id);
   };
-  const showMap = () => {
-    planner.map.show();
-    planner.focus.rescue('.page-name');
-  };
+  const showMap = () => void planner.map.openFactory(state.planId);
   const alert = (id: string, amount: number, note: string, go: () => void): Alert => ({
     icon: itemIcon(id),
     text: `${itemName(id)}: ${formatAmount(amount)} short`,
@@ -49,14 +45,9 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     .map((id) => {
       const { suppliers, name, short } = supplies[id];
       const isGone = suppliers.every((s) => !s.factory);
-      return alert(
-        id,
-        short,
-        isGone ? `its ${planner.state.game ? 'plan or factory' : 'plan'} is gone` : `from ${name}`,
-        openDetails(id),
-      );
+      return alert(id, short, isGone ? 'its source no longer exists' : `from ${name}`, openDetails(id));
     });
-  // Parts other plans take from here, also ones this plan has stopped making.
+  // Parts that factories take from here, also ones this plan has stopped making.
   const flows = network.flows();
   const forOthers = flows.requested(state.planId).flatMap((id) => {
     const lack = flows.shortage(state.planId, id);
@@ -64,7 +55,7 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     const isMade = !!nodes[id];
     return {
       icon: itemIcon(id),
-      text: `Other plans need ${formatAmount(lack)} more ${itemName(id)}`,
+      text: `Other factories need ${formatAmount(lack)} more ${itemName(id)}`,
       note: isMade ? '' : `Make ${formatAmount(ceilHundredths(lack))} here`,
       go: isMade ? openDetails(id) : () => planner.supply.makeMore(id, lack),
     };
@@ -77,19 +68,9 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
       note: `you have ${formatAmount(limits[id])} a minute`,
       go: () => planner.openDialog('limits'),
     }));
-  const whyShort = state.site && !state.site.auto ? 'from the nodes you picked' : 'not enough free nodes';
-  // Without a place, a plan can still ask for more than the map has left.
-  const lacks =
-    state.site || !state.game || state.shared
-      ? nodeLacks(nodeUse)
-      : nodeUse.needs.flatMap(({ id, rate }) => {
-          const free = freeOutput(id, nodeUse.claims, state.miner, state.minerSpeed);
-          return rate - free > NOTICEABLE ? [{ id, rate: rate - free }] : [];
-        });
-  // The map tab shows these itself.
-  const fromNodes = (tab === 'map' ? [] : lacks)
+  const fromNodes = nodeLacks(nodeUse)
     .filter(({ id }) => !overLimit(ctx, id))
-    .map(({ id, rate }) => alert(id, rate, whyShort, showMap));
+    .map(({ id, rate }) => alert(id, rate, 'from the nodes you picked', showMap));
   const inLoop = solution.loops && solution.order.find((id) => isInLoop(id, nodes));
   const loops = inLoop
     ? [

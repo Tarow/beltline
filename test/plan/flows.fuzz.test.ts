@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Flows, type Party } from '../../src/game/flows';
+import { Flows, type Party } from '../../src/plan/flows';
 
 /** Numbers that look random but are the same on every run. */
 const dice = (seed: number) => () => {
@@ -17,6 +17,7 @@ test('whatever is linked, nobody takes more than they need, and what is missing 
       const sources = others.map((from) => (roll() < 0.5 ? { from, rate: amount() + 1 } : { from }));
       return {
         id,
+        isPlaced: roll() < 0.7,
         make: { x: amount() },
         use: { x: amount() },
         need: { x: amount() + 1 },
@@ -24,6 +25,10 @@ test('whatever is linked, nobody takes more than they need, and what is missing 
       };
     });
     const flows = new Flows(parties);
+    const withoutQuick = new Flows(parties.map((p) => (p.isPlaced ? p : { ...p, sources: {} })));
+    parties.forEach(({ id }) =>
+      expect(flows.free(id, 'x'), `seed ${seed}, ${id}: quick plans reserve nothing`).toBe(withoutQuick.free(id, 'x')),
+    );
     parties.forEach(({ id, need, sources }) => {
       if (!sources.x) return;
       const { sources: from, short } = flows.supply(id, 'x');

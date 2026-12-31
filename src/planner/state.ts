@@ -1,6 +1,8 @@
 import { emptyPlan, newId, packPlan, type PlanContent, type SavedPlan } from '../plan/content';
-import type { ItemId, Rates, Unlocked, Viewport } from '../types';
-import type { Game } from '../game/types';
+import type { ItemId, Point, Rates, Unlocked, Viewport } from '../types';
+import type { FoundFactory } from '../save/found';
+import type { ImportedPlan } from '../save/toPlans';
+import type { SavedGame } from '../save/types';
 import type { GroupContent } from '../store/shared';
 import { NO_GEAR, type Gear } from '../store/Store';
 
@@ -31,12 +33,22 @@ export interface Savings {
   plans: number;
 }
 
-/** A save that is being read. */
-export type Importing = { is: 'reading' } | { is: 'failed'; error: string };
+/** A save that was read, and what to take from it. */
+export interface SaveChoice {
+  is: 'read';
+  game: SavedGame;
+  found: FoundFactory[];
+  picked: string[];
+  /** What the picked ones become, once they are being reviewed. */
+  plans: ImportedPlan[] | null;
+  /** Takes the recipes and the gear back. Null once that is done. */
+  undoSettings: (() => void) | null;
+}
+export type Importing = { is: 'reading' } | { is: 'failed'; error: string } | SaveChoice;
 
-export type Tab = 'flow' | 'list' | 'map';
+export type Tab = 'flow' | 'list';
 /** What is on screen instead of a plan. The one behind it stays open. */
-export type Page = 'plans' | 'settings' | 'missing';
+export type Page = 'plans' | 'map' | 'settings' | 'missing';
 export type Dialog =
   | 'limits'
   | 'gear'
@@ -49,7 +61,6 @@ export type Dialog =
   | 'sharing'
   | 'join'
   | 'import'
-  | 'parts'
   | 'history';
 
 /** What is typed into the dialogs about sharing. */
@@ -94,12 +105,10 @@ export interface PlannerState extends Snapshot {
   planId: string;
   title: string;
   plans: SavedPlan[];
-  /** What the last save said. Null without one. */
-  game: Game | null;
   /** Null while a plan is on screen. */
   page: Page | null;
-  /** The factory from the save whose details are open on the map. */
-  selected: string | null;
+  /** On the map, whether the open plan is selected there. Otherwise none is. */
+  selected: boolean;
   /** An amount taken from another factory while it is being typed. */
   typing: { field: string; text: string } | null;
   importing: Importing | null;
@@ -143,6 +152,8 @@ export interface PlannerState extends Snapshot {
   finding: boolean;
   /** The suggested place being looked at, by its place in the list. */
   spot: number | null;
+  /** The empty place that was selected, where a new factory can go. */
+  newAt: Point | null;
   /** The only ore to highlight. */
   ore: ItemId | null;
   /** The node with a note next to it. */
@@ -155,16 +166,17 @@ export interface PlannerState extends Snapshot {
   bookQuery: string;
   /** Whether "All on" or "All off" was the last thing done there. */
   bookSwitched: boolean;
-  /** For the parts in the save, and the one that is unfolded. */
-  partQuery: string;
-  openPart: ItemId | null;
   /** An amount of raw material while it is being typed. */
   typed: { id: ItemId; text: string } | null;
   /** Limits that are only tried out: what nodes on the map offer, and that with what was typed over it. */
   trial: { offered: Rates; limits: Rates } | null;
   renaming: { id: string; text: string } | null;
-  /** The plan that was just deleted, and where it was in the list. */
-  deleted: { plan: SavedPlan; index: number; label: string } | null;
+  /** The plans that were just deleted, and where they were in the list. */
+  deleted: { plans: { plan: SavedPlan; index: number }[]; label: string } | null;
+  /** What the list of plans is searched for. */
+  planQuery: string;
+  /** Whether all quick plans are listed, and not only the latest. */
+  allQuick: boolean;
   /** What came of adding plans. */
   note: string;
   shareCode: string;
@@ -185,8 +197,6 @@ export const CLOSED_DIALOG = {
   query: '',
   bookQuery: '',
   bookSwitched: false,
-  partQuery: '',
-  openPart: null,
   typed: null,
   trial: null,
   renaming: null,
@@ -200,9 +210,20 @@ export const CLOSED_DIALOG = {
   history: FRESH_HISTORY,
 } satisfies Partial<PlannerState>;
 
+/** The map when nothing is going on there. */
+export const FRESH_MAP = {
+  finding: false,
+  spot: null,
+  newAt: null,
+  ore: null,
+  tip: null,
+} satisfies Partial<PlannerState>;
+
 /** What is forgotten when another plan comes on screen. */
 export const FRESH_PLAN_VIEW = {
+  ...FRESH_MAP,
   page: null,
+  selected: false,
   past: [],
   future: [],
   open: null,
@@ -211,22 +232,19 @@ export const FRESH_PLAN_VIEW = {
   toast: null,
   view: null,
   mapView: null,
-  finding: false,
-  spot: null,
-  ore: null,
-  tip: null,
   typed: null,
   trial: null,
-  selected: null,
   typing: null,
   moving: false,
   drag: null,
 } satisfies Partial<PlannerState>;
 
-export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans' | 'game'> => ({
+export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans'> => ({
   ...emptyPlan([]),
   ...CLOSED_DIALOG,
   deleted: null,
+  planQuery: '',
+  allQuick: false,
   ...FRESH_PLAN_VIEW,
   owned: {},
   shared: false,

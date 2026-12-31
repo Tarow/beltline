@@ -1,17 +1,17 @@
-import { hasKey, itemName } from '../core/catalog';
+import { hasKey, itemName, POWER } from '../core/catalog';
 import { formatMoment, joinNames, MAX_RATE, MAX_SUPPLY, parseAmount } from '../core/format';
 import { findBestRecipes } from '../core/optimizer';
-import { solve, isBroughtIn } from '../core/solver';
-import { NODES } from '../data/world';
-import type { Game } from '../game/types';
+import { fuelOf } from '../plan/recipesFor';
+import { solve } from '../core/solver';
 import type { Incoming, ItemId, Objective, Rates, RecipeChoice, Solution, Target, Unlocked } from '../types';
-import { planMining, type Mining } from '../map/mining';
-import { freeAt, type NodeClaims } from '../map/siting';
+import type { Mining } from '../map/mining';
+import type { NodeOwners } from '../map/siting';
 import {
   automaticName,
   cleanName,
   newId,
   contentOf,
+  emptyPlan,
   packPlan,
   toTargets,
   unpackPlan,
@@ -23,6 +23,7 @@ import {
   type UncheckedPlan,
   incomingOf,
 } from '../plan/content';
+import { miningOf, nodeUseOf, type NodeUse } from '../plan/nodeUse';
 import { decode, LINK_TOKEN } from '../plan/shareCode';
 import { writeBackup } from '../store/backup';
 import { isSame, mergeGear, mergePlan, mergeUnlocked } from '../store/content';
@@ -57,6 +58,7 @@ import { StageController } from './StageController';
 import {
   CLOSED_DIALOG,
   noPlan,
+  FRESH_MAP,
   FRESH_PLAN_VIEW,
   initialState,
   type Dialog,
@@ -90,36 +92,14 @@ export interface Derived {
   recipesBy: Record<Preset, RecipeChoice>;
   recipes: RecipeChoice;
   solution: Solution;
-  /** The other plans and the factories in the game, which share the map with this plan. */
+  /** The other plans, which share the map with this one. */
   others: Factory[];
+  /** Which of them uses each node. */
+  owners: NodeOwners;
   nodeUse: NodeUse;
   mining: Mining;
   /** MW for everything, with the miners if the factory has a place on the map. */
   power: number;
-}
-export interface NodeUse {
-  /** What the others take from each node. */
-  claims: NodeClaims;
-  needs: Target[];
-  /** What the chosen nodes give. */
-  output: Rates;
-  /** What they give too little of. */
-  lacks: Target[];
-}
-
-/** The miners and extractors that a plan takes, on the nodes with something left. */
-function miningFor(plan: PlanContent, solution: Solution, nodes: number[], { needs, output, claims }: NodeUse) {
-  const { miner, minerSpeed, site } = plan;
-  const { water } = solution.nodes;
-  return planMining({
-    needs,
-    nodes: site ? nodes.filter((i) => freeAt(NODES[i], claims, miner, minerSpeed) > 0) : [],
-    output,
-    claims,
-    miner,
-    speed: minerSpeed,
-    water: water && !water.made && !isBroughtIn(incomingOf(plan), 'water') ? water.rate : 0,
-  });
 }
 
 /**
@@ -157,7 +137,7 @@ export class Planner {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** The product amount that an unfinished run of typing has already changed. */
   private typedInto: number | null = null;
-  /** The page, or the plan and its tab, that was on screen last. */
+  /** The page or tab, and the plan, that was on screen last. */
   private viewBefore = '';
   private ignoreClicksUntil = 0;
   private detach: (() => void) | null = null;
@@ -172,7 +152,7 @@ export class Planner {
     this.store = new Store(storage);
     this.store.shared = sharing?.start(this) ?? null;
     const kept = this.store.load();
-    const { plans, game } = kept;
+    const { plans } = kept;
     const plan = plans.find((p) => p.id === kept.cur) ?? plans[0];
     const start = initialState();
     this.state = {
@@ -181,7 +161,6 @@ export class Planner {
       planId: plan?.id ?? newId(),
       title: plan?.name ?? '',
       plans,
-      game,
       owned: kept.owned,
       gear: kept.gear,
       dark: kept.dark,
@@ -204,13 +183,10 @@ export class Planner {
       async (readFile) => {
         const own = this.store.own();
         // Once all plans are shared, the last ones in the file are worth more than none.
-        if (!own.plans.length && !own.game) {
+        if (!own.plans.length) {
           const before = await readFile();
-          const { plans = [], game } = (before ? JSON.parse(before) : {}) as {
-            plans?: UncheckedPlan[];
-            game?: unknown;
-          };
-          if (game || plans.length) return null;
+          const { plans = [] } = (before ? JSON.parse(before) : {}) as { plans?: UncheckedPlan[] };
+          if (plans.length) return null;
         }
         return writeBackup(own);
       },
@@ -236,7 +212,7 @@ export class Planner {
   /** On a small screen all views scroll as one, and another one starts at its top. */
   private startAtTop() {
     const { page, planId } = this.state;
-    const view = page ?? `${planId} ${this.tab}`;
+    const view = [page ?? this.tab, this.isPlanOpen ? planId : ''].join();
     if (view !== this.viewBefore && this.root) this.root.scrollTop = 0;
     this.viewBefore = view;
   }
@@ -245,29 +221,33 @@ export class Planner {
     if (this.store.shared) this.sharing?.tell(presenceOf(this));
   }
 
+  /** The state with only what is on screen: while no plan is, that of an empty one. */
+  get shown(): PlannerState {
+    if (this.isPlanOpen) return this.state;
+    return { ...this.state, ...emptyPlan([]), miner: this.state.gear.miner, planId: '' };
+  }
   /** Works out the plan on screen. */
   derive(): Derived {
-    const { goals, owned, speed, preset, pace } = this.state;
-    const imports = incomingOf(this.state);
+    const { shown } = this;
+    const { goals, rec, site, owned, speed, preset, pace, planId, shared } = shown;
+    const imports = incomingOf(shown);
     const targets = toTargets(goals);
+    const fuel = fuelOf(rec);
     const best = (objective: Objective) =>
-      this.cache.get(['best', objective, targets, imports, owned, speed], () =>
-        findBestRecipes(targets, imports, owned, objective, speed),
+      this.cache.get(['best', objective, targets, imports, owned, speed, fuel[POWER]?.name], () =>
+        findBestRecipes(targets, imports, owned, objective, speed, fuel),
       );
-    const recipesBy = { standard: {}, custom: this.state.rec, machines: best('machines'), ore: best('ore') };
+    const recipesBy = { standard: fuel, custom: rec, machines: best('machines'), ore: best('ore') };
     const recipes = recipesBy[preset];
     const solution = solve(targets, recipes, imports, pace, speed);
     // A plan from a link knows nothing about the others.
-    const others = this.state.shared ? [] : this.network.factories().filter((f) => f.id !== this.state.planId);
-    const { nodeUse, nodes } = this.map.followPlan(solution, this.claims);
-    const mining = miningFor(this.state, solution, nodes, nodeUse);
+    const others = shared ? [] : this.network.factories().filter((f) => f.id !== planId);
+    const owners = shared ? {} : this.network.nodeOwners(planId);
+    const nodeUse = nodeUseOf(shown, solution);
+    const mining = miningOf(shown, solution);
     // How many miners it takes depends on the nodes, so their power only counts once these are known.
-    const power = solution.power + (this.state.site ? mining.power : 0);
-    return { targets, imports, recipesBy, recipes, solution, others, nodeUse, mining, power };
-  }
-  /** What the others take from the nodes. */
-  get claims(): NodeClaims {
-    return this.state.shared ? {} : this.network.claims();
+    const power = solution.power + (site ? mining.power : 0);
+    return { targets, imports, recipesBy, recipes, solution, others, owners, nodeUse, mining, power };
   }
   /**
    * Shows what the chosen nodes could make. The amounts are only tried out: the plan takes the new products, not these
@@ -283,11 +263,9 @@ export class Planner {
     this.openDialog('limits');
     this.setState({ trial: { offered, limits: offered } });
   }
-  /** The power for another way to make the same products, with the nodes that this would take. */
+  /** The power for another way to make the same products, with the same nodes. */
   powerFor(solution: Solution) {
-    if (!this.state.site) return solution.power;
-    const { nodes, nodeUse } = this.map.nodesFor(solution, this.claims);
-    return solution.power + miningFor(this.state, solution, nodes, nodeUse).power;
+    return solution.power + (this.state.site ? miningOf(this.state, solution).power : 0);
   }
 
   // ---- Changes to the plan, and undo
@@ -312,13 +290,13 @@ export class Planner {
         partly: patch.partly ?? this.state.partly,
       };
       replaced = [...made].filter((id) => sources.bring[id]);
-      made.forEach((id) => Object.assign(sources, withSources(sources, id, false)));
+      made.forEach((id) => Object.assign(sources, withSources(sources, id, null)));
       patch = { ...patch, ...sources };
     }
     const past = sameStep ? this.state.past : pushed(this.state.past, { ...this.snapshot(), also });
     this.setState({ ...patch, past, future: [], toast: null });
     if (replaced.length) {
-      const text = `${joinNames(replaced.map(itemName))} ${replaced.length > 1 ? 'are' : 'is'} made here now and no longer brought in.`;
+      const text = `${joinNames(replaced.map(itemName))} ${replaced.length > 1 ? 'are' : 'is'} made here now and no longer imported.`;
       this.say(text, { label: 'Undo', run: () => this.undo() });
     }
   }
@@ -373,7 +351,7 @@ export class Planner {
       spot: null,
       tip: null,
     });
-    if (this.state.tab === 'map' && siteBefore !== JSON.stringify(this.state.site)) this.map.showFactory();
+    if (this.isOnMap && siteBefore !== JSON.stringify(this.state.site)) this.map.showFactory();
   }
 
   // ---- Product amounts, which wait until they are complete and then count as one change
@@ -433,7 +411,7 @@ export class Planner {
 
   private get isPlanSaved() {
     // One from a link is only saved once it is kept.
-    return this.state.shared || isSamePlan(this.planNow(), this.savedPlan);
+    return this.state.shared || isSame(this.planNow(), this.savedPlan);
   }
   private get isSaved() {
     const settings = ({ owned, gear, dark }: Settings) => [owned, gear, dark];
@@ -451,20 +429,7 @@ export class Planner {
   flush() {
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
-    const { site, planId, nodes } = this.state;
-    // Other plans keep off the nodes this one uses, so those are stored too, also when nothing else changed.
-    const stored = site && this.store.load().plans.find((p) => p.id === planId);
-    // In a group only whoever changes something writes them down. Otherwise two people could go on forever.
-    // Unless a stored one is used up by someone else, which would go on being said until someone does.
-    const nodesMoved =
-      !!stored &&
-      JSON.stringify(stored.nodes) !== JSON.stringify(nodes) &&
-      (!this.store.shared || this.isUsedUp(stored.nodes));
-    if (nodesMoved || !this.isSaved) this.save();
-  }
-  private isUsedUp(nodes: number[]) {
-    const { miner, minerSpeed } = this.state;
-    return nodes.some((i) => !freeAt(NODES[i], this.claims, miner, minerSpeed));
+    if (!this.isSaved) this.save();
   }
 
   /** The plan on screen, as it is stored. */
@@ -519,7 +484,7 @@ export class Planner {
     };
   }
 
-  /** What a save or someone else unlocked is no part of any step, so undo leaves it alone. */
+  /** What a save of the game or someone else unlocked is no part of any step, so undo leaves it alone. */
   private carryUnlocked(before: Unlocked, after: Unlocked) {
     const carry = <T extends { owned: Unlocked }>(entry: T): T => ({
       ...entry,
@@ -535,47 +500,20 @@ export class Planner {
     this.takeInSettings(data);
     this.store.save(data);
     this.backup.update();
-    this.setState({ plans: data.plans, game: data.game, saveFailing: this.store.failing });
+    this.setState({ plans: data.plans, saveFailing: this.store.failing });
   }
 
-  /**
-   * Puts a newer save behind the plans, or none. No plan moves because of it: one whose nodes would be others now keeps
-   * the ones it has, and says so.
-   *
-   * @returns how to take it back
-   */
-  setGame(game: Game | null, owned = this.state.owned, gear = this.state.gear) {
-    this.flush();
-    const { game: gameBefore, owned: ownedBefore, gear: gearBefore } = this.state;
-    const kept = new Set<string>();
-    this.putGame(game, owned, gear, (id, auto) => {
-      if (!auto || !this.network.wouldMove(id)) return auto;
-      kept.add(id);
-      return false;
-    });
-    return () => {
+  /** Sets what is unlocked and what can be built, for all plans. Returns how to take it back. */
+  takeSettings(owned: Unlocked, gear: Gear) {
+    const { owned: ownedBefore, gear: gearBefore } = this.state;
+    const put = (owned: Unlocked, gear: Gear) => {
+      this.carryUnlocked(this.state.owned, owned);
+      this.setState({ owned, gear });
       this.flush();
-      // Keeps what others have changed since.
-      const ownedNow = mergeUnlocked(owned, ownedBefore, this.state.owned);
-      const gearNow = mergeGear(gear, gearBefore, this.state.gear);
-      this.putGame(gameBefore, ownedNow, gearNow, (id, auto) => auto || kept.has(id));
     };
-  }
-  private putGame(game: Game | null, owned: Unlocked, gear: Gear, isAuto: (id: string, auto: boolean) => boolean) {
-    const data = this.store.load();
-    this.carryUnlocked(this.state.owned, owned);
-    this.state = { ...this.state, plans: data.plans, game, owned, gear };
-    const follow = <T extends Pick<SavedPlan, 'site'>>(plan: T, id: string): T => {
-      const { site } = plan;
-      const auto = site && isAuto(id, site.auto);
-      return !site || auto === site.auto ? plan : { ...plan, site: { ...site, auto: !!auto } };
-    };
-    const plans = data.plans.map((p) => follow(p, p.id));
-    const { site } = this.state;
-    if (site) this.state = { ...this.state, ...follow({ site }, this.state.planId) };
-    const plan = plans.find((p) => p.id === this.state.planId);
-    if (plan) this.savedPlan = plan;
-    this.write({ ...data, plans, game, owned, gear });
+    put(owned, gear);
+    // Keeps what others have changed since.
+    return () => put(mergeUnlocked(owned, ownedBefore, this.state.owned), mergeGear(gear, gearBefore, this.state.gear));
   }
 
   /** Only works right after a click. */
@@ -618,7 +556,7 @@ export class Planner {
   show(plan: SavedPlan | undefined) {
     const { dialog, past, future, shared } = this.state;
     // Coming back from another page, the steps before can still be undone.
-    const isBack = !!plan && !shared && isSamePlan(this.planNow(), plan);
+    const isBack = !!plan && !shared && isSame(this.planNow(), plan);
     this.replacePlan(plan);
     this.setState({
       ...(isBack ? { past, future } : {}),
@@ -657,9 +595,9 @@ export class Planner {
       title: cleanName(plan.name),
     });
   }
-  /** Keeps a shared plan as one of your own. */
+  /** Keeps a shared plan as one of your own. Its place was in the world of whoever sent it. */
   adopt() {
-    this.setState({ shared: false });
+    this.setState({ shared: false, site: null, nodes: [] });
     this.save();
     clearLink();
   }
@@ -688,9 +626,10 @@ export class Planner {
     const { page, shared, planId, open } = this.state;
     const { tab, groupId: group } = this;
     if (page === 'plans') return { at: 'plans', group };
+    if (page === 'map') return { at: 'map', group, id: this.isPlanOpen ? planId : null };
     if (page) return { at: page };
     if (shared) return null;
-    return { at: 'plan', group, id: planId, tab, part: tab === 'map' ? null : open };
+    return { at: 'plan', group, id: planId, tab, part: open };
   }
   /** Whether a view still leads somewhere. */
   has(route: Route): boolean {
@@ -698,7 +637,7 @@ export class Planner {
     if (route.at === 'settings') return true;
     const { group } = route;
     const isKnown = !group || group === this.groupId || !!this.sharing?.groups.some((g) => g.id === group);
-    if (!isKnown || route.at === 'plans') return isKnown;
+    if (!isKnown || route.at === 'plans' || !route.id) return isKnown;
     if (group === this.groupId) return this.state.plans.some((p) => p.id === route.id);
     return !!group || this.store.own().plans.some((p) => p.id === route.id);
   }
@@ -712,7 +651,10 @@ export class Planner {
   /** Puts a view on screen. Its group has to be open already. */
   goTo(route: Route) {
     const { page, shared, planId } = this.state;
-    if (route.at !== 'plan') {
+    if (route.at === 'map') {
+      if (!route.id) this.map.showAll();
+      else if (!this.map.openFactory(route.id)) this.openPage('missing');
+    } else if (route.at !== 'plan') {
       if (page !== route.at) this.openPage(route.at);
     } else {
       const isThere = !page && !shared && planId === route.id;
@@ -730,7 +672,16 @@ export class Planner {
     this.flush();
     this.map.reset();
     if (this.state.shared) this.restoreOwn();
-    this.setState({ ...CLOSED_DIALOG, page, open: null, hover: null, selected: null });
+    this.setState({
+      ...CLOSED_DIALOG,
+      ...FRESH_MAP,
+      page,
+      selected: false,
+      planQuery: '',
+      allQuick: false,
+      open: null,
+      hover: null,
+    });
     this.focus.rescue('.page-name');
   }
   /** A window that has to be closed first is on top of the view. */
@@ -745,10 +696,11 @@ export class Planner {
     const { page } = this.state;
     const titles: Record<Page, string> = {
       plans: this.sharing?.open?.name ?? 'Plans',
+      map: 'Map',
       settings: 'Settings',
       missing: '',
     };
-    return [page ? titles[page] : this.planName, APP_TITLE].filter(Boolean).join(' - ');
+    return [page && !this.isPlanOpen ? titles[page] : this.planName, APP_TITLE].filter(Boolean).join(' - ');
   }
 
   /** Which way of looking at a plan is on screen. */
@@ -757,10 +709,14 @@ export class Planner {
   }
   showTab(tab: Tab) {
     // On a small screen the open settings would hide what was asked for.
-    this.setState({ tab, hover: null, setupOpen: false, ...(tab === 'map' ? { open: null } : {}) });
+    this.setState({ page: null, tab, hover: null, setupOpen: false });
   }
   get isOnMap() {
-    return !this.state.page && this.tab === 'map';
+    return this.state.page === 'map';
+  }
+  /** Whether a plan is on screen or selected on the map. Elsewhere, the last one only waits behind the page. */
+  get isPlanOpen() {
+    return !this.state.page || (this.isOnMap && this.state.selected);
   }
   /** Whether an address holds a plan someone shared, or an invite to a group. */
   isLink(hash: string) {
@@ -799,11 +755,9 @@ export class Planner {
     this.focus.leave();
   }
 
-  /** Opens the details of a part. The map has no room for them, so that gives way to the chart. */
+  /** Opens the details of a part. */
   openDetails(id: ItemId, patch: Partial<PlannerState> = {}) {
-    const { tab, width } = this.state;
-    const leaveMap = tab === 'map' ? { tab: width < NARROW_WIDTH ? ('list' as const) : ('flow' as const) } : {};
-    this.setState({ open: id, hover: null, dialog: null, ...leaveMap, ...patch });
+    this.setState({ open: id, hover: null, dialog: null, ...patch });
   }
 
   /** One short line at the bottom, with an action if there is a next step. */
@@ -879,7 +833,7 @@ export class Planner {
       return;
     }
     const isTyping = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-    if (!(e.ctrlKey || e.metaKey) || isTyping || this.state.dialog || this.state.page) return;
+    if (!(e.ctrlKey || e.metaKey) || isTyping || this.state.dialog || !this.isPlanOpen) return;
     const key = e.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();
@@ -933,21 +887,17 @@ export class Planner {
   followStore() {
     const data = this.store.load();
     const before = this.state;
-    const { shared, planId, selected } = before;
+    const wasOpen = this.isPlanOpen;
+    const { shared, planId } = before;
     if (shared) {
       // While a plan from a link is open, the rest waits until it is closed or kept.
-      this.setState({ plans: data.plans, game: data.game });
+      this.setState({ plans: data.plans });
       return;
     }
     const plan = data.plans.find((p) => p.id === planId);
     const lost = !plan && this.isPlanSaved && before.plans.some((p) => p.id === planId) ? this.savedPlan : null;
     this.takeInSettings(data);
-    this.state = {
-      ...this.state,
-      plans: data.plans,
-      game: data.game,
-      selected: data.game?.factories.some((f) => f.id === selected) ? selected : null,
-    };
+    this.state = { ...this.state, plans: data.plans };
 
     if (plan) {
       this.takeIn(plan);
@@ -962,7 +912,7 @@ export class Planner {
     this.setState({});
     this.backup.update();
     if (lost && this.movedTo) this.offerGroup(this.movedTo);
-    else if (lost && !before.page) this.offerBack(lost);
+    else if (lost && wasOpen) this.offerBack(lost);
     else if (this.sharing?.open) this.reportReturn();
   }
 
@@ -1027,7 +977,7 @@ export class Planner {
     this.saveImport.stop();
     this.store.shared = shared;
     const data = this.store.load();
-    const { plans, game, cur, owned, gear, dark } = data;
+    const { plans, cur, owned, gear, dark } = data;
     this.savedSettings = data;
     this.replacePlan(plans.find((p) => p.id === cur) ?? plans[0]);
     clearLink();
@@ -1035,7 +985,6 @@ export class Planner {
       ...CLOSED_DIALOG,
       deleted: null,
       plans,
-      game,
       owned,
       gear,
       dark,
@@ -1049,8 +998,3 @@ export class Planner {
 const pushed = <T>(entries: T[], entry: T) => [...entries, entry].slice(-MAX_UNDO);
 const withPlan = (plans: SavedPlan[], plan: SavedPlan) =>
   plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];
-/** Nodes that follow the pin are worked out again, so they make no difference. */
-const isSamePlan = (a: SavedPlan, b: SavedPlan) => {
-  const [x, y] = [a, b].map((p) => (p.site?.auto ? { ...p, nodes: [] } : p));
-  return isSame(x, y);
-};

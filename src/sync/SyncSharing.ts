@@ -212,8 +212,8 @@ export class SyncSharing implements Sharing {
     const room = this.newRoom(id);
     const send = () => {
       planner.flush();
-      const { plans, game, owned, gear } = planner.store.own();
-      room.plans.write({ plans, game, owned, gear });
+      const { plans, owned, gear } = planner.store.own();
+      room.plans.write({ plans, owned, gear });
     };
     try {
       await room.loadCopy();
@@ -232,7 +232,7 @@ export class SyncSharing implements Sharing {
     send();
     this.show(room);
     // From now on they live on the server.
-    planner.store.saveOwn({ ...planner.store.own(), plans: [], game: null });
+    planner.store.saveOwn({ ...planner.store.own(), plans: [] });
   }
 
   isInvite = isInvite;
@@ -270,13 +270,11 @@ export class SyncSharing implements Sharing {
   private keepCopy() {
     const { store } = this.planner!;
     const before = store.own();
-    const { plans, game, owned, gear } = this.room!.plans.read();
-    const kept = before.game ?? game;
-    const merged = mergePlans(before.plans, plans, new Set(kept?.factories.map((f) => f.id)));
+    const { plans, owned, gear } = this.room!.plans.read();
+    const merged = mergePlans(before.plans, plans);
     store.saveOwn({
       ...before,
       plans: merged.plans,
-      game: kept,
       owned: { ...before.owned, ...owned },
       gear: mergeGear(NO_GEAR, before.gear, gear),
     });

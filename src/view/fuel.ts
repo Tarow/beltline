@@ -1,5 +1,5 @@
 import { floorHundredths, formatAmount, nounFor } from '../core/format';
-import { NOTICEABLE } from '../game/flows';
+import { NOTICEABLE } from '../plan/flows';
 import { FUEL_ENERGY, FUEL_WASTE, GENERATORS } from '../data/generators';
 import type { ItemId } from '../types';
 import { label, wholeAmount, type ViewContext } from './context';

@@ -1,13 +1,15 @@
-import { countOf } from '../core/format';
-import type { Game } from '../game/types';
-import { readGame } from '../save/readGame';
+import { findFactories, mergeFound, splitFound } from '../save/found';
+import { toPlans } from '../save/toPlans';
 import type { SavedGame } from '../save/types';
 import type { WorkerAnswer } from '../save/worker';
+import { automaticName, cleanName } from '../plan/content';
 import { cleanGear } from '../store/Store';
 import type { Unlocked } from '../types';
 import type { Planner } from './Planner';
+import type { SaveChoice } from './state';
 
 const MAX_SAVE_BYTES = 500e6;
+export const SETTINGS_TAKEN = 'Your recipes, miners, belts and pipes are set as in your save.';
 type Reader = (file: Blob) => Promise<SavedGame>;
 
 /** Reads a save in a worker, so that the page keeps responding. Nothing of it is sent anywhere. */
@@ -27,7 +29,7 @@ const readInWorker: Reader = async (file) => {
   }
 };
 
-/** The save behind all plans: uploading one, putting a newer one in its place, and taking it away. */
+/** Taking over what a save of the game says. */
 export class SaveImport {
   /** The file being read. An older one that is finished later is dropped. */
   private reading: symbol | null = null;
@@ -63,12 +65,7 @@ export class SaveImport {
     try {
       const saved = await this.read(file);
       if (this.reading !== reading) return;
-      if (!saved.buildings.length) {
-        fail('There are no machines in this save yet.');
-        return;
-      }
-      const game = readGame(saved, planner.store.load().game);
-      this.take(game, saved, fail);
+      this.take(saved);
     } catch {
       fail(
         "This save couldn't be read. The file may be damaged, or from a version of the game that isn't known here yet. Nothing was changed.",
@@ -76,35 +73,79 @@ export class SaveImport {
     }
   }
 
-  private take(game: Game, { unlocked: recipes, best }: SavedGame, fail: (error: string) => void) {
+  /** The recipes and the gear are set right away. Which factories to take is asked. */
+  private take(game: SavedGame) {
     const { planner } = this;
-    const { failing } = planner.store;
-    const unlocked: Unlocked = Object.fromEntries(recipes.map((name) => [name, 1]));
-    const known = Object.fromEntries(Object.entries(best).filter(([, tier]) => tier));
+    const unlocked: Unlocked = Object.fromEntries(game.unlocked.map((name) => [name, 1]));
+    const known = Object.fromEntries(Object.entries(game.best).filter(([, tier]) => tier));
     const gear = cleanGear({ ...planner.state.gear, ...known });
-    const undo = planner.setGame(game, { ...planner.state.owned, ...unlocked }, gear);
-    if (planner.store.failing && !failing) {
-      undo();
-      fail("What is in this save doesn't fit into this browser. Nothing was changed.");
+    const undoSettings = planner.takeSettings({ ...planner.state.owned, ...unlocked }, gear);
+    this.reading = null;
+    const found = findFactories(game, planner.network.factories());
+    if (!found.length) {
+      planner.close();
+      planner.say(`${SETTINGS_TAKEN} There are no factories in it.`, { label: 'Undo', run: undoSettings });
       return;
     }
-    this.reading = null;
-    planner.close();
-    if (planner.isOnMap) planner.map.showWorld();
-    planner.say(
-      `${countOf(game.factories.length, 'factory')} from your save ${game.factories.length === 1 ? 'is' : 'are'} on the map.`,
-      {
-        label: 'Undo',
-        run: undo,
-      },
-    );
+    planner.setState({ importing: { is: 'read', game, found, picked: [], plans: null, undoSettings } });
+    planner.focus.rescue();
   }
 
-  remove() {
-    const { planner } = this;
-    const undo = planner.setGame(null);
-    planner.say('Your save is no longer on the map.', { label: 'Undo', run: undo });
-    planner.focus.rescue('.page-name');
+  // ---- Picking what becomes a factory here
+
+  private get choice(): SaveChoice {
+    const { importing } = this.planner.state;
+    if (importing?.is !== 'read') throw new Error('No save is open');
+    return importing;
+  }
+  private choose(patch: Partial<SaveChoice>) {
+    this.planner.setState({ importing: { ...this.choice, ...patch } });
+    this.planner.focus.rescue();
+  }
+
+  undoSettings() {
+    this.choice.undoSettings?.();
+    this.choose({ undoSettings: null });
+  }
+  toggle(id: string) {
+    const { picked } = this.choice;
+    this.choose({ picked: picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id] });
+  }
+  /** What looks like a factory that is here already has to be picked by itself. */
+  pickAll(isOn: boolean) {
+    this.choose({ picked: isOn ? this.choice.found.filter((f) => !f.twin).map((f) => f.id) : [] });
+  }
+  merge() {
+    const { game, found, picked } = this.choice;
+    const result = mergeFound(game, found, picked, this.planner.network.factories());
+    this.choose({ found: result.found, picked: [result.merged.id] });
+  }
+  split(id: string) {
+    const { game, found, picked } = this.choice;
+    this.choose({
+      found: splitFound(game, found, id, this.planner.network.factories()),
+      picked: picked.filter((p) => p !== id),
+    });
+  }
+  review() {
+    const { game, found, picked } = this.choice;
+    const usedNodes = new Set(this.planner.network.factories().flatMap((f) => f.nodes));
+    const chosen = found.filter((f) => picked.includes(f.id));
+    this.choose({ plans: toPlans(game, chosen, usedNodes) });
+  }
+  backToPicking() {
+    this.choose({ plans: null });
+  }
+  rename(id: string, name: string) {
+    const { plans } = this.choice;
+    this.choose({ plans: plans!.map((p) => (p.plan.id === id ? { ...p, plan: { ...p.plan, name } } : p)) });
+  }
+  add() {
+    const factories = this.choice.plans!.map(({ plan }) => {
+      const name = cleanName(plan.name.trim());
+      return { ...plan, name: name === automaticName(plan.goals) ? '' : name };
+    });
+    this.planner.library.addFactories(factories);
   }
 
   /** The window closes, so what is still being read no longer matters. */

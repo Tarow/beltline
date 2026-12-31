@@ -18,7 +18,6 @@ const PARTS: Record<string, string> = {
   links: 'the suppliers',
   recipes: 'the unlocked recipes',
   gear: 'the best miner, belt and pipe',
-  overlap: 'whether plans reserve their nodes',
 };
 /** Of a long list, only the last ones are shown at first. */
 const SHOWN = 200;
@@ -31,8 +30,6 @@ export function describeEntry(entry: LogEntry): string {
   const parts = joinNames(fields.flatMap((f) => PARTS[f] ?? []));
   if (id === ALL) {
     if (what === 'added') return 'shared these plans';
-    if (fields.includes('save')) return 'uploaded a save';
-    if (fields.includes('noSave')) return 'removed the save';
     return `changed ${parts || 'something'}`;
   }
   const subject = name || 'a plan';

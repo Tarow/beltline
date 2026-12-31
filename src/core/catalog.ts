@@ -1,3 +1,4 @@
+import { FUEL_ENERGY, FUEL_WASTE, GENERATORS } from '../data/generators';
 import { ITEMS, MACHINES, RAWS, RECIPES } from '../data/recipes';
 import type { ItemId, Recipe, Solution, Unlocked } from '../types';
 
@@ -20,7 +21,27 @@ const RAW_IDS = new Set(RAWS);
 const WASTE_IDS = new Set(['uraniumwaste', 'plutoniumwaste']);
 export const isRaw = (id: ItemId) => RAW_IDS.has(id);
 
-export const ALL_RECIPES: Recipe[] = RECIPES.map(([name, machine, alt, item, out, ins, by, power]) => ({
+/** Made like a part, but in MW, by generators from their fuel. */
+export const POWER = 'power';
+export const powerRecipeName = (fuel: ItemId) => `Power (${itemName(fuel)})`;
+const POWER_RECIPES = Object.entries(GENERATORS).flatMap(([machine, { power, water, fuels }]) =>
+  fuels.map((fuel): Recipe => {
+    // One MW is 60 MJ a minute.
+    const burnt = (power * 60) / FUEL_ENERGY[fuel];
+    const waste = FUEL_WASTE[fuel];
+    return {
+      name: powerRecipeName(fuel),
+      machine,
+      alt: false,
+      item: POWER,
+      out: power,
+      ins: { [fuel]: burnt, ...(water ? { water } : {}) },
+      by: waste ? { [waste[0]]: burnt * waste[1] } : {},
+      power: 0,
+    };
+  }),
+);
+const PART_RECIPES = RECIPES.map(([name, machine, alt, item, out, ins, by, power]): Recipe => ({
   name,
   machine,
   alt: !!alt,
@@ -31,6 +52,7 @@ export const ALL_RECIPES: Recipe[] = RECIPES.map(([name, machine, alt, item, out
   // Only machines without a fixed power draw take it from the recipe.
   power: MACHINES[machine][1] || power,
 }));
+export const ALL_RECIPES: Recipe[] = [...PART_RECIPES, ...POWER_RECIPES];
 export const ALTERNATES = ALL_RECIPES.filter((r) => r.alt);
 /** The alternate recipes among these names, whoever wrote them down. */
 export const cleanUnlocked = (names?: Record<string, unknown> | null): Unlocked =>
@@ -47,7 +69,7 @@ ALL_RECIPES.forEach((r) => (RECIPES_BY_ITEM[r.item] ??= []).push(r));
 // A few things only ever come out as a second product: make them with that recipe, and the first product becomes the extra.
 ALL_RECIPES.forEach((r) =>
   Object.keys(r.by).forEach((id) => {
-    if (RECIPES_BY_ITEM[id] || isRaw(id)) return;
+    if (RECIPES_BY_ITEM[id] || isRaw(id) || WASTE_IDS.has(id)) return;
     const by = { ...r.by, [r.item]: r.out };
     delete by[id];
     RECIPES_BY_ITEM[id] = [{ ...r, item: id, out: r.by[id], by }];
@@ -62,11 +84,12 @@ Object.entries(RECIPES_BY_ITEM).forEach(([id, recipes]) => {
     recipes.find((r) => r.name === itemName(id)) ?? recipes.find((r) => !r.alt && !isUnpackaging(r)) ?? recipes[0];
 });
 DEFAULT_RECIPE.biomass = RECIPE_BY_NAME['Biomass (Wood)'];
+DEFAULT_RECIPE[POWER] = RECIPE_BY_NAME[powerRecipeName('coal')];
 DEFAULT_RECIPE.powershard = RECIPE_BY_NAME['Power Shard (1)'];
 
 /** Where a part comes from that this plan doesn't make. */
-export const sourceLabel = (id: ItemId, isFromOutside = false) => {
-  if (isFromOutside) return 'Brought in';
+export const sourceLabel = (id: ItemId, isImported = false) => {
+  if (isImported) return 'Not decided';
   if (isRaw(id)) return isFluid(id) ? 'From extractors' : 'From miners';
   return WASTE_IDS.has(id) ? 'Nuclear waste' : 'Gathered';
 };
@@ -98,9 +121,13 @@ export const CATEGORIES = [
   'Raw processing',
   'Fluids, fuels and packaging',
   'Ammo and supplies',
+  'Power',
+  'Raw materials',
 ] as const;
 export const categoryOf = (id: ItemId): (typeof CATEGORIES)[number] => {
   const name = itemName(id);
+  if (isRaw(id)) return 'Raw materials';
+  if (id === POWER) return 'Power';
   if (SPACE_ELEVATOR_PARTS.has(name)) return 'Space Elevator parts';
   if (SUPPLIES.test(name) && name !== 'Copper Powder') return 'Ammo and supplies';
   if (isFluid(id) || PACKAGED.test(name)) return 'Fluids, fuels and packaging';

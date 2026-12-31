@@ -60,7 +60,7 @@ export const returnedTo = ({ id, what, fields }: LogEntry) =>
 
 /** What a change is about, for the history. */
 export function describeChanges(
-  { plans, info }: ContentChanges,
+  { plans }: ContentChanges,
   before: Content,
   after: Content,
   others: string[],
@@ -76,10 +76,7 @@ export function describeChanges(
     if (change.is === 'changed' && !parts.length) return [];
     return [{ id, name: nameOf(plan), what: change.is, fields: [...new Set(parts)].sort() }];
   });
-  const change = info.get(ALL);
-  const isSave = change?.is === 'changed' && (change.set.has('game') || change.gone.includes('game'));
-  const own = [...(isSave ? [after.game ? 'save' : 'noSave'] : []), ...others];
-  return own.length ? [...entries, forAll('changed', own)] : entries;
+  return others.length ? [...entries, forAll('changed', others)] : entries;
 }
 
 /**

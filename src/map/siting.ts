@@ -13,7 +13,7 @@ const PURITY_FACTOR = [0.5, 1, 2];
 const NODE_CLEARANCE = 45;
 const MAX_SUGGESTIONS = 3;
 
-const ITEMS_ON_MAP = new Set(NODES.map((n) => n.item));
+export const ITEMS_ON_MAP = new Set(NODES.map((n) => n.item));
 
 /** What one node gives a minute. `speed` is how fast its miner or extractor runs: 1 is 100%. */
 export const nodeOutput = (node: Pick<ResourceNode, 'item' | 'purity' | 'well'>, miner: MinerTier, speed = 1) => {
@@ -22,43 +22,11 @@ export const nodeOutput = (node: Pick<ResourceNode, 'item' | 'purity' | 'well'>,
 };
 export const covers = (output: number, need: number) => output >= need - 1e-6 * Math.max(1, need);
 
-/** What others take from a node. */
-export interface NodeClaim {
-  names: string[];
-  /** A minute, all of them together. */
-  used: number;
-  /** The best miner that stands or is planned there. */
-  miner: MinerTier;
-  /** The most that one of them gives a minute. */
-  most: number;
-  /** Whether one stands there already. */
-  isMined: boolean;
-}
-/** By the place of the node in `NODES`. */
-export type NodeClaims = Record<number, NodeClaim>;
+/** The plan that uses each node, by the place of the node in `NODES`. The others are free. */
+export type NodeOwners = Record<number, string>;
 
-/** With less left than this part of its output, a node counts as used up. */
-const WORTHWHILE = 0.1;
-/** Sharing a node means work at someone else's miner, so a whole one may be this much further away, in metres. */
-const SHARING_DETOUR = 500;
 /** A resource well takes a pressurizer, which comes late in the game and is expensive. */
 const WELL_DETOUR = 2000;
-/** A miner that stands already is worth a belt that is this much longer. */
-const BUILT_BONUS = 1000;
-
-/** What a node still has to give a minute, with the best miner that anyone has or plans there. */
-export function freeAt(node: ResourceNode, claims: NodeClaims, miner: MinerTier, speed = 1) {
-  const output = nodeOutput(node, miner, speed);
-  const claim = claims[node.index];
-  if (!claim) return output;
-  const most = Math.max(output, claim.most);
-  const free = most - claim.used;
-  return free < most * WORTHWHILE ? 0 : free;
-}
-
-/** A node holds one miner, so everyone who shares it uses the best one. */
-export const minerAt = (node: ResourceNode, claims: NodeClaims, miner: MinerTier) =>
-  Math.max(miner, claims[node.index]?.miner ?? 1) as MinerTier;
 
 /** The raw materials this plan takes from nodes, the largest amount first. */
 export const nodeNeeds = ({ nodes, order }: Solution, imports: Incoming): Target[] =>
@@ -69,10 +37,6 @@ export const nodeNeeds = ({ nodes, order }: Solution, imports: Incoming): Target
     )
     .map((id) => ({ id, rate: nodes[id].rate }))
     .sort((a, b) => b.rate - a.rate);
-
-/** What all nodes together still have to give. */
-export const freeOutput = (item: ItemId, claims: NodeClaims, miner: MinerTier, speed = 1) =>
-  NODES.filter((n) => n.item === item).reduce((sum, n) => sum + freeAt(n, claims, miner, speed), 0);
 
 interface Candidate {
   node: ResourceNode;
@@ -88,29 +52,14 @@ export interface PickedNodes {
   all: Candidate[];
 }
 
-/**
- * The nearest free nodes that cover every need, without any that turn out not to be needed.
- *
- * @param built nodes with a miner of this factory, which it keeps unless they are too far away
- */
-export function pickNodes(
-  needs: Target[],
-  at: Point,
-  claims: NodeClaims,
-  miner: MinerTier,
-  speed = 1,
-  built: number[] = [],
-): PickedNodes {
+/** The nearest free nodes that cover every need, without any that turn out not to be needed. */
+export function pickNodes(needs: Target[], at: Point, owners: NodeOwners, miner: MinerTier, speed = 1): PickedNodes {
   const all: Candidate[] = [];
   let short = 0;
   needs.forEach(({ id, rate }) => {
-    const effort = ({ node, distance }: Candidate) =>
-      built.includes(node.index)
-        ? distance - BUILT_BONUS
-        : distance + (node.index in claims ? SHARING_DETOUR : 0) + (node.well ? WELL_DETOUR : 0);
-    const nearest = NODES.filter((n) => n.item === id)
-      .map((node) => ({ node, distance: distance(node, at), output: freeAt(node, claims, miner, speed) }))
-      .filter((c) => c.output > 0)
+    const effort = ({ node, distance }: Candidate) => distance + (node.well ? WELL_DETOUR : 0);
+    const nearest = NODES.filter((n) => n.item === id && !(n.index in owners))
+      .map((node) => ({ node, distance: distance(node, at), output: nodeOutput(node, miner, speed) }))
       .sort((a, b) => effort(a) - effort(b));
     const picked: Candidate[] = [];
     let sum = 0;
@@ -123,7 +72,7 @@ export function pickNodes(
       .slice()
       .sort((a, b) => effort(b) - effort(a))
       .forEach((candidate) => {
-        if (built.includes(candidate.node.index) || !covers(sum - candidate.output, rate)) return;
+        if (!covers(sum - candidate.output, rate)) return;
         sum -= candidate.output;
         picked.splice(picked.indexOf(candidate), 1);
       });
@@ -153,7 +102,7 @@ export interface Suggestion {
 }
 interface SuggestOptions {
   needs: Target[];
-  claims: NodeClaims;
+  owners: NodeOwners;
   miner: MinerTier;
   speed?: number;
   /** Where the factory stands already, which is not suggested again. */
@@ -168,13 +117,13 @@ interface SuggestOptions {
  */
 export function suggestSites({
   needs,
-  claims,
+  owners,
   miner,
   speed = 1,
   current,
   connected = [],
 }: SuggestOptions): Suggestion[] {
-  const pick = (at: Point) => pickNodes(needs, at, claims, miner, speed);
+  const pick = (at: Point) => pickNodes(needs, at, owners, miner, speed);
   const settle = (start: Point) => {
     let at = start;
     let picked = pick(at);
@@ -206,7 +155,7 @@ export function suggestSites({
   };
 
   const wanted = new Set<ItemId>(needs.map((n) => n.id));
-  const found = NODES.filter((n) => wanted.has(n.item) && freeAt(n, claims, miner, speed) > 0).map((n): Suggestion => {
+  const found = NODES.filter((n) => wanted.has(n.item) && !(n.index in owners)).map((n): Suggestion => {
     const { at, picked } = stepAside(settle({ x: n.x, y: n.y }));
     return {
       at,

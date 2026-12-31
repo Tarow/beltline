@@ -28,6 +28,13 @@
   font-size: 18px;
   white-space: nowrap;
 }
+.list-progress button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-weight: 500;
+}
 .progress-bar {
   flex: 1;
   height: 8px;
@@ -120,7 +127,7 @@
 .source-rate {
   font-weight: 400;
 }
-/* Parts that are brought in have nothing to build, but line up with the rest. */
+/* Parts that are imported have nothing to build, but line up with the rest. */
 .no-tick {
   flex: none;
   width: 44px;

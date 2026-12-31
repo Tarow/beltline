@@ -9,7 +9,6 @@ import { formatDay } from '../../src/core/format';
 import { buildHistory, describeEntry } from '../../src/view/dialogs/history';
 import { ALL } from '../../src/store/content';
 import type { LogEntry } from '../../src/store/log';
-import { gameWith } from '../helpers';
 import { createContext } from '../../src/view/context';
 import { soon, together } from './people';
 
@@ -49,7 +48,6 @@ test('an earlier day can be compared, brought back and undone', async () => {
   // The server only looks at the hour, and this is the next one.
   vi.spyOn(Date, 'now').mockImplementation(() => now + HOUR);
   ben.planner.flush();
-  ben.planner.write({ ...ben.planner.store.load(), game: gameWith([]) });
   ben.addPlan('Later');
   ben.remove(id);
   await soon(() => expect(ada.plans).toEqual(['Later']));
@@ -73,7 +71,6 @@ test('an earlier day can be compared, brought back and undone', async () => {
   ben.planner.openPage('plans');
   history.restore();
   await soon(() => expect(ben.plans).toEqual(['Smelter']));
-  expect(ben.planner.store.load().game, 'the save stays').toEqual(gameWith([]));
   expect(describeEntry(ben.sharing.log.at(-1)!)).toMatch(/^brought back how the plans were: today, /);
   await soon(() => expect(ben.planner.state.toast?.text).toMatch(/^Ada brought back how the plans were/));
   ben.addPlan('Just now');
@@ -85,10 +82,10 @@ test('an earlier day can be compared, brought back and undone', async () => {
 test('an answer about another day than the one picked is dropped', async () => {
   const { ada } = await together();
   const history = ada.planner.history!;
-  const { plans, game } = ada.planner.store.load();
+  const { plans } = ada.planner.store.load();
   let answer = () => {};
   vi.spyOn(ada.sharing, 'contentAt').mockReturnValue(
-    new Promise((resolve) => (answer = () => resolve({ plans, game, owned: {}, gear: ada.planner.state.gear }))),
+    new Promise((resolve) => (answer = () => resolve({ plans, owned: {}, gear: ada.planner.state.gear }))),
   );
   ada.planner.openDialog('history');
   const looking = history.look(2000);
@@ -127,8 +124,6 @@ test('what everyone did, in words', () => {
     [{ fields: ['have'] }, 'changed the raw materials of Smelter'],
     [{ fields: ['somethingNew'] }, 'changed Smelter'],
     [{ id: ALL, what: 'added' }, 'shared these plans'],
-    [{ id: ALL, fields: ['save'] }, 'uploaded a save'],
-    [{ id: ALL, fields: ['noSave'] }, 'removed the save'],
     [{ id: ALL, fields: ['gear', 'recipes'] }, 'changed the best miner, belt and pipe and the unlocked recipes'],
   ];
   cases.forEach(([patch, text]) => expect(describeEntry(entry(patch))).toBe(text));

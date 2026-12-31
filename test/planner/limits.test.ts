@@ -96,7 +96,7 @@ describe('making the most of what there is', () => {
   });
 
   test('forgets a limit for what comes in from elsewhere', () => {
-    const planner = plannerWith({ name: 'x', goals: [goal('ironplate', 100)], bring: { ironore: true } });
+    const planner = plannerWith({ name: 'x', goals: [goal('ironplate', 100)], bring: { ironore: [] } });
     planner.setState({ dialog: 'limits', have: { ironore: 30 } });
     expect(buildView(planner).limits).toMatchObject({ rows: [], canApply: false });
   });
@@ -107,13 +107,13 @@ describe('making the most of what there is', () => {
     [{ ironingot: 60 }, 0, '40'],
     [{ ironore: 60 }, 30, '60'],
   ])('counts what comes in on top: %o and %d ore', (partly, ironore, most) => {
-    const bring = Object.fromEntries(Object.keys(partly).map((id) => [id, true as const]));
+    const bring = Object.fromEntries(Object.keys(partly).map((id) => [id, []]));
     expect(amounts(makeMost([goal('ironplate', 100)], { bring, partly, have: { ironore } }))).toEqual([most]);
   });
 
   test.each([1, 10])('counts a by-product that only comes once a part is made here, from %d', (start) => {
     const planner = makeMost([goal('battery', start)], {
-      bring: { aluminasolution: true },
+      bring: { aluminasolution: [] },
       partly: { aluminasolution: 17.5 },
       have: { rawquartz: 3 },
     });
@@ -125,7 +125,7 @@ describe('making the most of what there is', () => {
     ['heatsink', 113, 25, '6.66'],
   ])('a limit for something that %s does not need changes nothing', (item, scrap, rawquartz, most) => {
     const planner = makeMost([goal(item, 5)], {
-      bring: { aluminumscrap: true },
+      bring: { aluminumscrap: [] },
       partly: { aluminumscrap: scrap },
       have: { rawquartz, limestone: 0 },
     });
@@ -134,7 +134,7 @@ describe('making the most of what there is', () => {
 
   test('scales all products that share a part of which some comes in', () => {
     const planner = makeMost([goal('ironplate', 40), goal('ironrod', 60)], {
-      bring: { ironingot: true },
+      bring: { ironingot: [] },
       partly: { ironingot: 100 },
       have: { ironore: 10 },
     });
@@ -143,8 +143,9 @@ describe('making the most of what there is', () => {
   });
 
   test('a limit that was cleared over what the map gives stays cleared', () => {
-    const site = { x: 0, y: 0, auto: true };
+    const site = { x: 0, y: 0 };
     const planner = plannerWith({ name: 'x', goals: [goal('motor', 1)], have: { ironore: 15 }, site });
+    planner.map.pickNearest();
     planner.makeMost();
     const iron = () => buildView(planner).limits!.rows.find((r) => r.name === 'Iron Ore')!;
     iron().type('');
@@ -211,7 +212,7 @@ test('going back to the usual recipe leaves no mix of your own behind', () => {
   const ways = () => buildView(planner).setup.ways.map((w) => w.name);
   pick('Adhered Iron Plate');
   expect(ways()).toContain('Your own mix');
-  planner.change({ bring: { reinforcedironplate: true } });
+  planner.change({ bring: { reinforcedironplate: [] } });
   expect(ways(), 'the part is not made here').toEqual([]);
   planner.change({ bring: {} });
   pick('Reinforced Iron Plate');
@@ -274,12 +275,12 @@ test('the build list says where a part comes from', () => {
       id: 'x',
       name: 'Frames',
       goals: [goal('reinforcedironplate', 5)],
-      bring: { ironplate: [{ from: 'y' }], screws: true },
+      bring: { ironplate: [{ from: 'y' }], screws: [] },
     },
     { id: 'y', name: 'Plates', goals: [goal('ironplate', 60)] },
   );
   const source = (name: string) => listOf(planner).sources.find((s) => s.name === name)!.what;
-  expect([source('Iron Plate'), source('Screws')]).toEqual(['From Plates', 'Brought in']);
+  expect([source('Iron Plate'), source('Screws')]).toEqual(['From Plates', 'Not decided']);
 });
 
 test('a plan that is only called after the part is another plan', () => {

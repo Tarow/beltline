@@ -1,7 +1,5 @@
 import * as Y from 'yjs';
 import { cleanUnlocked } from '../core/catalog';
-import { cleanGame } from '../game/clean';
-import type { Game } from '../game/types';
 import { cleanName, cleanPlan, isUsablePlan } from '../plan/content';
 import {
   ALL,
@@ -39,8 +37,6 @@ export class GroupDoc implements SharedPlans {
   private last: GroupContent | null = null;
   private readonly touched = new Set<string>();
   private readonly raw: Sections = { plans: {}, info: {} };
-  /** What came out of checking a save, which takes a while and gives the same every time. */
-  private readonly games = new WeakMap<object, Game>();
 
   readonly log: GroupLog;
   /** The next change brings back how the plans were then. */
@@ -117,7 +113,7 @@ export class GroupDoc implements SharedPlans {
     return this.known;
   }
   private readContent(): Content {
-    const { order, game: rawGame } = (this.raw.info[ALL] ?? {}) as { order?: unknown; game?: unknown };
+    const { order } = (this.raw.info[ALL] ?? {}) as { order?: unknown };
     const content = fromSections({
       plans: Object.fromEntries(
         Object.entries(this.raw.plans).flatMap(([id, raw]) => (isUsablePlan(raw) ? [[id, cleanPlan(id, raw)]] : [])),
@@ -125,21 +121,12 @@ export class GroupDoc implements SharedPlans {
       info: {
         [ALL]: {
           order: Array.isArray(order) ? order.filter((id) => typeof id === 'string') : [],
-          game: this.readGame(rawGame),
         },
       },
     });
     if (!this.last) return content;
     // What stays the same stays the same object, which saves working it out again.
-    const { plans, game } = mergeContent(this.last, content, this.last);
-    if (game && rawGame && typeof rawGame === 'object') this.games.set(rawGame, game);
-    return { plans, game };
-  }
-  private readGame(raw: unknown) {
-    if (!raw || typeof raw !== 'object') return null;
-    const game = this.games.get(raw) ?? cleanGame(raw);
-    if (game) this.games.set(raw, game);
-    return game;
+    return mergeContent(this.last, content, this.last);
   }
 
   /** Writes down what differs from what was read last, and nothing else. */
@@ -149,8 +136,7 @@ export class GroupDoc implements SharedPlans {
     const isNew = !this.hasContent;
     const others = [
       ...(isSame(now.owned, next.owned) ? [] : ['recipes']),
-      ...(isSame({ ...now.gear, overlap: 0 }, { ...next.gear, overlap: 0 }) ? [] : ['gear']),
-      ...(now.gear.overlap === next.gear.overlap ? [] : ['overlap']),
+      ...(isSame(now.gear, next.gear) ? [] : ['gear']),
     ];
     const describe = () => {
       if (isNew) return [forAll('added', [])];

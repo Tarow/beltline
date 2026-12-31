@@ -1,44 +1,30 @@
-import { hasKey, isFluid, RECIPE_BY_NAME } from '../core/catalog';
-import { FUEL_WASTE, GENERATORS } from '../data/generators';
+import { isFluid, RECIPE_BY_NAME } from '../core/catalog';
 import type { ItemId } from '../types';
-import type { End } from '../game/types';
-import { className, pathOf, property, type GameObject } from './extract';
-import type { Delivery, Feed, SavedBuilding, SavedTrain } from './types';
+import { className, listProperty, pathOf, property, read, type GameObject } from './extract';
+import type { Feed, SavedBuilding } from './types';
 
-const ENDS: [RegExp, End][] = [
-  [/^Build_ResourceSink/, 'sink'],
-  [/^Build_SpaceElevator/, 'elevator'],
-  [/^Build_CentralStorage/, 'depot'],
-];
 const DOCK = /^Build_TrainDockingStation/;
 const PLATFORM = /^Build_Train(Station|Docking|Platform)/;
-const STORAGE = /^Build_(Storage|PipeStorage|Industrial)/;
 
 const ownerOf = (port: string) => port.slice(0, port.lastIndexOf('.'));
 const portName = (port: string) => port.slice(port.lastIndexOf('.') + 1);
 /** A belt runs one way, from its first end. */
 const isWayOut = (port: string) => /^Output/.test(portName(port)) || portName(port) === 'ConveyorAny1';
 
-const madeBy = ({ recipe, item, fuel }: SavedBuilding): ItemId[] => {
+const madeBy = ({ recipe, item }: SavedBuilding): ItemId[] => {
   if (item) return [item];
-  if (fuel && hasKey(FUEL_WASTE, fuel)) return [FUEL_WASTE[fuel][0]];
   if (!recipe) return [];
   const made = RECIPE_BY_NAME[recipe];
   return [made.item, ...Object.keys(made.by)];
 };
-const uses = ({ recipe, fuel, machine, kind }: SavedBuilding, item: ItemId) =>
-  recipe
-    ? item in RECIPE_BY_NAME[recipe].ins
-    : kind === 'generator' && (item === fuel || (item === 'water' && GENERATORS[machine].water > 0));
+const uses = ({ recipe }: SavedBuilding, item: ItemId) => !!recipe && item in RECIPE_BY_NAME[recipe].ins;
 
-/** Follows every belt and pipe from where something is made to where it is used, sunk or kept. */
+/** Follows every belt and pipe from where something is made to where it is used. */
 export function traceFeeds(
   objects: GameObject[],
   buildings: SavedBuilding[],
   /** The place of each building in the list, by its name in the game. */
   names: Map<string, number>,
-  stations: { building: string }[],
-  trains: SavedTrain[],
 ) {
   const joined = new Map<string, string>();
   // What a port is called differs from building to building, so its class says whether it takes a belt or a pipe.
@@ -79,7 +65,7 @@ export function traceFeeds(
 
   /** Everything one part reaches from these ports. Another machine that has no use for it ends the way. */
   const follow = (starts: string[], item: ItemId) => {
-    const reached = { buildings: new Set<number>(), ends: new Set<End>(), docks: new Set<string>() };
+    const reached = { buildings: new Set<number>(), docks: new Set<string>() };
     const seen = new Set<string>();
     const queue = [...starts];
     while (queue.length) {
@@ -93,14 +79,8 @@ export function traceFeeds(
         continue;
       }
       const name = classOf.get(owner) ?? '';
-      const end = ENDS.find(([pattern]) => pattern.test(name))?.[1];
-      if (end) reached.ends.add(end);
-      else if (DOCK.test(name)) reached.docks.add(owner);
-      else {
-        const next = [...(portsOf.get(owner) ?? [])].filter((p) => p !== port && (isPipe(p) || isWayOut(p)));
-        if (STORAGE.test(name) && !next.length) reached.ends.add('storage');
-        queue.push(...next);
-      }
+      if (DOCK.test(name)) reached.docks.add(owner);
+      else queue.push(...[...(portsOf.get(owner) ?? [])].filter((p) => p !== port && (isPipe(p) || isWayOut(p))));
     }
     return reached;
   };
@@ -110,22 +90,21 @@ export function traceFeeds(
     );
 
   const feeds: Feed[] = [];
-  const deliveries: Delivery[] = [];
   const loaded: { dock: string; item: ItemId; from: number }[] = [];
   names.forEach((from, owner) => {
     const building = buildings[from];
     madeBy(building).forEach((item) => {
       const reached = follow(waysOut(owner, item, building.kind === 'miner'), item);
       reached.buildings.forEach((to) => feeds.push({ item, from, to }));
-      reached.ends.forEach((to) => deliveries.push({ item, from, to }));
       reached.docks.forEach((dock) => loaded.push({ dock, item, from }));
     });
   });
 
   // What is loaded at one station arrives at every other stop of the train that unloads it.
+  const { trains, stations } = readTimetables(objects);
   const stationOf = findStations(platforms, stations, classOf);
   const unloading = [...modes.keys()].filter((dock) => !isLoading(dock));
-  trains.forEach(({ stops }, train) => {
+  trains.forEach((stops) => {
     const items = new Map<ItemId, Set<number>>();
     loaded.forEach(({ dock, item, from }) => {
       if (!isLoading(dock) || !stops.includes(stationOf(dock))) return;
@@ -136,16 +115,33 @@ export function traceFeeds(
       const starts = unloading.filter((d) => stops.includes(stationOf(d))).flatMap((d) => waysOut(d, item, true));
       const reached = follow(starts, item);
       givers.forEach((from) => {
-        reached.buildings.forEach((to) => feeds.push({ item, from, to, train }));
-        reached.ends.forEach((to) => deliveries.push({ item, from, to }));
+        reached.buildings.forEach((to) => feeds.push({ item, from, to, isByTrain: true }));
       });
     });
   });
-  return { feeds, deliveries };
+  return feeds;
+}
+
+/** The buildings of all stations, and for each train the ones it stops at, by their place in that list. */
+function readTimetables(objects: GameObject[]) {
+  const stations = objects
+    .filter((o) => className(o.typePath) === 'FGTrainStationIdentifier')
+    .map((o) => ({ id: o.instanceName, building: pathOf(property(o, 'mStation')) }));
+  const byName = new Map(objects.map((o) => [o.instanceName, o]));
+  const trains = objects
+    .filter((o) => className(o.typePath) === 'BP_Train')
+    .map((o) => {
+      const table = byName.get(pathOf(property(o, 'TimeTable')));
+      return (table ? listProperty(table, 'mStops') : [])
+        .map((stop) => pathOf(read(stop, 'properties', 'Station', 'value')))
+        .map((id) => stations.findIndex((s) => s.id === id))
+        .filter((i) => i >= 0);
+    });
+  return { stations: stations.map((s) => s.building), trains };
 }
 
 /** Platforms are coupled in a row, with the station at one end. */
-function findStations(couplings: [string, string][], stations: { building: string }[], classOf: Map<string, string>) {
+function findStations(couplings: [string, string][], stations: string[], classOf: Map<string, string>) {
   const next = new Map<string, string[]>();
   const couple = (a: string, b: string) => next.set(a, [...(next.get(a) ?? []), b]);
   couplings.forEach(([a, b]) => {
@@ -153,7 +149,7 @@ function findStations(couplings: [string, string][], stations: { building: strin
     couple(b, a);
   });
   const found = new Map<string, number>();
-  stations.forEach(({ building }, i) => {
+  stations.forEach((building, i) => {
     const queue = [building];
     while (queue.length) {
       const platform = queue.pop()!;

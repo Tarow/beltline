@@ -1,11 +1,6 @@
 import type { Point } from '../types';
 import { DRY_GROUND, NODES, NORTH, SPAN, WEST } from '../data/world';
 
-/** Where a factory stands. With `auto`, the nearest free nodes are picked for it. */
-export interface Site extends Point {
-  auto: boolean;
-}
-
 const GRID_SIZE = 125;
 const CELL = SPAN / GRID_SIZE;
 /** Further out than this is open sea. */
@@ -63,8 +58,7 @@ export const isAtSea = (p: Point) => distance(p, nearestLand(p)) > SHORE;
 
 const clamp = (v: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, v)));
 /** The same point, moved to the edge if it is off the map. */
-export const keepOnMap = <T extends Point>(p: T): T => ({
-  ...p,
+export const keepOnMap = (p: Point): Point => ({
   x: clamp(p.x, WEST, WEST + SPAN),
   y: clamp(p.y, NORTH, NORTH + SPAN),
 });
@@ -79,10 +73,10 @@ export const regionName = ({ x, y }: Point) => {
 };
 
 /** Reads a stored place, or null if there is none that makes sense. */
-export const cleanSite = (site: unknown): Site | null => {
-  const { x, y, auto } = (site ?? {}) as Record<string, unknown>;
+export const cleanSite = (site: unknown): Point | null => {
+  const { x, y } = (site ?? {}) as Record<string, unknown>;
   const valid = [x, y].every((n) => Number.isFinite(n) && Math.abs(n as number) < 1e5);
-  return valid ? { ...keepOnMap({ x: x as number, y: y as number }), auto: auto !== false } : null;
+  return valid ? keepOnMap({ x: x as number, y: y as number }) : null;
 };
 export const cleanNodes = (nodes: unknown): number[] => {
   const isNode = (i: unknown): i is number => Number.isInteger(i) && !!NODES[i as number];

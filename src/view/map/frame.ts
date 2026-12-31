@@ -1,6 +1,6 @@
 import type { Point, Viewport } from '../../types';
 import { NODES } from '../../data/world';
-import type { MapFrame } from '../../planner/MapController';
+import type { MapFrame, MapMode } from '../../planner/MapController';
 import type { ViewContext } from '../context';
 
 const MAX_ZOOM = 2.2;
@@ -13,7 +13,7 @@ const LAND = [
 /** Fits the map in the space the panels leave free. */
 export function frameMap(
   { state, width, height: windowHeight, narrow }: ViewContext,
-  looking: boolean,
+  mode: MapMode,
   /** What to show at first. Null is the whole map. */
   subject: Point[] | null,
 ): MapFrame & { height: number } {
@@ -67,7 +67,7 @@ export function frameMap(
       };
     },
     free,
-    looking,
+    mode,
     ore: null,
   };
 }

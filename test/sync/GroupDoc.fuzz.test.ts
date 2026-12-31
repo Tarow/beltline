@@ -4,7 +4,7 @@ import { emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
 import { isSame } from '../../src/store/content';
 import type { GroupContent } from '../../src/store/shared';
 import { GroupDoc } from '../../src/sync/GroupDoc';
-import { gameWith, goal, standing } from '../helpers';
+import { goal } from '../helpers';
 
 /** Always the same numbers, so that a failure can be repeated. */
 const randomFrom = (seed: number) => () => {
@@ -13,7 +13,7 @@ const randomFrom = (seed: number) => () => {
 };
 const IDS = ['a', 'b', 'c', 'd'];
 const PARTS = ['ironplate', 'ironrod', 'motor'];
-const EMPTY: GroupContent = { plans: [], game: null, owned: {}, gear: { belt: 0, pipe: 0, miner: 2, overlap: 0 } };
+const EMPTY: GroupContent = { plans: [], owned: {}, gear: { belt: 0, pipe: 0, miner: 2 } };
 const planFor = (id: string, item = 'cable', amount = 5): SavedPlan => ({
   id,
   name: id,
@@ -44,12 +44,11 @@ function edit(content: GroupContent, random: () => number): GroupContent {
     () => ({ ...content, plans: plans.filter((p) => p.id !== id) }),
     () => ({ ...content, plans: plans.slice().reverse() }),
     () => change({ name: `Name ${n}` }),
-    () => change({ site: { x: n, y: n, auto: false }, nodes: [n] }),
+    () => change({ site: { x: n, y: n }, nodes: [n] }),
     () => change({ speed: pick([1, 2]) }),
     () => (plan ? change({ goals: editGoals(plan.goals, random) }) : content),
     () => change({ pos: { ironingot: { x: n, y: n } } }),
-    () => ({ ...content, game: gameWith([standing(`f${n}`, `Factory ${n}`)]) }),
-    () => ({ ...content, game: null }),
+    () => ({ ...content }),
   ])();
 }
 const isSameContent = (a: GroupContent, b: GroupContent) => isSame(a, b);
@@ -91,8 +90,7 @@ test('whatever people do, connected or not, all of them end up with the same pla
 test('what nobody touched stays the same objects', () => {
   const [one, two] = [new GroupDoc(new Y.Doc()), new GroupDoc(new Y.Doc())];
   const send = () => Y.applyUpdate(two.doc, Y.encodeStateAsUpdate(one.doc));
-  const game = gameWith([standing('f', 'Factory')]);
-  one.write({ ...EMPTY, plans: [planFor('a'), planFor('b')], game });
+  one.write({ ...EMPTY, plans: [planFor('a'), planFor('b')] });
   send();
   const before = two.read();
   one.write({ ...one.read(), plans: [{ ...planFor('a'), name: 'New' }, planFor('b')] });
@@ -100,7 +98,6 @@ test('what nobody touched stays the same objects', () => {
   const after = two.read();
   expect(after.plans[0].name).toBe('New');
   expect(after.plans[1]).toBe(before.plans[1]);
-  expect(after.game).toBe(before.game);
 });
 
 test('what makes no sense in it is left out', () => {
@@ -109,8 +106,6 @@ test('what makes no sense in it is left out', () => {
   doc.doc.getMap('plans').set('odd', new Y.Map([['goals', 'x']]));
   doc.doc.getMap('plans').set('text', 'x');
   (doc.doc.getMap('info').get('all') as Y.Map<unknown>).set('order', [5, 'a', 'gone']);
-  (doc.doc.getMap('info').get('all') as Y.Map<unknown>).set('game', { factories: 'x' });
-  const { plans, game } = new GroupDoc(doc.doc).read();
+  const { plans } = new GroupDoc(doc.doc).read();
   expect(plans.map((p) => p.id)).toEqual(['a']);
-  expect(game?.factories ?? []).toEqual([]);
 });

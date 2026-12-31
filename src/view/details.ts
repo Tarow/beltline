@@ -6,14 +6,16 @@ import {
   itemIcon,
   lockedIn,
   machineIcon,
+  POWER,
   RECIPES_BY_ITEM,
   sourceLabel,
 } from '../core/catalog';
 import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
-import { paceWith, swappedIn } from '../plan/recipesFor';
+import { isProduct } from '../plan/content';
+import { isMix, paceWith, swappedIn } from '../plan/recipesFor';
 import type { ItemId, PlanNode, Rates, Recipe } from '../types';
-import { NOTICEABLE } from '../game/flows';
+import { NOTICEABLE } from '../plan/flows';
 import {
   isPartlyIn,
   isPlain,
@@ -24,12 +26,14 @@ import {
   originText,
   ownRate,
   RATE_COLOR,
+  unitOf,
   type ViewContext,
 } from './context';
 import { generatorsFor } from './fuel';
 import { minedText } from './mining';
 import { buildSuppliers, visitFactory } from './suppliers';
-import { isBuilt, stepOf, stepText, toggleBuilt, type Step } from './progress';
+import { isBuilt, stepOf, type Step } from '../plan/progress';
+import { stepText, toggleBuilt } from './progress';
 
 const barWidth = (part: number, whole: number) => Math.max(3, Math.round((part / whole) * 100));
 
@@ -49,20 +53,18 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
 
   const describeSource = () => {
     const supply = planner.network.supply(id);
-    if (isPart) return `a minute, and ${formatAmount(node.brought)} brought in`;
+    if (isPart) return `a minute, and ${formatAmount(node.brought)} imported`;
     if (supply) return `a minute, from ${supply.name}`;
-    if (made) return 'a minute';
+    if (made) return unitOf(id);
     return isMainSource ? `a minute, ${originText(ctx, id).toLowerCase()}` : 'a minute, all from other steps';
   };
   const step = stepOf(node);
   const builtText = (step: Step) => {
-    if (isBuilt(ctx, step)) return 'Built';
-    const left = stepText(ctx, step, '');
+    if (isBuilt(state.built, step)) return 'Built';
+    const left = stepText(state.built, step, '');
     return left ? `${left}, mark as done` : 'Mark as built';
   };
-  // Raw materials are dug up for the plan itself, unless a factory in the save has some to spare.
-  const canCome = isRaw(id) ? planner.supply.candidates(id).some((f) => f.running) : !!RECIPES_BY_ITEM[id];
-  const canBring = !!state.bring[id] || (!node.goal && canCome && isMainSource);
+  const canBring = !!state.bring[id] || (!node.goal && isProduct(id) && isMainSource);
   const recipes = buildRecipes(ctx, id);
 
   return {
@@ -71,7 +73,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     source: describeSource(),
     supplier: canBring
       ? {
-          name: 'Bring in from elsewhere',
+          name: 'Import it',
           isOn: !!state.bring[id],
           toggle: () => planner.supply.toggle(id, node.rate),
         }
@@ -82,7 +84,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
           text: state.typing?.field === `bring:${id}` ? state.typing.text : formatAmount(state.partly[id] ?? need),
           note: isPart
             ? `The other ${formatAmount(node.rate)} are made here`
-            : 'All of it. Bring in less to make the rest here.',
+            : 'All of it. Import less to make the rest here.',
           type: (text: string) => planner.supply.typePortion(id, text),
           commit: () => planner.supply.commitPortion(id, need),
         }
@@ -90,7 +92,8 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     machines: buildMachines(ctx, node, recipes.length > 1),
     generators: generatorsFor(ctx, id),
     recipes,
-    recipeTitle: isRaw(id) ? `${recipes.length} ways to get it` : countOf(recipes.length, 'recipe'),
+    recipeTitle:
+      id === POWER ? 'Fuel' : isRaw(id) ? `${recipes.length} ways to get it` : countOf(recipes.length, 'recipe'),
     hasRecipes: recipes.length > 1 || !!made,
     byproducts: Object.entries(node.by).map(([k, rate]) => {
       const { spare = 0, want = 0 } = nodes[k] ?? {};
@@ -102,7 +105,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     customers: buildCustomers(ctx, id),
     built: step && {
       text: builtText(step),
-      isOn: isBuilt(ctx, step),
+      isOn: isBuilt(state.built, step),
       toggle: () => toggleBuilt(ctx, step),
     },
   };
@@ -132,7 +135,7 @@ function buildUses(ctx: ViewContext, node: PlanNode, goTo: (id: ItemId) => () =>
   return { rows, total: lanes ? `${lanes} in total` : '' };
 }
 
-/** The other plans that take this part from here. */
+/** The factories that take this part from here. */
 function buildCustomers({ planner, state }: ViewContext, id: ItemId) {
   const { network, supply } = planner;
   const takers = network.takers(id, state.planId);
@@ -140,7 +143,7 @@ function buildCustomers({ planner, state }: ViewContext, id: ItemId) {
   const short = network.flows().shortage(state.planId, id);
   const isShort = short > NOTICEABLE;
   return {
-    title: 'Sent to other plans',
+    title: 'Exported to',
     rows: takers.map(({ factory, rate }) => ({
       icon: itemIcon(factory.products[0] ?? id),
       name: factory.name,
@@ -184,7 +187,7 @@ function buildMachines({ planner, state, mining }: ViewContext, { id, made }: Pl
     icon: machineIcon(recipe.machine),
     title: machinesText(made),
     clock: `${isPlain(made) ? count : 'Each'} at ${percent(made.clock)}${shards ? `, ${shards} ${nounFor(shards, 'shard')}` : ''}`,
-    power: `${formatAmount(power)} MW${count > 1 ? ' together' : ''}`,
+    power: recipe.power ? `${formatAmount(power)} MW${count > 1 ? ' together' : ''}` : '',
     count: { fewer: count > made.min ? setCount(count - 1) : null, more: setCount(count + 1) },
   };
 }
@@ -246,8 +249,12 @@ function buildRecipe(ctx: ViewContext, { id, made, rate }: PlanNode, recipe: Rec
     byproducts: recipe ? partsOf(recipe.by) : [],
     pick: () => {
       if (isOn || isStuck) return;
+      if (id === POWER) {
+        planner.change({ rec: swappedIn({ ...state.rec, [id]: recipe }), pace });
+        return;
+      }
       const rec = swappedIn(others);
-      planner.change({ rec, preset: Object.keys(rec).length ? 'custom' : 'standard', pace });
+      planner.change({ rec, preset: isMix(rec) ? 'custom' : 'standard', pace });
     },
     unlock:
       isOn && recipe && isUnknown && !state.shared

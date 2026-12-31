@@ -119,12 +119,12 @@ function Goal({ goal }: { goal: Item<SetupView['goals']> }) {
           <button type="button" class="filled" onClick={goal.less} disabled={goal.atMin} aria-label="Make less">
             <Icon name="minus" />
           </button>
-          <AmountField text={goal.text} label={`${goal.name} a minute`} onType={goal.type} onCommit={goal.commit} />
+          <AmountField text={goal.text} label={goal.amountLabel} onType={goal.type} onCommit={goal.commit} />
           <button type="button" class="filled" onClick={goal.more} aria-label="Make more">
             <Icon name="plus" />
           </button>
         </span>
-        <span class="soft small nowrap">/min</span>
+        <span class="soft small nowrap">{goal.unit}</span>
       </span>
       {goal.drop && (
         <IconButton
@@ -171,7 +171,7 @@ function Totals({ setup }: { setup: SetupView }) {
         >
           <span class="total">{setup.power}</span>
           <span class="soft small nowrap with-icon">
-            MW power
+            MW used
             <Icon name="chevron" />
           </span>
         </button>

@@ -8,7 +8,6 @@ const saved = {
     { id: 'rods', name: 'Rods', ...content('ironrod', '60') },
     { id: 'beams', name: 'Steel works', ...content('steelbeam', '30') },
   ],
-  game: null,
 };
 
 test.beforeEach(({ page }) => keep(page, saved));
@@ -35,11 +34,11 @@ test('loading the page again stays on the same view', async ({ page }) => {
   await page.goto('/#/plans/rods/list');
   await page.reload();
   await expect(tab(page, 'Build list')).toHaveAttribute('aria-pressed', 'true');
-  await page.goto('/#/plans/rods/location');
-  await expect(page.getByRole('region', { name: 'This factory on the map' })).toBeVisible();
+  await page.goto('/#/map/rods');
+  await expect(page.getByRole('heading', { name: 'Where to build?' })).toBeVisible();
   await page.reload();
-  await expect(page).toHaveURL(/#\/plans\/rods\/location$/);
-  await expect(page.getByRole('region', { name: 'This factory on the map' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/map\/rods$/);
+  await expect(page.getByRole('heading', { name: 'Where to build?' })).toBeVisible();
 });
 
 test('back closes a dialog and stays on the view', async ({ page }) => {
@@ -59,10 +58,10 @@ test('an address that is gone says so', async ({ page }) => {
 });
 
 test('the main navigation is always in sight and means the same', async ({ page }) => {
-  for (const address of ['plans', 'plans/rods/flowchart', 'plans/rods/list', 'plans/rods/location', 'settings']) {
+  for (const address of ['plans', 'plans/rods/flowchart', 'plans/rods/list', 'map', 'map/rods', 'settings']) {
     await page.goto(`/#/${address}`);
     await expect(page).toHaveURL(new RegExp(`#/${address}$`));
-    for (const name of ['Plans', 'Settings']) await expect(place(page, name)).toBeInViewport({ ratio: 0.9 });
+    for (const name of ['Plans', 'Map', 'Settings']) await expect(place(page, name)).toBeInViewport({ ratio: 0.9 });
   }
   await place(page, 'Plans').click();
   await expect(page).toHaveURL(/#\/plans$/);
@@ -80,7 +79,7 @@ test('from a plan it is one step up to all of them, also with the keyboard', asy
 test('the menu of a plan has everything, and another page does not lose the steps to undo', async ({ page }) => {
   await page.goto('/#/plans/rods/flowchart');
   await page.getByRole('button', { name: 'More for Rods' }).click();
-  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy as quick plan' }).click();
   await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
   await page
     .getByRole('button', { name: /^More for/ })
@@ -106,7 +105,12 @@ test('the menu of a plan has everything, and another page does not lose the step
 });
 
 test('at the end of a long list, a plan can be deleted, brought back and opened at its top', async ({ page }) => {
-  const plans = Array.from({ length: 11 }, (_, i) => ({ id: `p${i}`, name: `Plan ${i}`, ...content('motor', '5') }));
+  const plans = Array.from({ length: 11 }, (_, i) => ({
+    id: `p${i}`,
+    name: `Plan ${i}`,
+    ...content('motor', '5'),
+    site: { x: 0, y: 0 },
+  }));
   await page.addInitScript((text) => localStorage.setItem('beltline', text), JSON.stringify({ cur: 'p0', plans }));
   await page.goto('/#/plans');
   const last = page.getByRole('button', { name: /^Plan 10/ });

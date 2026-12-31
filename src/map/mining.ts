@@ -1,9 +1,9 @@
 import { isFluid } from '../core/catalog';
 import { MINING_POWER } from '../data/buildCosts';
 import { NODES, type ResourceNode } from '../data/world';
-import { MAX_CLOCK, POWER_EXPONENT, shardsFor, TINY } from '../core/solver';
-import type { ItemId, MinerTier, Rates, Target } from '../types';
-import { minerAt, nodeOutput, type NodeClaims, WATER_EXTRACTOR_RATE } from './siting';
+import { POWER_EXPONENT, shardsFor, TINY } from '../core/solver';
+import type { ItemId, MinerTier, Target } from '../types';
+import { nodeOutput, WATER_EXTRACTOR_RATE } from './siting';
 import { distance } from './terrain';
 
 /** Machines of one kind. */
@@ -12,8 +12,6 @@ export interface Machines {
   count: number;
   /** Power shards in each. */
   shards: number;
-  /** Where miners and extractors stand, if that is known. A pressurizer has one node of its well. */
-  nodes?: number[];
 }
 export interface MinedItem {
   id: ItemId;
@@ -39,25 +37,14 @@ const WELL_EXTRACTOR = 'Resource Well Extractor';
 const OPEN_NODE_ITEMS = new Set(NODES.filter((n) => !n.well).map((n) => n.item));
 
 export const isMiner = (machine: string) => machine.startsWith('Miner');
-/** Whether what stands on one node does for the other one as well. */
-export const isSamePlace = (machine: string, a: number, b: number) =>
-  a === b || (machine === PRESSURIZER && distance(NODES[a], NODES[b]) < WELL_SIZE);
 
-/** One node of each well. */
-const wellsOf = (nodes: ResourceNode[]) =>
-  nodes.filter((n, i) => !nodes.slice(0, i).some((p) => isSamePlace(PRESSURIZER, p.index, n.index)));
-
-const sumOf = (nodes: ResourceNode[], amount: (n: ResourceNode) => number) =>
-  nodes.reduce((sum, n) => sum + amount(n), 0);
+const countWells = (nodes: ResourceNode[]) =>
+  nodes.filter((n, i) => !nodes.slice(0, i).some((p) => distance(p, n) < WELL_SIZE)).length;
 
 interface MiningOptions {
   needs: Target[];
-  /** The nodes that feed the factory, without those that have nothing left. */
+  /** The nodes that feed the factory. */
   nodes: number[];
-  /** What these give at the chosen speed. */
-  output: Rates;
-  /** What others take from the same nodes. */
-  claims: NodeClaims;
   miner: MinerTier;
   speed: number;
   /** Water a minute. It comes from any shore, so it needs no node. */
@@ -65,50 +52,28 @@ interface MiningOptions {
 }
 
 /** The miners and extractors a plan needs, and the power they take. */
-export function planMining({ needs, nodes, output, claims, miner, speed, water }: MiningOptions): Mining {
+export function planMining({ needs, nodes, miner, speed, water }: MiningOptions): Mining {
   const mined = needs.map(({ id, rate }): MinedItem => {
     const mine = nodes.map((i) => NODES[i]).filter((n) => n.item === id);
     const isEstimate = !mine.length;
     const isWell = !OPEN_NODE_ITEMS.has(id);
-    const normal = nodeOutput({ item: id, purity: 1, well: isWell }, miner, speed);
-    const guess = Math.max(1, Math.ceil(rate / normal - 1e-6));
-    const inWells = mine.filter((n) => n.well);
-    const kindOf = (tier: MinerTier) => (isFluid(id) ? 'Oil Extractor' : `Miner Mk.${tier}`);
-    const kindAt = (n: ResourceNode) => kindOf(minerAt(n, claims, miner));
-
-    const shared = sumOf(mine, (n) => claims[n.index]?.used ?? 0);
-    const most = output[id] + shared;
-    // Others count on this plan to use up the nodes it has for itself, so with more than one it can't slow them all down.
-    const used = shared && mine.length > 1 ? most : Math.min(rate + shared, most);
-    const clock = isEstimate
-      ? speed * Math.min(1, rate / (guess * normal))
-      : Math.min(MAX_CLOCK, used / sumOf(mine, (n) => nodeOutput(n, minerAt(n, claims, miner))));
+    const normal = nodeOutput({ item: id, purity: 1, well: isWell }, miner);
+    const guess = Math.max(1, Math.ceil(rate / (normal * speed) - 1e-6));
+    const most = isEstimate ? guess * normal : mine.reduce((sum, n) => sum + nodeOutput(n, miner), 0);
+    const clock = Math.min(speed, rate / most);
     const shards = shardsFor(clock);
-    const on = (machine: string, nodes: ResourceNode[], shardsEach = shards): Machines => ({
-      machine,
-      count: nodes.length,
-      shards: shardsEach,
-      nodes: nodes.map((n) => n.index),
-    });
-    const open = mine.filter((n) => !n.well);
-    const known = [
-      ...[...new Set(open.map(kindAt))].sort().map((kind) =>
-        on(
-          kind,
-          open.filter((n) => kindAt(n) === kind),
-        ),
-      ),
+    const inWells = mine.filter((n) => n.well);
+    const [open, wells, extractors] = !isEstimate
+      ? [mine.length - inWells.length, countWells(inWells), inWells.length]
+      : isWell
+        ? [0, Math.ceil(guess / WELL_NODES), guess]
+        : [guess, 0, 0];
+    const machines: Machines[] = [
+      { machine: isFluid(id) ? 'Oil Extractor' : `Miner Mk.${miner}`, count: open, shards },
       // The pressurizer sets the speed for the whole well, so only that takes shards.
-      on(PRESSURIZER, wellsOf(inWells)),
-      on(WELL_EXTRACTOR, inWells, 0),
-    ];
-    const guessed: Machines[] = isWell
-      ? [
-          { machine: PRESSURIZER, count: Math.ceil(guess / WELL_NODES), shards },
-          { machine: WELL_EXTRACTOR, count: guess, shards: 0 },
-        ]
-      : [{ machine: kindOf(miner), count: guess, shards }];
-    const machines = isEstimate ? guessed : known.filter((m) => m.count);
+      { machine: PRESSURIZER, count: wells, shards },
+      { machine: WELL_EXTRACTOR, count: extractors, shards: 0 },
+    ].filter((m) => m.count);
     return { id, machines, clock, power: powerOf(machines, clock), isEstimate };
   });
   if (water > TINY) {

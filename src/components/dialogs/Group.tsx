@@ -24,7 +24,7 @@ export function Group({ group }: { group: GroupView }) {
       <div class="dialog-page">
         <p class="soft">
           {share
-            ? 'Puts your plans and your save on this server. Friends with the link see and change them together with you.'
+            ? 'Puts your plans on this server. Friends with the link see and change them together with you.'
             : 'Everyone here sees and changes the same plans. Your own plans stay as they are.'}
         </p>
         <Field

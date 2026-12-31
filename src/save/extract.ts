@@ -1,13 +1,13 @@
-import { hasKey, RECIPE_BY_NAME } from '../core/catalog';
+import { hasKey, powerRecipeName, RECIPE_BY_NAME } from '../core/catalog';
 import { MAX_CLOCK } from '../core/solver';
 import { GENERATOR_CLASSES, ITEM_CLASSES, MACHINE_CLASSES, MINER_CLASSES, RECIPE_CLASSES } from '../data/gameNames';
 import { GENERATORS } from '../data/generators';
 import { NODES } from '../data/world';
 import type { ItemId, Point } from '../types';
-import { canBeMined } from '../game/running';
+import { canBeMined } from './rates';
 import { traceFeeds } from './trace';
 import { nearestOf, WELL_REACH } from './wells';
-import type { SavedBuilding, SavedGame, SavedStation, SavedTrain } from './types';
+import type { SavedBuilding, SavedGame } from './types';
 
 /** What the parser makes of a save, as far as it is used here. */
 export interface GameObject {
@@ -18,7 +18,6 @@ export interface GameObject {
   properties?: Record<string, unknown>;
 }
 export interface ParsedSave {
-  header?: { sessionName?: string; saveDateTime?: string };
   levels: Record<string, { objects: GameObject[] }>;
 }
 interface Vector {
@@ -32,14 +31,14 @@ const NODE_REACH = 12;
 
 // ---- Reading properties, which can be missing or look different in another version
 
-const read = (value: unknown, ...path: (string | number)[]): unknown =>
+export const read = (value: unknown, ...path: (string | number)[]): unknown =>
   path.reduce<unknown>(
     (at, key) => (at !== null && typeof at === 'object' ? (at as Record<string | number, unknown>)[key] : undefined),
     value,
   );
 export const property = (o: GameObject, name: string, ...path: (string | number)[]) =>
   read(o.properties, name, 'value', ...path);
-const listProperty = (o: GameObject, name: string): unknown[] => {
+export const listProperty = (o: GameObject, name: string): unknown[] => {
   const values = read(o.properties, name, 'values');
   return Array.isArray(values) ? values : [];
 };
@@ -61,11 +60,6 @@ const numberOr = (value: unknown, other: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : other;
 const lookUp = (names: Record<string, string>, key: string): string | undefined =>
   hasKey(names, key) ? names[key] : undefined;
-/** A name someone typed. It can also come as an object, depending on the version. */
-const textOf = (value: unknown): string => {
-  const text = typeof value === 'object' ? read(value, 'value') : value;
-  return typeof text === 'string' ? text.slice(0, 60) : '';
-};
 const itemOf = (path: string) => lookUp(ITEM_CLASSES, className(path));
 
 /** The game counts in centimetres. */
@@ -73,7 +67,6 @@ const placeOf = (o: GameObject): Vector | null => {
   const { x, y, z } = o.transform?.translation ?? {};
   return [x, y, z].every(Number.isFinite) ? { x: x! / 100, y: y! / 100, z: z! / 100 } : null;
 };
-const keyOf = ({ x, y, z }: Vector) => [x, y, z].map(Math.round).join(',');
 
 // ---- What stands
 
@@ -81,16 +74,11 @@ function readBuilding(o: GameObject, objects: Map<string, GameObject>): SavedBui
   const name = className(o.typePath);
   const place = placeOf(o);
   if (!place) return null;
-  const measured = numberOr(property(o, 'mLastProductivityMeasurementDuration'), 0);
-  const busy = numberOr(property(o, 'mLastProductivityMeasurementProduceDuration'), 0);
-  const isPaused = property(o, 'mIsProductionPaused') === true;
   const boost = numberOr(property(o, 'mCurrentProductionBoost'), 1);
   const base = {
-    key: keyOf(place),
     x: place.x,
     y: place.y,
     clock: Math.min(MAX_CLOCK, Math.max(0.01, numberOr(property(o, 'mCurrentPotential'), 1))),
-    uptime: isPaused ? 0 : measured > 0 ? Math.min(1, Math.max(0, busy / measured)) : null,
     ...(boost > 1 ? { boost: Math.min(2, boost) } : {}),
   };
   const machine = lookUp(MACHINE_CLASSES, name);
@@ -112,11 +100,11 @@ function readBuilding(o: GameObject, objects: Map<string, GameObject>): SavedBui
     return { ...base, kind: 'miner', machine: miner, item, ...node };
   }
   const generator = lookUp(GENERATOR_CLASSES, name);
-  if (!generator) return null;
-  const { fuels } = GENERATORS[generator];
+  const fuels = generator ? GENERATORS[generator].fuels : [];
   const burning = itemOf(pathOf(property(o, 'mCurrentFuelClass')));
   const fuel = burning && fuels.includes(burning) ? burning : fuels[0];
-  return { ...base, kind: 'generator', machine: generator, ...(fuel ? { fuel } : {}) };
+  // One that burns nothing runs on its own, on a geyser.
+  return generator && fuel ? { ...base, kind: 'machine', machine: generator, recipe: powerRecipeName(fuel) } : null;
 }
 
 /** The extractors of a well run as fast as its pressurizer is set. */
@@ -151,60 +139,6 @@ function contentOf(o: GameObject, objects: Map<string, GameObject>): ItemId | un
   return itemOf(pathOf(read(stack, 'properties', 'Item', 'value', 'itemReference')));
 }
 
-// ---- Railways
-
-function readRailway(objects: GameObject[], byName: Map<string, GameObject>) {
-  const stations: (SavedStation & { id: string; building: string })[] = [];
-  objects.forEach((o) => {
-    if (className(o.typePath) !== 'FGTrainStationIdentifier') return;
-    const building = byName.get(pathOf(property(o, 'mStation')));
-    const place = building && placeOf(building);
-    if (!place) return;
-    const name = textOf(property(o, 'mStationName'));
-    stations.push({
-      id: o.instanceName,
-      building: building.instanceName,
-      name,
-      x: Math.round(place.x),
-      y: Math.round(place.y),
-    });
-  });
-  const trains = objects
-    .filter((o) => className(o.typePath) === 'BP_Train')
-    .map((o): SavedTrain => {
-      const table = byName.get(pathOf(property(o, 'TimeTable')));
-      const stops = (table ? listProperty(table, 'mStops') : [])
-        .map((stop) => pathOf(read(stop, 'properties', 'Station', 'value')))
-        .map((id) => stations.findIndex((s) => s.id === id))
-        .filter((i) => i >= 0);
-      return {
-        name: textOf(property(o, 'mTrainName')),
-        stops,
-      };
-    });
-  const tracks = objects.filter((o) => /^Build_RailroadTrack/.test(className(o.typePath))).map(readTrack);
-  return { stations, trains, tracks: tracks.filter((t) => t.length > 1) };
-}
-
-/** The curve is stored as seen from the piece of track itself, which can be turned any way. */
-function readTrack(o: GameObject): Point[] {
-  const place = placeOf(o);
-  if (!place) return [];
-  const { x, y, z, w } = o.transform!.rotation;
-  const turn = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
-  return listProperty(o, 'mSplineData').flatMap((point) => {
-    const at = read(point, 'properties', 'Location', 'value');
-    const [dx, dy] = [read(at, 'x'), read(at, 'y')].map((n) => numberOr(n, NaN) / 100);
-    if (!Number.isFinite(dx + dy)) return [];
-    return [
-      {
-        x: Math.round(place.x + dx * Math.cos(turn) - dy * Math.sin(turn)),
-        y: Math.round(place.y + dx * Math.sin(turn) + dy * Math.cos(turn)),
-      },
-    ];
-  });
-}
-
 /** Picks out of a parsed save what the app has a use for. */
 export function extractGame(save: ParsedSave): SavedGame {
   const objects = Object.values(save.levels).flatMap((level) => level.objects);
@@ -218,8 +152,7 @@ export function extractGame(save: ParsedSave): SavedGame {
     if (building) names.set(o.instanceName, buildings.push(building) - 1);
   });
   setWellSpeeds(buildings);
-  const { stations, trains, tracks } = readRailway(objects, byName);
-  const { feeds, deliveries } = traceFeeds(objects, buildings, names, stations, trains);
+  const feeds = traceFeeds(objects, buildings, names);
 
   const recipes = objects.find((o) => className(o.typePath) === 'FGRecipeManager');
   const available = (recipes ? listProperty(recipes, 'mAvailableRecipes') : []).map((recipe) =>
@@ -228,13 +161,9 @@ export function extractGame(save: ParsedSave): SavedGame {
   const unlocked = available
     .map((recipe) => lookUp(RECIPE_CLASSES, recipe))
     .filter((name): name is string => !!name && RECIPE_BY_NAME[name].alt);
-  const savedAt = Number(save.header?.saveDateTime);
   return {
-    name: String(save.header?.sessionName ?? '').slice(0, 60),
-    savedAt: Number.isFinite(savedAt) && savedAt > 0 ? savedAt : null,
     buildings,
     feeds,
-    deliveries,
     unlocked: [...new Set(unlocked)],
     best: {
       belt: bestTier(available, /^ConveyorBeltMk(\d)$/i),
@@ -242,8 +171,5 @@ export function extractGame(save: ParsedSave): SavedGame {
       pipe: bestTier(available, /^Pipeline(?:Mk(\d))?$/i),
       miner: bestTier(available, /^MinerMk(\d)$/i),
     },
-    stations: stations.map(({ name, x, y }) => ({ name, x, y })),
-    trains,
-    tracks,
   };
 }

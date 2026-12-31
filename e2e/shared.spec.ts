@@ -1,5 +1,4 @@
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
-import { ironWorks } from './ironWorks';
 
 const PASSWORD = 'only for tests';
 
@@ -14,10 +13,9 @@ const addPlan = async (page: Page, name: string) => {
   await search.fill('cable');
   await page.keyboard.press('Enter');
   await up(page);
-  await page
-    .getByRole('button', { name: /^More for/ })
-    .last()
-    .click();
+  // The newest one is at the top.
+  const [newest] = await page.getByRole('region', { name: 'Quick plans' }).getByRole('listitem').all();
+  await newest.getByRole('button', { name: /^More for/ }).click();
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.keyboard.press('Control+a');
   await page.keyboard.type(name);
@@ -83,20 +81,6 @@ test('friends work on the same plans', async ({ page, browser, contextOptions })
   expect(errors).toEqual([]);
 });
 
-test('a save that one of them uploads is on the map of both', async ({ page, browser, contextOptions }) => {
-  const friend = await friendOf(browser, contextOptions);
-  await join(friend, await share(page));
-  await toPlans(friend);
-  for (const p of [page, friend]) {
-    await row(p, 'Iron works').click();
-    await p.getByRole('button', { name: 'Location', exact: true }).click();
-  }
-  await page.getByRole('button', { name: 'Show my factories' }).click();
-  await page.locator('input[type=file]').setInputFiles(ironWorks());
-  await expect(friend.locator('.map .pin', { hasText: 'Iron Plate' })).toBeAttached();
-  await expect(friend.getByRole('button', { name: 'Show my factories' })).toBeHidden();
-});
-
 test('without a connection the work goes on, and arrives later', async ({ page, browser, contextOptions }) => {
   const context = await browser.newContext(contextOptions);
   const friend = await context.newPage();
@@ -137,10 +121,10 @@ test('friends see where the others are', async ({ page, browser, contextOptions,
   await expect(company).toBeVisible();
   await toPlans(friend);
   await row(friend, 'Iron works').click();
-  await friend.getByRole('button', { name: 'Location', exact: true }).click();
+  await friend.getByRole('button', { name: 'Add to map' }).click();
   await company.click();
   await page.getByRole('button', { name: 'Go to Ben' }).click();
-  await expect(page).toHaveURL(/\/location$/);
+  await expect(page).toHaveURL(/#\/shared\/[\w-]+\/map\/\w+$/);
   if (!isMobile) {
     await friend.mouse.move(900, 450);
     await expect(page.locator('.pointer')).toHaveText('Ben');
@@ -157,12 +141,10 @@ test('a factory that a friend drags stays where it is dropped', async ({ page, b
   await join(friend, await share(page));
   await toPlans(friend);
   await row(friend, 'Iron works').click();
-  await friend.getByRole('button', { name: 'Location', exact: true }).click();
+  await friend.getByRole('button', { name: 'Add to map' }).click();
   await friend.getByRole('button', { name: /^Spot 1,/ }).click();
   await friend.getByRole('button', { name: 'Build here' }).click();
-  await addPlan(page, 'Other');
-  await row(page, 'Other').click();
-  await page.getByRole('button', { name: 'Location', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Map' }).click();
   await expect(page.locator('.map .pin', { hasText: 'Iron works' })).toBeAttached();
   await friend.waitForTimeout(600);
   // Every place the factory is seen at, from now on.

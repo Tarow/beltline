@@ -5,7 +5,8 @@ import { isPlain } from '../core/plain';
 import { MAX_CLOCK } from '../core/solver';
 import type { Imports, Incoming, ItemId, MinerTier, Pace, Point, Rates, RecipeChoice, Source, Target } from '../types';
 import type { Machines } from '../map/mining';
-import { cleanNodes, cleanSite, type Site } from '../map/terrain';
+import { ITEMS_ON_MAP, nodeOutput } from '../map/siting';
+import { cleanNodes, cleanSite } from '../map/terrain';
 
 /** A product to make. The amount is kept as text, so that what a person typed is shown back unchanged. */
 export interface Goal {
@@ -39,7 +40,8 @@ interface PlanBase {
   speed: number;
   /** Raw materials at hand, a minute. */
   have: Rates;
-  site: Site | null;
+  /** Where the factory stands. A plan without a place is a quick plan. */
+  site: Point | null;
   /** Nodes that feed the factory, by their place in `NODES`. */
   nodes: number[];
   miner: MinerTier;
@@ -71,11 +73,16 @@ export const automaticName = (goals: { id: ItemId }[]) => {
 export const cleanName = (name: unknown) => (typeof name === 'string' ? name.slice(0, MAX_NAME) : '');
 export const toTargets = (goals: Goal[]): Target[] => goals.map((g) => ({ id: g.id, rate: toRate(g.text) }));
 
+/** Everything a plan can make: parts, and raw materials that have nodes on the map. */
+export const PRODUCTS: ItemId[] = [...Object.keys(DEFAULT_RECIPE), ...ITEMS_ON_MAP];
+const PRODUCT_IDS = new Set(PRODUCTS);
+export const isProduct = (id: ItemId) => PRODUCT_IDS.has(id);
+
 /** What a new product starts with: about as much as one machine makes, unless an amount was given. */
-export const firstGoal = (id: ItemId, amount = 0): Goal => ({
-  id,
-  text: String(Math.min(amount, MAX_RATE) || Math.max(1, Math.round(DEFAULT_RECIPE[id].out))),
-});
+export const firstGoal = (id: ItemId, amount = 0): Goal => {
+  const oneMachine = DEFAULT_RECIPE[id]?.out ?? nodeOutput({ item: id, purity: 1, well: false }, DEFAULT_MINER);
+  return { id, text: String(Math.min(amount, MAX_RATE) || Math.max(1, Math.round(oneMachine))) };
+};
 /** The same goals with this much more of one item. */
 export const withMore = (goals: Goal[], id: ItemId, amount: number): Goal[] => {
   if (!goals.some((g) => g.id === id)) return [...goals, { id, text: String(ceilHundredths(amount)) }];
@@ -153,18 +160,11 @@ export const withPortion = ({ partly }: Pick<PlanBase, 'partly'>, item: ItemId, 
   return { partly: next };
 };
 
-/** Nodes on which its miners stand already. */
-export const minedNodes = ({ built }: Pick<PlanBase, 'built'>) =>
-  Object.values(built).flatMap((step) => step.machines.flatMap((m) => m.nodes ?? []));
-
 const isNumber = (v: unknown): v is number => Number.isFinite(v);
 const isPoint = (v: unknown): v is Point =>
   isPlain(v) && [v.x, v.y].every((n) => isNumber(n) && Math.abs(n) <= 100_000);
 const areMachines = (v: unknown): v is Machines =>
-  isPlain(v) &&
-  typeof v.machine === 'string' &&
-  [v.count, v.shards].every((n) => isNumber(n) && n >= 0) &&
-  (v.nodes === undefined || (Array.isArray(v.nodes) && cleanNodes(v.nodes).length === v.nodes.length));
+  isPlain(v) && typeof v.machine === 'string' && [v.count, v.shards].every((n) => isNumber(n) && n >= 0);
 const isBuilt = (v: unknown): v is BuiltStep =>
   isPlain(v) &&
   (v.recipe === undefined || typeof v.recipe === 'string') &&
@@ -182,7 +182,7 @@ const cleanRecord = <T>(record: unknown, isValid: (value: unknown, id: ItemId) =
 const isGoal = (g: unknown): g is { id: ItemId; text: string | number } =>
   isPlain(g) &&
   typeof g.id === 'string' &&
-  hasKey(DEFAULT_RECIPE, g.id) &&
+  isProduct(g.id) &&
   (typeof g.text === 'string' || typeof g.text === 'number') &&
   parseFloat(String(g.text)) > 0;
 const isSource = (s: unknown): s is Source =>
@@ -191,42 +191,33 @@ const isSource = (s: unknown): s is Source =>
   s.from.length < 40 &&
   (s.rate === undefined || (isNumber(s.rate) && s.rate > 0 && s.rate <= MAX_RATE));
 function cleanImports(bring: unknown, goals: Goal[]): Imports {
-  const known = cleanRecord(
-    bring,
-    (v, id): v is unknown[] | true => (v === true || Array.isArray(v)) && !goals.some((g) => g.id === id),
-  );
+  const known = cleanRecord(bring, (v, id): v is unknown[] => Array.isArray(v) && !goals.some((g) => g.id === id));
   const cleanSources = (list: unknown[]) => {
     const sources = list.filter(isSource).slice(0, 50);
     const once = sources.filter((s, i) => sources.findIndex((o) => o.from === s.from) === i);
-    return once.length ? once.map(({ from, rate }) => (rate ? { from, rate } : { from })) : true;
+    return once.map(({ from, rate }) => (rate ? { from, rate } : { from }));
   };
-  return Object.fromEntries(Object.entries(known).map(([id, v]) => [id, v === true ? v : cleanSources(v)]));
+  return Object.fromEntries(Object.entries(known).map(([id, list]) => [id, cleanSources(list)]));
 }
 
-/** The plans that a part comes from. */
-export const sourcesIn = ({ bring }: Pick<PlanBase, 'bring'>, item: ItemId): Source[] => {
-  const sources = bring[item];
-  return Array.isArray(sources) ? sources : [];
-};
-/** All of them, with the part each one gives. */
-export const suppliersIn = (plan: Pick<PlanBase, 'bring'>): (Source & { item: ItemId })[] =>
-  Object.keys(plan.bring).flatMap((item) => sourcesIn(plan, item).map((s) => ({ item, ...s })));
+/** All plans that parts come from, with the part each one gives. */
+export const suppliersIn = ({ bring }: Pick<PlanBase, 'bring'>): (Source & { item: ItemId })[] =>
+  Object.entries(bring).flatMap(([item, sources]) => sources.map((s) => ({ item, ...s })));
 /**
- * The same plan with a part from somewhere else. `true` is outside of all plans, and `false` makes it here. One source
- * that is alone gives whatever is needed, also when that changes.
+ * The same plan with a part imported from these plans. None is for not decided, and null makes it here. One source that
+ * is alone gives whatever is needed, also when that changes.
  */
 export function withSources(
   plan: Pick<PlanBase, 'bring' | 'partly'>,
   item: ItemId,
-  sources: Source[] | boolean,
+  sources: Source[] | null,
 ): Pick<PlanBase, 'bring' | 'partly'> {
   const bring = { ...plan.bring };
-  if (sources === false) {
+  if (!sources) {
     delete bring[item];
     return { bring, ...withPortion(plan, item, null) };
   }
-  if (sources === true || !sources.length) bring[item] = true;
-  else bring[item] = sources.length === 1 ? [{ from: sources[0].from }] : sources;
+  bring[item] = sources.length === 1 ? [{ from: sources[0].from }] : sources;
   return { bring, partly: plan.partly };
 }
 

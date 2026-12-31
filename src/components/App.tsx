@@ -6,7 +6,6 @@ import { BuildList } from './BuildList';
 import { Details } from './Details';
 import { Gear } from './dialogs/Gear';
 import { History } from './dialogs/History';
-import { Parts } from './dialogs/Parts';
 import { Save } from './dialogs/Save';
 import { Limits } from './dialogs/Limits';
 import { OpenPlan } from './dialogs/OpenPlan';
@@ -20,7 +19,6 @@ import { GuestBar } from './GuestBar';
 import { Missing } from './Missing';
 import { FactoryMap } from './map/FactoryMap';
 import { MapPanel } from './map/MapPanel';
-import { StandingPanel } from './map/StandingPanel';
 import { PanelContext } from './PanelContext';
 import { MainNav, PageHeader } from './Navigation';
 import { Plans } from './pages/Plans';
@@ -53,7 +51,7 @@ export function App({ planner }: { planner: Planner }) {
 /** The whole app, drawn from its view and nothing else. */
 function Screen({ view }: { view: View }) {
   const { panel, isNarrow, isDark, setup, map, chart, list, details } = view;
-  const isPlan = !!(chart || list || map);
+  const isPlan = !!(chart || list);
   return (
     <PanelContext.Provider value={panel}>
       <div
@@ -78,11 +76,7 @@ function Screen({ view }: { view: View }) {
           {map && (
             <>
               <FactoryMap map={map} isNarrow={isNarrow} />
-              {map.standing ? (
-                <StandingPanel standing={map.standing} isNarrow={isNarrow} />
-              ) : (
-                <MapPanel map={map} isNarrow={isNarrow} />
-              )}
+              <MapPanel map={map} isNarrow={isNarrow} />
             </>
           )}
           {list && <BuildList list={list} isNarrow={isNarrow} hasDetailsBeside={!!details && view.isDetailsBeside} />}
@@ -107,7 +101,6 @@ function OpenDialog({ view }: { view: View }) {
   if (__SYNC__ && view.group) return <Group group={view.group} />;
   if (__SYNC__ && view.history) return <History history={view.history} />;
   if (view.save) return <Save save={view.save} />;
-  if (view.parts) return <Parts parts={view.parts} />;
   if (view.openPlan) return <OpenPlan openPlan={view.openPlan} />;
   return null;
 }

@@ -139,6 +139,23 @@
 .map .pin.mine::after {
   background: var(--accent);
 }
+/* Factories that aren't fully built. */
+.map .pin.planned::after,
+.map-key.is-planned i {
+  border: 3px solid var(--ink);
+  background: var(--tile);
+}
+.map .pin.planned.mine::after {
+  border-color: var(--accent);
+}
+.map .pin.offer {
+  max-width: none;
+  gap: 6px;
+  padding: 10px 14px 10px 10px;
+  background: var(--chip);
+  color: var(--chipInk);
+  white-space: nowrap;
+}
 .map .pin .clip {
   margin-left: 4px;
 }
@@ -174,7 +191,27 @@
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
-  pointer-events: none;
+}
+.map .road.faint,
+.map .road-line.faint {
+  opacity: 0.35;
+}
+.map .road:hover,
+.map .road:focus-visible {
+  z-index: 8;
+}
+.map .road-line {
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: stroke;
+}
+.map .road-line.is-short {
+  color: var(--accentInk);
+}
+.map .road.faint:hover,
+.map .road.faint:focus-visible,
+.map .road-line.faint:hover {
+  opacity: 1;
 }
 .map .spot,
 .side .num {
@@ -351,15 +388,46 @@
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+.side .part .lead {
+  margin-top: 0;
+}
+.side .wide {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+}
 /* Room for two lines, so that a change of speed moves nothing. */
 .side .mining {
   min-height: 2.8em;
 }
-.side .lead.held {
-  min-height: 63px;
+.side .miners {
+  margin-top: 10px;
 }
-.side .acts .all {
-  flex-basis: 100%;
+.side .miners summary {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.side .miners summary span:last-child {
+  flex: 1;
+  text-align: right;
+}
+.side .miners summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--soft);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.side .miners[open] summary::before {
+  transform: rotate(45deg);
+}
+.side .lead.held {
+  min-height: 42px;
 }
 .side .acts button:disabled,
 .tool:disabled {
@@ -441,4 +509,32 @@
 }
 .side .switch-row {
   min-height: 44px;
+}
+/* Nodes that another factory uses */
+.map .node.used .disc,
+.map-key:not(.is-planned) i {
+  outline: 2px dashed var(--ink);
+  outline-offset: 1px;
+}
+.map .node.used .speck {
+  background: var(--tile);
+  box-shadow:
+    inset 0 0 0 2.5px var(--c),
+    0 0 0 1.5px var(--tile);
+}
+.map .node.used[aria-pressed='true'] .disc {
+  outline-color: var(--accent);
+  box-shadow: var(--lift);
+}
+.map-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 3px;
+}
+.map-key i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--disc);
 }

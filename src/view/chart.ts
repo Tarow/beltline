@@ -4,9 +4,18 @@ import { itemIcon, itemName } from '../core/catalog';
 import { formatAmount } from '../core/format';
 import { TINY } from '../core/solver';
 import type { ItemId } from '../types';
-import { lanesText, machinesText, originText, overLimit, ownRate, shortageText, type ViewContext } from './context';
+import {
+  lanesText,
+  machinesText,
+  originText,
+  overLimit,
+  ownRate,
+  shortageText,
+  unitOf,
+  type ViewContext,
+} from './context';
 import { readersOf, saidOf } from './people';
-import { isBuilt, stepOf } from './progress';
+import { isBuilt, stepOf } from '../plan/progress';
 import { areConnected, type Stage } from './stage';
 
 export type CardState = 'held' | 'focused' | 'goal' | 'plain';
@@ -129,7 +138,7 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     return node.goal ? 'goal' : 'plain';
   };
   const step = stepOf(node);
-  const isDone = !!step && isBuilt(ctx, step);
+  const isDone = !!step && isBuilt(state.built, step);
   const lanes = Object.keys(node.ins)
     .map((k) => ({ k, text: lanesText(ctx, k, node.ins[k]) }))
     .filter((l) => l.text)
@@ -145,11 +154,12 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     x: stage.cards[id].x,
     y: stage.cards[id].y - CARD_HEIGHT / 2,
     rate,
+    unit: unitOf(id),
     note: describe(),
     isWarning: isLeftover || !!overLimit(ctx, id) || !!supply?.short,
     label: [
       itemName(id),
-      `${rate} a minute`,
+      `${rate} ${unitOf(id)}`,
       made && machinesText(made),
       ...lanes,
       shortage,

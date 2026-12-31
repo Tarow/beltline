@@ -5,7 +5,7 @@ import type { ItemId, Production } from '../../types';
 import { SPEEDS } from '../../plan/content';
 import { recipesFor } from '../../plan/recipesFor';
 import { minedText } from '../mining';
-import { shardsOf } from '../progress';
+import { shardsOf } from '../../plan/progress';
 import { label, pacedText, wholeAmount, type ViewContext } from '../context';
 
 /** Where the power goes, and how fast machines may run. */
@@ -68,18 +68,20 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
         ? 'Miners have their own speed, which you set on the map.'
         : 'Miners and extractors are added once the factory is on the map.',
     steps: [
-      ...steps.map(({ id, made }) => ({
-        ...label(id),
-        what: pacedText(made),
-        power: `${formatAmount(made.power)} MW`,
-        share: Math.max(2, Math.round((made.power / most) * 100)),
-        open: () => {
-          planner.focus.move();
-          planner.openDetails(id);
-          planner.focus.rescue();
-        },
-        load: made.power,
-      })),
+      ...steps
+        .filter(({ made }) => made.power)
+        .map(({ id, made }) => ({
+          ...label(id),
+          what: pacedText(made),
+          power: `${formatAmount(made.power)} MW`,
+          share: Math.max(2, Math.round((made.power / most) * 100)),
+          open: () => {
+            planner.focus.move();
+            planner.openDetails(id);
+            planner.focus.rescue();
+          },
+          load: made.power,
+        })),
       ...mined.map((m) => ({
         ...label(m.id),
         what: minedText(m),
@@ -87,7 +89,7 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
         share: Math.max(2, Math.round((m.power / most) * 100)),
         open: () => {
           planner.close();
-          planner.map.show();
+          planner.map.openFactory(state.planId);
         },
         load: m.power,
       })),

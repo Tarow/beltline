@@ -1,4 +1,4 @@
-import { hasKey, isRaw, itemIcon, itemName, sourceLabel } from '../core/catalog';
+import { hasKey, isRaw, itemIcon, itemName, POWER, sourceLabel } from '../core/catalog';
 import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, PlanNode, Production, Rates } from '../types';
@@ -7,7 +7,7 @@ import { isFluid } from '../core/catalog';
 import { layoutChart, type ChartLayout } from '../chart/layout';
 import { NARROW_WIDTH, type Derived, type Planner } from '../planner/Planner';
 import type { Supply } from '../planner/PlanNetwork';
-import { NOTICEABLE } from '../game/flows';
+import { NOTICEABLE } from '../plan/flows';
 import type { Tab } from '../planner/state';
 
 /** Wide enough for the details to sit beside the chart. */
@@ -40,14 +40,14 @@ export interface ViewContext extends Derived {
 }
 
 export function createContext(planner: Planner, derived: Derived): ViewContext {
-  const { state } = planner;
+  const state = planner.shown;
   const { solution } = derived;
   const { nodes, order } = solution;
   const width = state.width || 1440;
   const narrow = width < NARROW_WIDTH;
   const { tab } = planner;
   const known = (id: ItemId | null) => (id && hasKey(nodes, id) ? id : null);
-  const open = tab === 'map' || state.page ? null : known(state.open);
+  const open = state.page ? null : known(state.open);
 
   const uses: ViewContext['uses'] = {};
   const supplies: ViewContext['supplies'] = {};
@@ -109,6 +109,7 @@ export const isPartlyIn = ({ imports }: ViewContext, node: PlanNode) =>
 
 /** How many belts or pipes of the best kind the player has it takes, if one isn't enough. */
 export const lanesText = ({ state: { gear } }: Pick<ViewContext, 'state'>, id: ItemId, rate: number) => {
+  if (id === POWER) return '';
   const fluid = isFluid(id);
   const capacity = fluid ? PIPE_SPEEDS[gear.pipe - 1] : BELT_SPEEDS[gear.belt - 1];
   const lanes = capacity ? Math.ceil(rate / capacity - 1e-6) : 1;
@@ -127,6 +128,9 @@ export const machinesText = (made: Production) => {
 };
 /** The same with the speed, if someone has set it: "4 Constructors at 221%". */
 export const pacedText = (made: Production) => machinesText(made) + (isPlain(made) ? '' : ` at ${percent(made.clock)}`);
+export const unitOf = (id: ItemId) => (id === POWER ? 'MW' : 'a minute');
+/** "10 Motor", or "4,000 MW". */
+export const amountText = (id: ItemId, rate: number) => `${formatAmount(rate)} ${id === POWER ? 'MW' : itemName(id)}`;
 /** Picture and name, for lists of parts. */
 export const label = (id: ItemId) => ({ icon: itemIcon(id), name: itemName(id) });
 export const wholeAmount = (n: number) => formatAmount(Math.round(n));

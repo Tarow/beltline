@@ -7,9 +7,8 @@ export const MAX_PERSON_NAME = 24;
 export interface Presence {
   /** Nobody is told about plans from a link. */
   isAway: boolean;
-  /** The plan that is open. Null for the list of them. */
+  /** The plan that is open or selected on the map. Null for all of them. */
   plan: string | null;
-  /** The map is on screen, and not a list or the flowchart. */
   onMap: boolean;
   /** The part whose details are open. */
   part: ItemId | null;
@@ -31,15 +30,15 @@ const rounded = ({ x, y }: Point): Point => ({ x: Math.round(x), y: Math.round(y
 const NOWHERE: Presence = { isAway: false, plan: null, onMap: false, part: null, carried: null, pointer: null };
 
 /** What the others may see of what is on screen here. */
-export function presenceOf({ state, isOnMap, map }: Planner): Presence {
+export function presenceOf({ state, isOnMap, isPlanOpen, map }: Planner): Presence {
   const { page, shared, open, site, planId } = state;
-  if (shared || (page && page !== 'plans')) return { ...NOWHERE, isAway: true };
-  if (page) return NOWHERE;
+  if (shared || page === 'settings' || page === 'missing') return { ...NOWHERE, isAway: true };
+  if (page === 'plans') return NOWHERE;
   return {
     isAway: false,
-    plan: planId,
+    plan: isPlanOpen ? planId : null,
     onMap: isOnMap,
-    part: open,
+    part: isOnMap ? null : open,
     carried: site && map.isDragging && map.isCarrying ? rounded(site) : null,
     pointer: map.pointer && rounded(map.pointer),
   };

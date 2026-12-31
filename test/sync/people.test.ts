@@ -83,8 +83,8 @@ test('someone who was only gone themselves sees the others at once', async () =>
 test('a dropped factory stays where it is for the others', async () => {
   const { ada, ben, id } = await together();
   ben.planner.openPlan(id);
-  ben.planner.setState({ tab: 'map' });
-  ben.planner.change({ site: { x: 1000, y: 2000, auto: true } });
+  ben.planner.setState({ page: 'map', selected: true });
+  ben.planner.change({ site: { x: 1000, y: 2000 } });
   ben.planner.flush();
   ada.addPlan('Other');
   await soon(() => expect(ada.planner.network.find(id)?.at?.x).toBe(1000));
@@ -97,7 +97,7 @@ test('a dropped factory stays where it is for the others', async () => {
   const watch = setInterval(look, 5);
   const finish = ben.planner.beginDrag();
   Object.assign(ben.planner.map, { isDragging: true, cancelDrag: () => {} });
-  ben.planner.setState({ site: { x: 900, y: 1900, auto: true } });
+  ben.planner.setState({ site: { x: 900, y: 1900 } });
   await soon(() => expect(seen.at(-1)).toBe(900));
   Object.assign(ben.planner.map, { isDragging: false, cancelDrag: null });
   finish();

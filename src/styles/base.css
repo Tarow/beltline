@@ -154,7 +154,8 @@ body {
 .item-icon {
   display: block;
   flex: none;
-  background-image: url('../assets/sprite.webp');
+  /* The second one has what is drawn for the app, in places that are free in the first. */
+  background-image: url('../assets/sprite.webp'), url('../assets/ownIcons.svg');
   background-size: 1300% 1300%;
   filter: var(--art);
 }

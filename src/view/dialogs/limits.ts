@@ -1,4 +1,4 @@
-import { itemName } from '../../core/catalog';
+import { itemName, POWER } from '../../core/catalog';
 import { formatAmount, joinNames } from '../../core/format';
 import { scaleToSupply, type ScaleResult } from '../../core/optimizer';
 import type { Rates, Target } from '../../types';
@@ -97,8 +97,11 @@ function describe(result: ScaleResult | null) {
   if (!result) return 'Fill in what you have. Anything left empty counts as plenty.';
   const { to, by } = result;
   if (!to) return `There isn't enough ${by ? itemName(by) : 'raw material'} to make anything.`;
-  const products = joinNames(to.map((g) => `${exact(g.rate)} ${itemName(g.id)}`));
-  return `Enough for ${products} a minute.${by ? ` ${itemName(by)} runs out first.` : ''}`;
+  const isPower = (g: Target) => g.id === POWER;
+  const names = [...to.filter(isPower), ...to.filter((g) => !isPower(g))].map(
+    (g) => `${exact(g.rate)} ${isPower(g) ? 'MW' : itemName(g.id)}`,
+  );
+  return `Enough for ${joinNames(names)}${to.every(isPower) ? '' : ' a minute'}.${by ? ` ${itemName(by)} runs out first.` : ''}`;
 }
 
 /** Amounts that came from nodes on the map are not kept as limits, only what was typed over them. */

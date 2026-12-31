@@ -51,7 +51,7 @@ export class GroupHistory {
     );
   }
 
-  /** Makes the plans what they were. The save and what is unlocked stay as they are. */
+  /** Makes the plans what they were. What is unlocked stays as it is. */
   restore() {
     const { planner } = this;
     const { earlier } = planner.state.history;

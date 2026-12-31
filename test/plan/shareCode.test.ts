@@ -2,7 +2,7 @@ import { buildView } from '../../src/view';
 import { describe, expect, test } from 'vitest';
 import { RECIPE_BY_NAME } from '../../src/core/catalog';
 import { decode, encodePlan } from '../../src/plan/shareCode';
-import { decodePlan, detailsOf, gameWith, goal, newPlanner, plannerWith, shareWithOther, standing } from '../helpers';
+import { decodePlan, detailsOf, goal, newPlanner, plannerWith, shareWithOther } from '../helpers';
 
 /** Packs anything the way a link does, also what the planner itself would never write. */
 const pack = async (data: unknown) => {
@@ -21,7 +21,7 @@ describe('a shared plan', () => {
         preset,
         owned: { 'Cast Screws': 1, 'Pure Iron Ingot': 1, 'Wet Concrete': 1 },
         rec: preset === 'custom' ? { concrete: RECIPE_BY_NAME['Rubber Concrete'] } : {},
-        bring: { plastic: true },
+        bring: { plastic: [] },
         pos: { concrete: { x: 24, y: -36 } },
       });
       const receiver = await shareWithOther(sender);
@@ -31,10 +31,9 @@ describe('a shared plan', () => {
     },
   );
 
-  test('keeps its place on the map, its nodes and its miner', async () => {
-    const site = { x: 10, y: -20, auto: false };
-    const sender = newPlanner({ goals: [goal('screws', 900)], site, nodes: [3, 7], miner: 3 });
-    expect((await shareWithOther(sender)).state).toMatchObject({ site, nodes: [3, 7], miner: 3 });
+  test('keeps its miner, and leaves its place and nodes behind', async () => {
+    const sender = newPlanner({ goals: [goal('screws', 900)], site: { x: 10, y: -20 }, nodes: [3, 7], miner: 3 });
+    expect((await shareWithOther(sender)).state).toMatchObject({ site: null, nodes: [], miner: 3 });
   });
 
   test.each([
@@ -62,7 +61,7 @@ describe('a shared plan', () => {
       { id: 'y', name: 'Plates', goals: [goal('ironplate', 50)] },
     );
     const alone = await decodePlan(await encodePlan(sender.library.portable()));
-    expect(alone).toMatchObject({ bring: { ironplate: true }, speed: 2 });
+    expect(alone).toMatchObject({ bring: { ironplate: [] }, speed: 2 });
     expect(alone.have).toBeUndefined();
   });
 
@@ -112,7 +111,7 @@ describe('damaged and hostile links', () => {
   });
 });
 
-test('everything copied as text brings along what can be built, also without a save', async () => {
+test('everything copied as text brings along what can be built', async () => {
   const sender = plannerWith({ name: 'One', goals: [goal('wire', 1)] }, { name: 'Two', goals: [goal('cable', 1)] });
   sender.setState({ gear: { ...sender.state.gear, belt: 3, miner: 3 }, owned: { 'Cast Screws': 1 } });
   sender.flush();
@@ -121,15 +120,4 @@ test('everything copied as text brings along what can be built, also without a s
   await receiver.library.openText(sender.state.shareCode);
   expect(receiver.state.plans.map((p) => p.name)).toEqual(['One', 'Two']);
   expect(receiver.state).toMatchObject({ gear: { belt: 3, miner: 3 }, owned: { 'Cast Screws': 1 } });
-});
-
-test('everything copied as text can be opened again, also with a large save', async () => {
-  const sender = plannerWith({ name: 'One', goals: [goal('wire', 1)] });
-  const tracks = Array.from({ length: 26_000 }, (_, i) => Array.from({ length: 20 }, (_, j) => (i * j) % 9000));
-  sender.setGame(gameWith([standing('a', 'A')], { tracks }));
-  await sender.library.share(true);
-  const receiver = newPlanner();
-  await receiver.library.openText(sender.state.shareCode);
-  expect(receiver.state.openError).toBe('');
-  expect(receiver.state.game?.tracks).toHaveLength(26_000);
 });

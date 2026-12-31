@@ -1,4 +1,4 @@
-import { DEFAULT_RECIPE, isRaw, isUnpackaging, lockedIn, RECIPES_BY_ITEM } from './catalog';
+import { DEFAULT_RECIPE, isRaw, isUnpackaging, lockedIn, POWER, RECIPES_BY_ITEM } from './catalog';
 import { MAX_RATE } from './format';
 import { isBroughtIn, solve } from './solver';
 import type { Incoming, ItemId, Objective, PlanNode, Rates, RecipeChoice, Target, Unlocked } from '../types';
@@ -8,6 +8,8 @@ const MAX_PASSES = 8;
 /**
  * Finds the unlocked recipes that need the fewest machines, or the least raw material. Swaps one recipe at a time and
  * keeps what helps, until a whole pass changes nothing.
+ *
+ * @param fixed recipes to keep
  */
 export function findBestRecipes(
   goals: Target[],
@@ -15,8 +17,9 @@ export function findBestRecipes(
   owned: Unlocked,
   objective: Objective,
   maxClock = 1,
+  fixed: RecipeChoice = {},
 ) {
-  const recipes: RecipeChoice = {};
+  const recipes: RecipeChoice = { ...fixed };
   let current = solve(goals, recipes, imports, {}, maxClock);
   // A few parts only have an alternate recipe. Never start using one that isn't unlocked.
   const unavoidable = lockedIn(current, owned);
@@ -26,7 +29,8 @@ export function findBestRecipes(
       .slice()
       .reverse()
       .forEach((id) => {
-        if (!RECIPES_BY_ITEM[id] || isRaw(id) || !current.nodes[id]?.made) return;
+        // Another fuel would make it another power plant.
+        if (!RECIPES_BY_ITEM[id] || isRaw(id) || id === POWER || !current.nodes[id]?.made) return;
         RECIPES_BY_ITEM[id].forEach((recipe) => {
           if ((recipe.alt && !owned[recipe.name]) || isUnpackaging(recipe)) return;
           const before = recipes[id];

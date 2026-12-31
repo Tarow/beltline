@@ -130,7 +130,7 @@ export class Router {
     this.shown = address;
   }
   private isSamePlan(before: Route, now: Route | null) {
-    return !!now && 'id' in now && 'id' in before && now.id === before.id && now.group === before.group;
+    return now?.at === 'plan' && before.at === 'plan' && now.id === before.id && now.group === before.group;
   }
 
   private goBack(steps: number) {

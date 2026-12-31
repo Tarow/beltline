@@ -7,13 +7,13 @@ import type { ViewContext } from '../context';
 import type { Trade } from './trades';
 
 /** The best places for the plan on screen. */
-export function findSpots({ planner, state, nodeUse }: ViewContext, trades: Trade[]): Suggestion[] {
-  const { needs, claims } = nodeUse;
+export function findSpots({ planner, state, nodeUse, owners }: ViewContext, trades: Trade[]): Suggestion[] {
+  const { needs } = nodeUse;
   const { miner, minerSpeed, site: current } = state;
   if (!needs.length) return [];
   const connected = trades.flatMap(({ other }) => (other.at ? [{ x: other.at.x, y: other.at.y }] : []));
-  return planner.cache.get(['sites', needs, claims, miner, minerSpeed, current, connected], () =>
-    suggestSites({ needs, claims, miner, speed: minerSpeed, current, connected }),
+  return planner.cache.get(['sites', needs, owners, miner, minerSpeed, current, connected], () =>
+    suggestSites({ needs, owners, miner, speed: minerSpeed, current, connected }),
   );
 }
 
@@ -47,7 +47,7 @@ export function buildSpots(
         planner.map.glideTo(frame.fitFactory(s.at, s.nodes));
         planner.map.scrollIntoView();
       },
-      build: () => planner.map.place(s.at),
+      build: () => planner.map.place(s.at, s.nodes),
     };
   });
 }

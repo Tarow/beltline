@@ -22,13 +22,13 @@ describe('the app', () => {
   });
   afterEach(cleanup);
 
-  test('starts with the plan that was open last and its three tabs', async () => {
+  test('starts with the plan that was open last and its two tabs', async () => {
     expect(button('Flowchart')).toHaveProperty('ariaPressed', 'true');
     expect(button(/^Heavy Modular Frame, 4 a minute/)).toBeTruthy();
     await user.click(button('Build list'));
     expect(screen.getByRole('region', { name: 'Build list' })).toBeTruthy();
-    await user.click(button('Location'));
-    expect(screen.getByRole('region', { name: 'This factory on the map' })).toBeTruthy();
+    await user.click(button('Add to map'));
+    expect(screen.getByRole('heading', { name: 'Where to build?' })).toBeTruthy();
   });
 
   test('changes an amount by typing and with the buttons, and undoes it', async () => {
@@ -111,9 +111,10 @@ describe('the app', () => {
     await user.keyboard('{Escape}');
     await press(within(screen.getByRole('complementary', { name: 'Details' })).getByRole('button', { name: 'Close' }));
     await expect.poll(isLost, { message: 'after the details' }).toBe(false);
-    planner.map.show();
+    planner.map.openFactory('big');
     planner.map.place({ x: 0, y: 0 });
-    await press(await screen.findByRole('button', { name: 'Remove from the map' }));
+    await press(await screen.findByRole('button', { name: /^More for/ }));
+    await press(button('Take off the map'));
     await press(document.querySelector<HTMLElement>('.toast-action')!);
     expect(planner.state.site).not.toBeNull();
     await expect.poll(isLost, { message: 'after undoing on the map' }).toBe(false);
@@ -228,7 +229,7 @@ describe('the app', () => {
     const focused = () => document.activeElement?.textContent;
     await user.click(inNav('Plans'));
     await user.click(button(/^More for/));
-    await user.click(button('Copy'));
+    await user.click(button('Copy as quick plan'));
     await user.click(screen.getAllByRole('button', { name: /^More for/ })[1]);
     await user.click(button('Rename'));
     await user.keyboard('Steel works{Enter}');

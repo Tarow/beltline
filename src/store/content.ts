@@ -1,4 +1,3 @@
-import type { Game } from '../game/types';
 import type { SavedPlan } from '../plan/content';
 import type { Unlocked } from '../types';
 import { applyChanges, changesBetween, type RecordChange, type Records } from './fields';
@@ -9,7 +8,6 @@ export { isSame } from './fields';
 /** What several tabs or people can change at once. */
 export interface Content {
   plans: SavedPlan[];
-  game: Game | null;
 }
 /** The same as sets of records. What belongs to no plan is a single one. */
 export interface Sections {
@@ -20,15 +18,15 @@ export const SECTIONS = ['plans', 'info'] as const;
 /** The only record of `info`. */
 export const ALL = 'all';
 
-export const toSections = ({ plans, game }: Content): Sections => ({
+export const toSections = ({ plans }: Content): Sections => ({
   plans: Object.fromEntries(plans.map((p) => [p.id, p])),
-  info: { [ALL]: { order: plans.map((p) => p.id), ...(game ? { game } : {}) } },
+  info: { [ALL]: { order: plans.map((p) => p.id) } },
 });
 export const fromSections = ({ plans, info }: Sections): Content => {
-  const { order = [], game = null } = (info[ALL] ?? {}) as { order?: string[]; game?: Game | null };
+  const { order = [] } = (info[ALL] ?? {}) as { order?: string[] };
   // Someone else may have added a plan that the order doesn't know. Those come last.
   const ids = new Set([...order, ...Object.keys(plans).sort()]);
-  return { plans: [...ids].flatMap((id) => (Object.hasOwn(plans, id) ? [plans[id] as SavedPlan] : [])), game };
+  return { plans: [...ids].flatMap((id) => (Object.hasOwn(plans, id) ? [plans[id] as SavedPlan] : [])) };
 };
 
 export type ContentChanges = Record<(typeof SECTIONS)[number], Map<string, RecordChange>>;
@@ -70,5 +68,4 @@ export const mergeGear = (before: Gear, after: Gear, other: Gear): Gear => ({
   belt: before.belt === after.belt ? other.belt : after.belt,
   pipe: before.pipe === after.pipe ? other.pipe : after.pipe,
   miner: before.miner === after.miner ? other.miner : after.miner,
-  overlap: before.overlap === after.overlap ? other.overlap : after.overlap,
 });

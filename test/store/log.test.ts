@@ -6,7 +6,7 @@ import { addToLog, type LogEntry } from '../../src/store/log';
 import { emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
 import { NO_GEAR } from '../../src/store/Store';
 import type { GroupContent } from '../../src/store/shared';
-import { gameWith, goal } from '../helpers';
+import { goal } from '../helpers';
 
 const plan = (id: string, patch: Partial<SavedPlan> = {}): SavedPlan => ({
   id,
@@ -16,7 +16,7 @@ const plan = (id: string, patch: Partial<SavedPlan> = {}): SavedPlan => ({
 });
 const change = (doc: GroupDoc, patch: Partial<GroupContent>) => doc.write({ ...doc.read(), ...patch });
 const ada = { id: 'ada', name: 'Ada' };
-const rest = { game: null, owned: {}, gear: NO_GEAR };
+const rest = { owned: {}, gear: NO_GEAR };
 const entry = (patch: Partial<LogEntry> = {}): LogEntry => ({
   at: 0,
   by: 'Ada',
@@ -32,17 +32,15 @@ test('the history says who did what', () => {
   const doc = new GroupDoc(new Y.Doc(), () => ada);
   doc.write({ plans: [plan('a')], ...rest });
   change(doc, { plans: [plan('a'), plan('b')] });
-  const changed = plan('a', { site: { x: 1, y: 2, auto: true }, speed: 2, have: { ironore: 100 } });
+  const changed = plan('a', { site: { x: 1, y: 2 }, speed: 2, have: { ironore: 100 } });
   change(doc, { plans: [changed, plan('b')] });
-  change(doc, { gear: { belt: 3, pipe: 0, miner: 2, overlap: 0 } });
-  change(doc, { gear: { belt: 3, pipe: 0, miner: 2, overlap: 1 } });
-  change(doc, { game: gameWith([]) });
+  change(doc, { gear: { belt: 3, pipe: 0, miner: 2 } });
   change(doc, { plans: [changed] });
   expect(doc.log.read().map((e) => [e.by, e.what, e.name, e.fields.join(' ')])).toEqual([
     ['Ada', 'added', '', ''],
     ['Ada', 'added', 'B', ''],
     ['Ada', 'changed', 'A', 'at have speed'],
-    ['Ada', 'changed', '', 'gear overlap save'],
+    ['Ada', 'changed', '', 'gear'],
     ['Ada', 'removed', 'B', ''],
   ]);
 });
@@ -59,7 +57,7 @@ test('work on the same thing is one line, unless someone else was there in betwe
 test('undo, moving and deleting read like what they are', () => {
   const doc = new GroupDoc(new Y.Doc(), () => ada);
   doc.write({ plans: [plan('a')], ...rest });
-  const site = { x: 1, y: 2, auto: true };
+  const site = { x: 1, y: 2 };
   change(doc, { plans: [plan('a', { site })] });
   const arranged = [plan('a', { site, pos: { motor: { x: 1, y: 1 } } })];
   change(doc, { plans: arranged });

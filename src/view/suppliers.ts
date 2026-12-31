@@ -1,8 +1,8 @@
-import { DEFAULT_RECIPE } from '../core/catalog';
 import { ceilHundredths, formatAmount } from '../core/format';
-import { NOTICEABLE } from '../game/flows';
+import { NOTICEABLE } from '../plan/flows';
 import type { ItemId } from '../types';
 import { distance, formatDistance } from '../map/terrain';
+import { isProduct } from '../plan/content';
 import type { Factory } from '../planner/PlanNetwork';
 import { RATE_COLOR, type ViewContext } from './context';
 
@@ -12,7 +12,7 @@ export const visitFactory = (planner: ViewContext['planner'], factoryId: string,
   planner.focus.rescue();
 };
 
-/** The plans and factories a part can come from, with what each can make and has left. */
+/** The plans a part can come from, with what each can make and has left. */
 export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, need: number) {
   const { network, supply } = planner;
   const flows = network.flows();
@@ -22,11 +22,11 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
   const chosen = found?.suppliers ?? [];
   const short = found?.short ?? 0;
 
-  const describe = ({ id, at, running }: Factory) => {
+  const describe = ({ id, at }: Factory) => {
     const { make = {}, use = {} } = flows.party(id) ?? {};
     const taken = flows.taken(id, item, taker);
     return [
-      running && 'in your save',
+      !at && 'not on the map yet',
       here && at && formatDistance(distance(here, at)),
       `makes ${formatAmount(make[item] ?? 0)}`,
       use[item] > NOTICEABLE && `uses ${formatAmount(use[item])} itself`,
@@ -36,15 +36,17 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
       .join(', ');
   };
 
-  // The order only depends on what each has to spare, so choosing one moves nothing.
   const known = chosen.flatMap((s) => (s.factory ? [s.factory] : []));
+  const isEnough = (free: number) => free >= need - NOTICEABLE;
+  // Factories that have enough, other factories, then quick plans. Choosing one moves nothing.
+  const rank = ({ factory, free }: { factory: Factory; free: number }) => (!factory.at ? 2 : isEnough(free) ? 0 : 1);
   const rows = [...new Set([...known, ...supply.candidates(item)])]
     .map((factory) => ({ factory, free: flows.free(factory.id, item, taker) }))
-    .sort((a, b) => b.free - a.free)
+    .sort((a, b) => rank(a) - rank(b) || b.free - a.free)
     .map(({ factory, free }) => {
       const { id, name } = factory;
       const own = chosen.find((s) => s.id === id);
-      const isEnough = own ? !own.short : free >= need - NOTICEABLE;
+      const isGood = own ? !own.short : isEnough(free);
       const amount = `${formatAmount(free)} free`;
       const left = own && !own.short ? `${formatAmount(free - own.rate)} left` : '';
       const field = `take:${item}:${id}`;
@@ -52,8 +54,8 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
         id,
         name,
         about: describe(factory),
-        note: left || (free <= NOTICEABLE ? 'Nothing free' : isEnough ? amount : `Only ${amount}`),
-        color: isEnough ? RATE_COLOR.good : RATE_COLOR.bad,
+        note: left || (free <= NOTICEABLE ? 'Nothing free' : isGood ? amount : `Only ${amount}`),
+        color: isGood ? RATE_COLOR.good : RATE_COLOR.bad,
         isOn: !!own,
         pick: () => supply.toggleSource(item, id, need),
         /** How much of it comes from here. One that is alone gives whatever is needed. */
@@ -70,9 +72,9 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
   const options = [
     ...gone.map((s) => ({
       id: s.id,
-      name: 'One that is gone',
+      name: 'This source no longer exists',
       about: '',
-      note: 'Pick where it comes from now',
+      note: `${formatAmount(s.short)} short`,
       color: RATE_COLOR.bad,
       isOn: true,
       pick: () => supply.toggleSource(item, s.id, need),
@@ -84,13 +86,13 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
       : [
           {
             id: '',
-            name: 'Somewhere else',
+            name: 'Not decided',
             about: '',
-            note: 'None of these',
+            note: 'Pick a source later',
             color: RATE_COLOR.quiet,
             isOn: !chosen.length,
             pick: () => {
-              if (chosen.length) supply.setSource(item, true);
+              if (chosen.length) supply.setSources(item, []);
             },
             take: null,
           },
@@ -98,11 +100,12 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
   ];
 
   const lacking = chosen.find((s) => s.short && s.factory && supply.canOrderFrom(s.factory, item));
-  const missing = lacking ? flows.shortage(lacking.id, item) : 0;
+  // What a quick plan takes doesn't count for the others, but here it does.
+  const missing = lacking ? lacking.rate + flows.taken(lacking.id, item, taker) - flows.output(lacking.id, item) : 0;
   const open = chosen.length ? short : need;
   return {
     options,
-    none: isAlone ? `No other plan${state.game ? ' and no factory in your save' : ''} makes this yet.` : '',
+    none: isAlone ? 'Not decided. No other plan makes this yet.' : '',
     total: chosen.length
       ? {
           text: `${formatAmount(need - short)} of ${formatAmount(need)} covered`,
@@ -116,12 +119,9 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
             run: () => supply.orderMore(lacking.id, item, missing),
           }
         : null,
-    visits: known
-      .filter((f) => f.plan)
-      .slice(0, 3)
-      .map((f) => ({ text: `Open ${f.name}`, run: () => visitFactory(planner, f.id, item) })),
+    visits: known.slice(0, 3).map((f) => ({ text: `Open ${f.name}`, run: () => visitFactory(planner, f.id, item) })),
     start:
-      state.shared || open <= NOTICEABLE || !DEFAULT_RECIPE[item]
+      state.shared || open <= NOTICEABLE || !isProduct(item)
         ? null
         : {
             text: `New plan for ${formatAmount(ceilHundredths(open))} a minute`,

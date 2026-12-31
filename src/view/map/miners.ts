@@ -19,13 +19,11 @@ export const buildMiners = (
         },
       }))
     : null,
-  speeds: needs.length
-    ? SPEEDS.map((speed) => ({
-        name: `${speed * 100}%`,
-        isOn: speed === minerSpeed,
-        pick: () => {
-          if (speed !== minerSpeed) change({ minerSpeed: speed });
-        },
-      }))
-    : null,
+  speeds: SPEEDS.map((speed) => ({
+    name: `${speed * 100}%`,
+    isOn: speed === minerSpeed,
+    pick: () => {
+      if (speed !== minerSpeed) change({ minerSpeed: speed });
+    },
+  })),
 });

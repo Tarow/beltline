@@ -2,21 +2,17 @@ import { expect, test } from 'vitest';
 import { NODES } from '../../src/data/world';
 import { planMining } from '../../src/map/mining';
 import { nodeOutput } from '../../src/map/siting';
-import { isBuilt, remaining, stepText, toggleBuilt } from '../../src/view/progress';
+import { isBuilt, remaining, withBuilt } from '../../src/plan/progress';
+import { stepText } from '../../src/view/progress';
 import type { MinedItem } from '../../src/map/mining';
-import type { BuiltStep } from '../../src/plan/content';
-import type { ViewContext } from '../../src/view/context';
-import type { ItemId, MinerTier, Rates } from '../../src/types';
+import type { ItemId, MinerTier } from '../../src/types';
 
 const pickOf = (item: ItemId, purity: number, count: number, well = false) =>
   NODES.filter((n) => n.item === item && n.purity === purity && n.well === well)
     .slice(0, count)
     .map((n) => n.index);
-const plan = (item: ItemId, rate: number, nodes: number[], miner: MinerTier = 2, speed = 1) => {
-  const output: Rates = {};
-  nodes.forEach((i) => (output[item] = (output[item] ?? 0) + nodeOutput(NODES[i], miner, speed)));
-  return planMining({ needs: [{ id: item, rate }], nodes, output, claims: {}, miner, speed, water: 0 }).items[0];
-};
+const plan = (item: ItemId, rate: number, nodes: number[], miner: MinerTier = 2, speed = 1) =>
+  planMining({ needs: [{ id: item, rate }], nodes, miner, speed, water: 0 }).items[0];
 
 test('miners run as fast as the plan needs, and take power like the game says', () => {
   // Two normal nodes give 240, so 180 takes 75%.
@@ -58,7 +54,7 @@ test('without nodes, all are taken to be normal ones', () => {
 });
 
 test('water comes from extractors at any shore', () => {
-  const { items, power } = planMining({ needs: [], nodes: [], output: {}, claims: {}, miner: 2, speed: 2, water: 300 });
+  const { items, power } = planMining({ needs: [], nodes: [], miner: 2, speed: 2, water: 300 });
   expect(items[0]).toMatchObject({
     id: 'water',
     clock: 300 / 360,
@@ -73,12 +69,7 @@ test('even a tiny amount takes a miner', () => {
   expect(Number.isFinite(mined.clock)).toBe(true);
 });
 
-const tick = (mined: MinedItem) => {
-  let built: Record<ItemId, BuiltStep> = {};
-  const planner = { change: (patch: { built: typeof built }) => (built = patch.built) };
-  toggleBuilt({ planner, state: { built } } as unknown as ViewContext, mined);
-  return { state: { built } };
-};
+const tick = (mined: MinedItem) => withBuilt({}, [mined]);
 
 test('what stands is counted for each kind of machine', () => {
   const mined = (pressurizers: number, extractors: number, shards = 0): MinedItem => ({
@@ -110,23 +101,8 @@ test('extractors stay built when a well joins them, but another tier of miner do
   expect(remaining(ore, plan('ironore', 360, [], 3)).machines[0].count).toBe(2);
 });
 
-test('each well needs its own pressurizer', () => {
-  const [first] = pickOf('nitrogengas', 1, 1, true);
-  const isNear = (i: number) => Math.hypot(NODES[i].x - NODES[first].x, NODES[i].y - NODES[first].y) < 200;
-  const wells = NODES.filter((n) => n.item === 'nitrogengas').map((n) => n.index);
-  const [here, there] = [wells.filter(isNear), wells.filter((i) => !isNear(i))];
-  const state = tick(plan('nitrogengas', 60, here.slice(0, 2)));
-  expect(remaining(state, plan('nitrogengas', 60, here.slice(1, 3))).machines).toEqual([
-    { machine: 'Resource Well Extractor', count: 1 },
-  ]);
-  expect(remaining(state, plan('nitrogengas', 60, [here[0], there[0]])).machines).toEqual([
-    { machine: 'Resource Well Pressurizer', count: 1 },
-    { machine: 'Resource Well Extractor', count: 1 },
-  ]);
-});
-
 test('a better miner does for a weaker one, but only once', () => {
-  const state = { state: { built: { ironore: { machines: [{ machine: 'Miner Mk.3', count: 1, shards: 0 }] } } } };
+  const state = { ironore: { machines: [{ machine: 'Miner Mk.3', count: 1, shards: 0 }] } };
   const missing = (...machines: string[]) =>
     remaining(state, { id: 'ironore', machines: machines.map((machine) => ({ machine, count: 1, shards: 0 })) })
       .machines;

@@ -1,4 +1,4 @@
-import { DEFAULT_RECIPE, itemIcon, itemName } from '../core/catalog';
+import { DEFAULT_RECIPE, itemIcon, POWER } from '../core/catalog';
 import { countOf, formatAmount, nounFor, toRate } from '../core/format';
 import { solve } from '../core/solver';
 import type { Preset } from '../plan/content';
@@ -6,7 +6,7 @@ import { paceWith } from '../plan/recipesFor';
 import type { Solution } from '../types';
 import type { Alert } from './alerts';
 import { generatorsFor } from './fuel';
-import { label, wholeAmount, type ViewContext } from './context';
+import { amountText, label, wholeAmount, type ViewContext } from './context';
 import { buildCommonSettings } from './settings';
 
 const WAYS: [Preset, string][] = [
@@ -68,8 +68,8 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     toggle: () => planner.setState({ setupOpen: !state.setupOpen }),
     summary: {
       icons: goals.slice(0, 3).map((g) => itemIcon(g.id)),
-      text: targets.map((g) => `${formatAmount(g.rate)} ${itemName(g.id)}`).join(', '),
-      note: alerts[0]?.text ?? `${countOf(solution.machines, 'machine')}, ${power} MW`,
+      text: targets.map((g) => amountText(g.id, g.rate)).join(', '),
+      note: alerts[0]?.text ?? `${countOf(solution.machines, 'machine')}, uses ${power} MW`,
       isAlert: !!alerts.length,
     },
     goals: goals.map((g, i) => {
@@ -80,6 +80,8 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
         icon,
         name,
         powers: generatorsFor(ctx, g.id)?.short ?? '',
+        unit: g.id === POWER ? 'MW' : '/min',
+        amountLabel: `${name} ${g.id === POWER ? 'in MW' : 'a minute'}`,
         text: state.draft?.index === i ? state.draft.text : g.text,
         atMin: rate <= 1,
         type: (text: string) => planner.typeAmount(i, text),

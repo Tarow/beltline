@@ -240,6 +240,26 @@
 }
 
 /* Plans */
+.plan-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plan-section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 4px 0 6px;
+}
+.plan-section-title h2 {
+  font-size: 16px;
+}
+.show-all {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 500;
+}
 .plan-list {
   padding: 8px;
   border-radius: 16px;
@@ -270,10 +290,24 @@
   border-radius: 12px;
   padding: 8px 12px;
 }
+.plan-open.is-line {
+  min-height: 48px;
+  padding: 4px 12px;
+}
+.plan-row .add-to-map {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-weight: 500;
+}
 .plan-icons {
   flex: none;
   width: 84px;
   display: flex;
+}
+.is-line .plan-icons {
+  width: 60px;
 }
 .is-narrow .plan-icons {
   width: auto;
@@ -405,4 +439,96 @@
   width: 1px;
   height: 1px;
   opacity: 0;
+}
+.file-button.is-busy {
+  opacity: 0.55;
+  cursor: progress;
+}
+.dialog-page code {
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--ink);
+}
+.save-info > p + p {
+  margin-top: 10px;
+}
+
+/* Factories in a save */
+.found-settings {
+  margin: 0 24px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.found-settings button {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.found {
+  padding: 0 24px 12px;
+}
+.found-all {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.found-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.found-row .option {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  align-items: center;
+  box-shadow: none;
+}
+.found-row > .filled {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.found-icons {
+  flex: none;
+  width: 72px;
+  display: flex;
+}
+.found-plan {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+}
+.found-plan + .found-plan {
+  border-top: 1px solid var(--line);
+}
+.found-plan .name-field {
+  width: 100%;
+  margin: 0 0 6px;
+}
+.found-plan summary {
+  min-height: 28px;
+  cursor: pointer;
+}
+.found-plan ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.found-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 24px 20px;
+  border-top: 1px solid var(--line);
+}
+.found-acts button {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 600;
 }

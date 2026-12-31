@@ -8,7 +8,6 @@ import { DEFAULT_RECIPE, RECIPE_BY_NAME, RECIPES_BY_ITEM } from '../../src/core/
 import { ITEMS } from '../../src/data/recipes';
 import { NODES } from '../../src/data/world';
 import {
-  deletePlan,
   detailsOf,
   expectSaneView,
   goal,
@@ -92,18 +91,15 @@ describe('belts that are too full', () => {
   test('are marked with how many it takes', () => {
     const planner = plannerWith({ name: 'x', goals: [goal('ironplate', 100)] });
     expect(lanes(planner), 'not before the player says what belts there are').toEqual([]);
-    planner.setState({ gear: { belt: 1, pipe: 0, miner: 2, overlap: 0 } });
+    planner.setState({ gear: { belt: 1, pipe: 0, miner: 2 } });
     expect(lanes(planner)).toEqual(['3 belts', '3 belts']);
-    planner.setState({ gear: { belt: 3, pipe: 0, miner: 2, overlap: 0 } });
+    planner.setState({ gear: { belt: 3, pipe: 0, miner: 2 } });
     expect(lanes(planner)).toEqual([]);
   });
 
   test('are marked when only the part before the branches is', () => {
     // 1,275 iron ore and 1,340 screws.
-    expect(lanes(newPlanner({ ...BIG_PLAN, gear: { belt: 6, pipe: 0, miner: 2, overlap: 0 } }))).toEqual([
-      '2 belts',
-      '2 belts',
-    ]);
+    expect(lanes(newPlanner({ ...BIG_PLAN, gear: { belt: 6, pipe: 0, miner: 2 } }))).toEqual(['2 belts', '2 belts']);
   });
 });
 
@@ -154,88 +150,23 @@ describe('the build list', () => {
     const oreOf = (planner: Planner) => listOf(planner).sources.find((s) => s.name === 'Iron Ore')!;
     const iron = (rate: number) => ({ goals: [goal('ironingot', rate)] });
 
-    test('are kept when the plan grows', () => {
-      const planner = plannerWith({ name: 'x', ...iron(60), site: { x: 3275, y: -1501, auto: true } });
-      const [node] = (listOf(planner), planner.state.nodes);
-      toggle(planner, 'Iron Ore');
-      planner.change(iron(75));
-      expect(oreOf(planner)).toMatchObject({ isBuilt: false, what: '1 of 2 Miners Mk.2 built' });
-      expect(planner.state.nodes).toContain(node);
-    });
-    test('are left behind when the plan moves, and undo brings them back', () => {
-      const planner = plannerWith({ name: 'x', ...iron(60), site: { x: 3275, y: -1501, auto: true } });
-      toggle(planner, 'Iron Ore');
-      planner.map.place({ x: 0, y: 0 });
-      expect(oreOf(planner).isBuilt).toBe(false);
-      planner.undo();
-      expect(oreOf(planner).isBuilt).toBe(true);
-    });
-    test('keep their node when the plan makes less for a while, also if another plan shares it', () => {
-      const plan = (rate: number, x: number, nodes: number[]) => ({
-        name: '',
-        goals: [goal('cateriumingot', rate)],
-        site: { x, y: -1000, auto: true },
-        nodes,
-        built: { cateriumore: { machines: [{ machine: 'Miner Mk.2', count: 6, shards: 0, nodes }] } },
-      });
-      const planner = plannerWith(plan(270, -88, [17, 19, 22, 23, 24, 26]), plan(290, -68, [18, 26, 27, 28, 29, 30]));
-      const isDone = () => listOf(planner).sources[0].isBuilt;
-      const make = (rate: number) => {
-        planner.change({ goals: [goal('cateriumingot', rate)] });
-        planner.derive();
-        planner.flush();
-      };
-      expect(isDone()).toBe(true);
-      make(81);
-      make(270);
-      expect(isDone()).toBe(true);
-      make(81);
-      planner.undo();
-      expect(isDone()).toBe(true);
-    });
-    test('do not count on other nodes', () => {
-      const planner = plannerWith({ name: 'x', ...iron(60), site: { x: 0, y: 0, auto: false }, nodes: [209] });
+    test('count wherever they are, and more are missing when the plan grows', () => {
+      const planner = plannerWith({ name: 'x', ...iron(60), site: { x: 3275, y: -1501 }, nodes: [209] });
       toggle(planner, 'Iron Ore');
       expect(oreOf(planner).isBuilt).toBe(true);
       planner.change({ nodes: [210] });
-      expect(oreOf(planner)).toMatchObject({ isBuilt: false, what: '1 Miner Mk.2 at 50%' });
-      planner.change({ nodes: [209, 210] });
-      expect(oreOf(planner).what).toBe('1 of 2 Miners Mk.2 built');
-    });
-    test('are kept when another plan makes room or takes from the same node', () => {
-      const { x, y } = NODES[201];
-      const site = { x: x + 60, y: y + 60, auto: true };
-      const planner = plannerWith({ name: 'Other', ...iron(480), site }, { name: 'Mine', ...iron(200), site });
-      const [other, mine] = planner.state.plans.map((p) => p.id);
-      planner.openPlan(other);
-      planner.derive();
-      planner.openPlan(mine);
-      toggle(planner, 'Iron Ore');
-      const { nodes } = planner.state;
-      deletePlan(planner, other);
-      planner.openPlan(mine);
-      expect(oreOf(planner).isBuilt).toBe(true);
-      planner.library.add([{ name: 'New', ...iron(20), site: { ...site, auto: false }, nodes: [nodes[0]] }]);
-      planner.openPlan(mine);
-      expect(oreOf(planner).isBuilt).toBe(true);
-      planner.flush();
-      expect(planner.state.nodes).toEqual(nodes);
-    });
-    test.each([2, 3])('are where the plan was first placed, even if a Mk.%i was ticked before', (miner) => {
-      const planner = plannerWith({ name: 'x', ...iron(60), miner });
-      toggle(planner, 'Iron Ore');
-      planner.change({ miner: 2 });
-      planner.map.place({ x: 3275, y: -1501 });
       expect(oreOf(planner).isBuilt).toBe(true);
       planner.map.place({ x: 0, y: 0 });
-      expect(oreOf(planner).isBuilt).toBe(false);
+      expect(oreOf(planner).isBuilt).toBe(true);
+      planner.change({ nodes: [209, 210] });
+      expect(oreOf(planner)).toMatchObject({ isBuilt: false, what: '1 of 2 Miners Mk.2 built' });
     });
     test('only bring along the power shards that are in them', () => {
       const [a, b, c] = NODES.filter((n) => n.item === 'ironore' && n.purity === 1).map((n) => n.index);
-      const fast = { ...iron(600), minerSpeed: 2.5, site: { x: 0, y: 0, auto: false }, nodes: [a, b] };
+      const fast = { ...iron(600), minerSpeed: 2.5, site: { x: 0, y: 0 }, nodes: [a, b] };
       const planner = plannerWith({ name: 'x', ...fast });
       toggle(planner, 'Iron Ore');
-      planner.change({ nodes: [a, c] });
+      planner.change({ ...iron(900), nodes: [a, b, c] });
       expect(carried(planner)['Power Shard']).toBe('3');
     });
     test('do for a weaker one as well', () => {
@@ -285,134 +216,6 @@ describe('the build list', () => {
     expect(carried(planner)).toEqual({ 'Power Shard': '6' });
     toggleAll(planner);
     expect(listOf(planner).carry.summary).toBe('Nothing left');
-  });
-});
-
-describe('the list of plans', () => {
-  const listOf = (planner: Planner) => buildView(planner).plans!;
-  const choicesOf = (planner: Planner, row: number) => listOf(planner).rows[row].more;
-  const choose = (planner: Planner, row: number, name: string) =>
-    choicesOf(planner, row)
-      .find((c) => c.name === name)!
-      .run();
-
-  test('a deleted plan comes back in its place', () => {
-    const planner = plannerWith(
-      { name: 'A', goals: [goal('wire', 1)] },
-      { name: 'B', goals: [goal('cable', 1)] },
-      { name: 'C', goals: [goal('motor', 1)] },
-    );
-    const names = () => planner.state.plans.map((p) => p.name);
-    planner.openPage('plans');
-    choose(planner, 1, 'Delete');
-    expect(planner.state.page).toBe('plans');
-    expect(names()).toEqual(['A', 'C']);
-    listOf(planner).deleted!.undo();
-    expect(names()).toEqual(['A', 'B', 'C']);
-  });
-
-  test('a deleted plan can still come back after a look at another one, but not in another group', () => {
-    const planner = plannerWith({ name: 'A', goals: [goal('wire', 1)] }, { name: 'B', goals: [goal('cable', 1)] });
-    planner.openPage('plans');
-    choose(planner, 1, 'Delete');
-    planner.openPlan(planner.state.plans[0].id);
-    planner.openPage('plans');
-    listOf(planner).deleted!.undo();
-    expect(planner.state.plans.map((p) => p.name)).toEqual(['A', 'B']);
-
-    choose(planner, 1, 'Delete');
-    const { plan } = planner.state.deleted!;
-    const data = planner.store.load();
-    planner.write({ ...data, plans: [...data.plans, plan] });
-    expect(listOf(planner).deleted, 'someone else brought it back').toBeNull();
-
-    choose(planner, 1, 'Delete');
-    planner.openGroup(null);
-    expect(listOf(planner).deleted).toBeNull();
-  });
-
-  test('a copy stands next to the original, without its place on the map or what is built', () => {
-    const planner = plannerWith(
-      { name: 'A', goals: [goal('wire', 1)], site: { x: 0, y: 0, auto: true } },
-      { name: 'B', goals: [goal('cable', 1)] },
-    );
-    planner.change({ built: { wire: { machines: [{ machine: 'Constructor', count: 1, shards: 0 }] } } });
-    planner.openPage('plans');
-    choose(planner, 0, 'Copy');
-    expect(planner.state.plans.map((p) => [p.name, !!p.site])).toEqual([
-      ['A', true],
-      ['A copy', false],
-      ['B', false],
-    ]);
-    expect(planner.state.plans.map((p) => Object.keys(p.built))).toEqual([['wire'], [], []]);
-  });
-
-  test('nothing is added once the last plan was deleted, also when plans come back', () => {
-    const storage = new MemoryStorage();
-    const planner = newPlanner({}, storage);
-    const names = () => planner.store.load().plans.map((p) => p.name);
-    planner.library.add([{ name: 'A', goals: [goal('wire', 1)] }]);
-    planner.openPage('plans');
-    choose(planner, 0, 'Delete');
-    listOf(planner).deleted!.undo();
-    planner.setState({ dark: true });
-    planner.flush();
-    planner.openPage('settings');
-    planner.openPage('plans');
-    expect(names()).toEqual(['A']);
-    expect(planner.store.load().dark).toBe(true);
-
-    choose(planner, 0, 'Delete');
-    newPlanner({}, storage).library.add([{ name: 'From another tab', goals: [goal('cable', 1)] }]);
-    planner.followStore();
-    planner.openPage('plans');
-    expect(names()).toEqual(['From another tab']);
-  });
-
-  test('the last plan can be deleted, and nothing takes its place', () => {
-    const storage = new MemoryStorage();
-    const planner = newPlanner({}, storage);
-    planner.library.add([{ name: 'A', goals: [goal('wire', 1)] }]);
-    planner.openPage('plans');
-    choose(planner, 0, 'Delete');
-    const expectNone = (p: typeof planner) => {
-      expect(p.state).toMatchObject({ page: 'plans', plans: [] });
-      expect(buildView(p).plans!.first, 'asks what to make').not.toBeNull();
-    };
-    expectNone(planner);
-
-    planner.openPage('settings');
-    planner.setState({ dark: true });
-    planner.openPage('plans');
-    expectNone(planner);
-    const reopened = newPlanner({}, storage);
-    expect(reopened.state.dark).toBe(true);
-    expectNone(reopened);
-  });
-
-  test('deleting the last plan can be undone, and a new one can follow', () => {
-    const planner = plannerWith({ name: 'A', goals: [goal('wire', 1)] });
-    planner.openPage('plans');
-    choose(planner, 0, 'Delete');
-    buildView(planner).plans!.deleted!.undo();
-    expect(planner.state.plans.map((p) => p.name)).toEqual(['A']);
-    choose(planner, 0, 'Delete');
-    planner.library.start('cable');
-    expect(planner.state.plans.map((p) => p.goals[0].id)).toEqual(['cable']);
-    expect(planner.state.page).toBeNull();
-  });
-
-  test('renaming works for the open plan and for another one', () => {
-    const planner = plannerWith({ name: 'A', goals: [goal('wire', 1)] }, { name: 'B', goals: [goal('cable', 1)] });
-    planner.openPage('plans');
-    [0, 1].forEach((i) => {
-      choose(planner, i, 'Rename');
-      listOf(planner).typeName(`  New ${i} `);
-      listOf(planner).finishRenaming();
-    });
-    planner.flush();
-    expect(planner.store.load().plans.map((p) => p.name)).toEqual(['New 0', 'New 1']);
-    expect(planner.planName).toBe('New 0');
   });
 });
 
@@ -487,7 +290,7 @@ test('random recipe mixes never break the page', () => {
     );
     const planner = newPlanner({ width: pick([375, 1000, 1440]), height: 800 });
     planner.visit({ goals: [goal(pick(makeable), 5)], rec, preset: 'custom' });
-    planner.setState({ open: pick(Object.keys(ITEMS)), tab: pick(['flow', 'list', 'map']) });
+    planner.setState({ open: pick(Object.keys(ITEMS)), tab: pick(['flow', 'list']) });
     expectSaneView(planner);
   }
 }, 30_000);
@@ -502,7 +305,7 @@ test('on a phone, the settings of a plan fold when another one opens', () => {
 test.each([
   { what: 'the miner', patch: { miner: 3 as const }, before: { miner: 2 } },
   { what: 'the speed of miners', patch: { minerSpeed: 2 }, before: { minerSpeed: 1 } },
-  { what: 'the place', patch: { site: { x: 0, y: 0, auto: false }, nodes: [] }, before: { site: null } },
+  { what: 'the place', patch: { site: { x: 0, y: 0 }, nodes: [] }, before: { site: null } },
 ])('undo takes back $what, also after another tab changed the plan', ({ patch, before }) => {
   const storage = new MemoryStorage();
   const planner = newPlanner({}, storage);
@@ -590,7 +393,7 @@ test('the open card stays in sight when the chart is laid out again', () => {
   };
   detailsOf(planner, 'reinforcedironplate');
   expect(top()).toBeGreaterThanOrEqual(16);
-  planner.change({ bring: { reinforcedironplate: true } });
+  planner.change({ bring: { reinforcedironplate: [] } });
   expect(top()).toBeGreaterThanOrEqual(16);
 });
 
@@ -601,8 +404,8 @@ test('the buttons keep an amount within what can be planned', () => {
 });
 
 test('a note that offers to undo goes away with the next drag, which is another step', () => {
-  const planner = plannerWith({ name: 'A', goals: [goal('wire', 10)], site: { x: 0, y: 0, auto: true } });
-  planner.map.clearPlace();
+  const planner = plannerWith({ name: 'A', goals: [goal('wire', 10)], site: { x: 0, y: 0 } });
+  planner.library.takeOffMap(planner.state.planId, 'A');
   expect(planner.state.toast?.action).toBeTruthy();
   planner.beginDrag()({ pos: { wire: { x: 100, y: 100 } } });
   expect(planner.state.toast).toBeNull();

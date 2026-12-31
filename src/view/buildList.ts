@@ -1,21 +1,22 @@
-import { itemIcon, itemName } from '../core/catalog';
+import { itemIcon, itemName, POWER } from '../core/catalog';
 import { countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, Rates } from '../types';
 import type { MinedItem, Machines } from '../map/mining';
 import { BUILD_COSTS, STACK_SIZES } from '../data/buildCosts';
 import type { PlannerState } from '../planner/state';
-import { label, lanesText, originText, pacedText, overLimit, shortageText, type ViewContext } from './context';
+import { label, lanesText, originText, pacedText, overLimit, shortageText, unitOf, type ViewContext } from './context';
 import { minedText, nodeLacks } from './mining';
 import { readersOf, saidOf } from './people';
-import { isBuilt, remaining, shardsOf, stepOf, stepText, toggleBuilt, type Step } from './progress';
+import { isBuilt, remaining, shardsOf, stepOf, withBuilt, type Step } from '../plan/progress';
+import { stepText, toggleBuilt } from './progress';
 
 const SHARD = 'powershard';
 
 /** The checklist for building the factory in the game. */
 export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => void) {
-  const { state, solution, nodes, layout, narrow, open, mining } = ctx;
-  // From the ore on. In one column of the chart, what is brought in comes before what is made.
+  const { planner, state, solution, nodes, layout, narrow, open, mining } = ctx;
+  // From the ore on. In one column of the chart, what is imported comes before what is made.
   const inOrder = solution.order
     .slice()
     .sort((a, b) => layout.column[a] - layout.column[b] || Number(!!nodes[a].made) - Number(!!nodes[b].made));
@@ -24,7 +25,7 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
   const minedBy = new Map(mining.items.map((m) => [m.id, m]));
   const mined = sources.flatMap((id) => minedBy.get(id) ?? []);
   const all = [...mined, ...steps];
-  const done = all.filter((step) => isBuilt(ctx, step)).length;
+  const done = all.filter((step) => isBuilt(state.built, step)).length;
   const total = all.length;
 
   /** Raw materials can be dug up here and come in as well. */
@@ -32,19 +33,20 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
   return {
     doneText: `${done} of ${total} built`,
     donePercent: total ? Math.round((done / total) * 100) : 0,
+    buildAll: done < total ? () => planner.change({ built: withBuilt(state.built, all) }) : null,
     carry: buildCarryList(ctx, mined, all),
-    sourcesTitle: sources.some((id) => state.bring[id]) ? 'Mine or bring in first' : 'Mine first',
+    sourcesTitle: sources.some((id) => state.bring[id]) ? 'Mine or import first' : 'Mine first',
     sources: sources.map((id) => {
       const machines = minedBy.get(id);
       const over = overLimit(ctx, id);
       return {
         ...label(id),
         rate: `${formatAmount(nodes[id].made ? nodes[id].brought : nodes[id].rate + extra(id))}/min`,
-        what: machines ? stepText(ctx, machines, minedText(machines)) : originText(ctx, id),
+        what: machines ? stepText(state.built, machines, minedText(machines)) : originText(ctx, id),
         shortage: over
           ? `${formatAmount(over)} more than you have`
           : shortageText(ctx, id) || nodeShortageText(ctx, id),
-        isBuilt: !!machines && isBuilt(ctx, machines),
+        isBuilt: !!machines && isBuilt(state.built, machines),
         readers: readersOf(ctx, id),
         saidReaders: saidOf(readersOf(ctx, id)),
         toggle: machines ? () => toggleBuilt(ctx, machines) : null,
@@ -57,9 +59,9 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
       const shards = made.shards ? `, ${countOf(made.shards, 'shard')} each` : '';
       return {
         ...label(id),
-        rate: `${formatAmount(nodes[id].rate)}${narrow ? '/min' : ' a minute'}`,
-        what: stepText(ctx, step, pacedText(made) + shards),
-        isBuilt: isBuilt(ctx, step),
+        rate: `${formatAmount(nodes[id].rate)}${narrow && id !== POWER ? '/min' : ` ${unitOf(id)}`}`,
+        what: stepText(state.built, step, pacedText(made) + shards),
+        isBuilt: isBuilt(state.built, step),
         isOpen: open === id,
         readers: readersOf(ctx, id),
         saidReaders: saidOf(readersOf(ctx, id)),
@@ -78,11 +80,8 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
 
 /** What to do when the nodes on the map give too little. */
 const nodeShortageText = (ctx: ViewContext, id: ItemId) => {
-  const { state, nodeUse } = ctx;
-  const lack = nodeLacks(nodeUse).find((l) => l.id === id);
-  if (!lack) return '';
-  const why = state.site?.auto ? 'not enough free nodes' : 'select more nodes';
-  return `${formatAmount(lack.rate)} short, ${why}`;
+  const lack = nodeLacks(ctx.nodeUse).find((l) => l.id === id);
+  return lack ? `${formatAmount(lack.rate)} short, select more nodes` : '';
 };
 
 const addTo = (total: Rates, item: ItemId, amount: number) => {
@@ -110,7 +109,7 @@ function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: Step[]) {
   const { planner, state } = ctx;
   const onlyNext = state.carryView === 'next';
   const left = steps
-    .map((step) => ({ step, ...remaining(ctx, step) }))
+    .map((step) => ({ step, ...remaining(state.built, step) }))
     .filter(({ machines, shards }) => machines.length || shards);
   const need = partsFor(onlyNext ? left.slice(0, 1) : left);
   // Ordered by what the whole plan takes, and finished parts stay listed, so ticking a step moves nothing.
@@ -124,7 +123,7 @@ function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: Step[]) {
     if (!left.length) return 'Everything for this plan is in place.';
     const extra = 'Belts, pipes and power poles are extra.';
     if (onlyNext) return `${purposeOf(left[0].step, left[0].machines)} ${extra}`;
-    const isGuess = mined.some((m) => m.isEstimate && !isBuilt(ctx, m));
+    const isGuess = mined.some((m) => m.isEstimate && !isBuilt(state.built, m));
     if (!isGuess) return extra;
     return state.site
       ? `Where no node is selected, miners are counted for normal ones. ${extra}`

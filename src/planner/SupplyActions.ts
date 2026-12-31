@@ -1,14 +1,14 @@
-import { DEFAULT_RECIPE, hasKey, itemName } from '../core/catalog';
+import { itemName } from '../core/catalog';
 import { ceilHundredths, floorHundredths, formatAmount, MAX_RATE, parseAmount } from '../core/format';
 import { solve } from '../core/solver';
-import { NOTICEABLE } from '../game/flows';
+import { NOTICEABLE } from '../plan/flows';
 import type { ItemId, Source } from '../types';
 import { distance } from '../map/terrain';
 import {
   emptyPlan,
+  isProduct,
   newId,
   packPlan,
-  sourcesIn,
   suppliersIn,
   withMore,
   withSources,
@@ -26,7 +26,7 @@ const textOf = (goals: Goal[], item: ItemId) => goals.find((g) => g.id === item)
 /** What a source is set to while someone fills in amounts. */
 type Portion = Source & { rate: number };
 
-/** Getting parts for the plan on screen from other plans, and from factories that stand already. */
+/** Getting parts for the plan on screen from other plans. */
 export class SupplyActions {
   constructor(private readonly planner: Planner) {}
 
@@ -44,12 +44,9 @@ export class SupplyActions {
     return network.factories().filter((f) => f.id !== this.taker && this.flows.output(f.id, item) > NOTICEABLE);
   }
 
-  /** @param sources factories, `true` for somewhere else, or `false` to make it here */
-  setSources(item: ItemId, sources: Source[] | boolean) {
+  /** @param sources none for not decided, or null to make it here */
+  setSources(item: ItemId, sources: Source[] | null) {
     this.planner.change(withSources(this.planner.state, item, sources));
-  }
-  setSource(item: ItemId, from: string | boolean) {
-    this.setSources(item, typeof from === 'string' ? [{ from }] : from);
   }
 
   /** What each source gives now, as far as it has it. The ones that give nothing are left out. */
@@ -87,7 +84,7 @@ export class SupplyActions {
     this.setSources(item, [...others.map((s) => (s === most ? { from: s.from } : s)), { from, rate: share }]);
   }
   private sourceOf(item: ItemId, from: string): Source {
-    const rate = sourcesIn(this.planner.state, item).find((s) => s.from === from)?.rate;
+    const rate = this.planner.state.bring[item]?.find((s) => s.from === from)?.rate;
     return rate ? { from, rate } : { from };
   }
 
@@ -146,26 +143,19 @@ export class SupplyActions {
     );
   }
 
-  /**
-   * Switches between making a part here and bringing it in. Starts with as few factories as cover it, those nearby
-   * first.
-   */
+  /** Switches between making a part here and importing it. */
   toggle(item: ItemId, need: number) {
     const { bring } = this.planner.state;
-    this.setSources(item, bring[item] ? false : this.suggest(item, need));
+    this.setSources(item, bring[item] ? null : this.suggest(item, need));
   }
-  private suggest(item: ItemId, need: number): Source[] | true {
+  /** The nearest factory that covers it alone, or else a quick plan. None if that would take several. */
+  private suggest(item: ItemId, need: number): Source[] {
     const { site } = this.planner.state;
-    const known = this.candidates(item)
-      .map((f) => ({ from: f.id, at: f.at, free: floorHundredths(this.flows.free(f.id, item, this.taker)) }))
-      .filter((f) => f.free > NOTICEABLE)
-      .sort((a, b) => b.free - a.free);
-    let sum = 0;
-    const count = known.findIndex((f) => (sum += f.free) >= need - NOTICEABLE) + 1;
-    if (!count) return true;
-    const away = ({ at }: Pick<Factory, 'at'>) => (site && at ? distance(site, at) : Infinity);
-    const chosen = known.slice(0, count).sort((a, b) => (away(a) < away(b) ? -1 : 1));
-    return chosen.map(({ from, free }, i) => (i < count - 1 ? { from, rate: free } : { from }));
+    const away = ({ at }: Factory) => (!at ? Infinity : site ? distance(site, at) : 0);
+    const [nearest] = this.candidates(item)
+      .filter((f) => this.flows.free(f.id, item, this.taker) >= need - NOTICEABLE)
+      .sort((a, b) => (away(a) < away(b) ? -1 : 1));
+    return nearest ? [{ from: nearest.id }] : [];
   }
 
   /** Starts a plan that makes just what is missing, in the same way and already linked. What is on screen stays open. */
@@ -196,9 +186,9 @@ export class SupplyActions {
     planner.settle();
   }
 
-  /** Whether another plan can be told to make more from here. What stands already can't. */
-  canOrderFrom({ plan, targets }: Factory, item: ItemId) {
-    return !!plan && hasKey(DEFAULT_RECIPE, item) && !targets.some((g) => g.id === item && g.rate >= MAX_RATE);
+  /** Whether another plan can be told to make more from here. */
+  canOrderFrom({ targets }: Factory, item: ItemId) {
+    return isProduct(item) && !targets.some((g) => g.id === item && g.rate >= MAX_RATE);
   }
 
   /** What a plan has left of a part. It would use that up before it makes more. */

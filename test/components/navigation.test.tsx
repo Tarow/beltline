@@ -12,7 +12,6 @@ const plan = (id: string, name: string) => ({ id, name, ...packPlan(emptyPlan([{
 const saved = {
   cur: 'rods',
   plans: [plan('rods', 'Rods'), plan('more', 'More rods')],
-  game: null,
 };
 
 let planner: Planner;
@@ -60,13 +59,39 @@ test('every view has an address, and back and forward go through them', async ()
 
 test.each([
   ['#/settings', { page: 'settings' }],
-  ['#/plans/more/location', { page: null, planId: 'more', tab: 'map' }],
+  ['#/map', { page: 'map', selected: false }],
+  ['#/map/more', { page: 'map', selected: true, planId: 'more' }],
   ['#/plans/more/list', { page: null, planId: 'more', tab: 'list' }],
   ['#/plans/more/flowchart?part=ironingot', { planId: 'more', open: 'ironingot' }],
 ])('%s opens that view', async (address, state) => {
   start(address);
   await waitFor(() => expect(planner.state).toMatchObject(state));
   await at(address);
+});
+
+test('from a plan to the map and back, each factory that is selected is one step', async () => {
+  start('#/plans/rods/flowchart');
+  await user.click(await screen.findByRole('button', { name: 'Add to map' }));
+  await at('#/map/rods');
+  expect(document.title).toBe('Rods - Beltline');
+  planner.map.openFactory('more');
+  await at('#/map/more');
+  await user.click(inNav('Map'));
+  await at('#/map');
+  expect(document.title).toBe('Map - Beltline');
+  back();
+  await at('#/map/more');
+  await waitFor(() => expect(planner.state).toMatchObject({ page: 'map', selected: true, planId: 'more' }));
+  back();
+  await at('#/map/rods');
+  back();
+  await at('#/plans/rods/flowchart');
+  await waitFor(() => expect(planner.state.page).toBeNull());
+});
+
+test('a factory on the map that is gone says so', async () => {
+  start('#/map/gone');
+  expect(await screen.findByRole('heading', { name: "This isn't here" })).toBeTruthy();
 });
 
 test('back closes the details of a part, and then a dialog, before it leaves the view', async () => {
@@ -175,11 +200,11 @@ describe('the main navigation', () => {
   test('is the same everywhere and says which place is open', async () => {
     start('#/plans/rods/list');
     const names = () => within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link');
-    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'Settings']);
+    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'Map', 'Settings']);
     expect(inNav('Plans').getAttribute('aria-current')).toBe('page');
     await user.click(inNav('Settings'));
     await at('#/settings');
-    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'Settings']);
+    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'Map', 'Settings']);
     expect(inNav('Plans').getAttribute('aria-current')).toBeNull();
     expect(inNav('Settings').getAttribute('aria-current')).toBe('page');
     back();
@@ -200,9 +225,9 @@ describe('the main navigation', () => {
     start('#/plans');
     const more = screen.getByRole('button', { name: 'More for Rods' });
     await user.click(more);
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy as quick plan' })).toBeTruthy();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy as quick plan' })).toBeNull();
     expect(document.activeElement).toBe(more);
   });
 });

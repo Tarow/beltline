@@ -1,4 +1,4 @@
-import { DEFAULT_RECIPE } from '../core/catalog';
+import { DEFAULT_RECIPE, POWER } from '../core/catalog';
 import { findBestRecipes } from '../core/optimizer';
 import type { ItemId, Pace, RecipeChoice, Target, Unlocked } from '../types';
 import { type PlanContent, incomingOf } from './content';
@@ -15,8 +15,15 @@ export const paceWith = (after: RecipeChoice, before: RecipeChoice, pace: Pace):
   return Object.fromEntries(Object.entries(pace).filter(([id]) => recipeOf(after, id) === recipeOf(before, id)));
 };
 
+/** The fuel for power, which stays whatever the rest is made with. */
+export const fuelOf = (rec: RecipeChoice): RecipeChoice => (rec[POWER] ? { [POWER]: rec[POWER] } : {});
+/** Whether someone mixed these recipes by hand. A fuel alone is no mix. */
+export const isMix = (rec: RecipeChoice) => Object.keys(rec).some((id) => id !== POWER);
+
 /** The recipes a plan is made with. The automatic choices depend on what the player has unlocked. */
 export const recipesFor = (plan: Choices, targets: Target[], owned: Unlocked): RecipeChoice => {
   if (plan.preset === 'custom') return plan.rec;
-  return plan.preset === 'standard' ? {} : findBestRecipes(targets, incomingOf(plan), owned, plan.preset, plan.speed);
+  const fuel = fuelOf(plan.rec);
+  if (plan.preset === 'standard') return fuel;
+  return findBestRecipes(targets, incomingOf(plan), owned, plan.preset, plan.speed, fuel);
 };

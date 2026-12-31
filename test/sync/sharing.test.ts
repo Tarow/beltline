@@ -8,7 +8,7 @@ import { buildCompany } from '../../src/view/people';
 import { buildPlans } from '../../src/view/plans';
 import { buildGroup } from '../../src/view/dialogs/group';
 import { NODES } from '../../src/data/world';
-import { gameWith, goal, minerOn, nodesFor, planById, standing } from '../helpers';
+import { goal, planById } from '../helpers';
 import { FULL_PAUSE_MS, RETRY_MS } from '../../src/sync/Room';
 import { person, roomOf, server, soon, startServer, together } from './people';
 
@@ -46,22 +46,6 @@ test('undo only takes back your own changes', async () => {
   ada.planner.flush();
   await soon(() => expect(planById(ben.planner, id).speed ?? 1).toBe(1));
   [ada, ben].forEach((p) => expect(p.plans).toEqual(['Iron works', 'Refinery']));
-});
-
-test('a save that one of them uploads is there for everyone, with the nodes it uses', async () => {
-  const { ada, ben, id } = await together();
-  const [node] = nodesFor('ironore', 1);
-  const mine = standing('mine', 'Mine', { running: { groups: [], mining: [minerOn(node)], generators: [] } });
-  ada.planner.setGame(gameWith([mine]));
-  await soon(() => expect(ben.planner.state.game?.factories.map((f) => f.name)).toEqual(['Mine']));
-  ben.planner.openPlan(id);
-  expect(ben.planner.claims[node]).toMatchObject({ names: ['Mine'] });
-  const { game } = ben.planner.state;
-  ada.addPlan('Refinery');
-  await soon(() => expect(ben.plans).toHaveLength(2));
-  expect(ben.planner.state.game, 'is not read again for every change').toBe(game);
-  ben.planner.setGame(null);
-  await soon(() => expect(ada.planner.state.game).toBeNull());
 });
 
 test('what is changed without a connection reaches the others later, also after loading the page again', async () => {
@@ -105,7 +89,7 @@ test('your own plans stay apart from the shared ones', async () => {
 test('sharing moves your plans to the server', async () => {
   const { ada } = await together();
   const stored = JSON.parse(ada.storage.getItem(STORAGE_KEY)!) as StoredData;
-  expect(stored).toMatchObject({ plans: [], game: null });
+  expect(stored).toMatchObject({ plans: [] });
 });
 
 test('the list of plans says so when someone is cut off', async () => {
@@ -153,8 +137,8 @@ test('a copy goes next to your own plans', async () => {
   const { ben } = await together();
   await ben.sharing.switchTo(null);
   ben.addPlan('Secret base');
-  const gear: Gear = { belt: 5, pipe: 2, miner: 3, overlap: 1 };
-  ben.planner.setGame(null, {}, gear);
+  const gear: Gear = { belt: 5, pipe: 2, miner: 3 };
+  ben.planner.takeSettings({}, gear);
   await ben.sharing.switchTo(ben.sharing.groups[0].id);
   ben.sharing.leave(true);
   expect(ben.plans).toEqual(['Secret base', 'Smelter']);
@@ -261,34 +245,11 @@ test('undo leaves the recipes alone that someone else unlocked', async () => {
   await soon(() => expect(planById(ben.planner, id).speed ?? 1).toBe(1));
   expect(ada.planner.store.load().owned).toEqual({ 'Cast Screws': 1 });
 
-  const undoImport = ada.planner.setGame(gameWith([]), { 'Cast Screws': 1, 'Steel Screws': 1 });
+  const undoImport = ada.planner.takeSettings({ 'Cast Screws': 1, 'Steel Screws': 1 }, ada.planner.state.gear);
   await soon(() => expect(ben.planner.state.owned).toHaveProperty('Steel Screws'));
   await unlock('Iron Wire');
   undoImport();
   expect(ada.planner.store.load().owned).toEqual({ 'Cast Screws': 1, 'Iron Wire': 1 });
-});
-
-test('undo still works after a look at the list when a friend made room for nearer nodes', async () => {
-  const { ada, ben, id } = await together();
-  const { x, y } = NODES[nodesFor('copperore', 1)[0]];
-  const site = { x, y, auto: true };
-  ada.planner.openPlan(id);
-  const first = ben.addPlan('First');
-  ben.planner.change({ goals: [goal('cable', 3000)], site });
-  ben.planner.derive();
-  ben.planner.flush();
-  await soon(() => expect(planById(ada.planner, first)?.site).toBeTruthy());
-  ada.planner.change({ site, goals: [goal('cable', 100)] });
-  ada.planner.derive();
-  ada.planner.flush();
-  const { nodes } = ada.planner.state;
-  ben.remove(first);
-  await soon(() => expect(ada.plans).toEqual(['Smelter']));
-  ada.planner.derive();
-  expect(ada.planner.state.nodes).not.toEqual(nodes);
-  ada.planner.openPage('plans');
-  ada.planner.openPlan(id);
-  expect(ada.planner.canUndo).toBe(true);
 });
 
 test('a backup file keeps the plans it had when they are shared, and the dialog says that it stops there', async () => {
@@ -340,6 +301,19 @@ test('a copy of shared plans goes into the backup file right away', async () => 
   expect(update).toHaveBeenCalled();
 });
 
+/** Adds plans that take a lot of room. Returns how to take them away again. */
+function addMany({ planner }: Awaited<ReturnType<typeof person>>, count: number) {
+  const data = planner.store.load();
+  const [plan] = data.plans;
+  const nodes = NODES.map((n) => n.index);
+  const many = Array.from({ length: count }, (_, i) => ({ ...plan, id: `many${i}`, site: { x: 0, y: 0 }, nodes }));
+  planner.write({ ...data, plans: [...data.plans, ...many] });
+  return () => {
+    const now = planner.store.load();
+    planner.write({ ...now, plans: now.plans.filter((p) => !p.id.startsWith('many')) });
+  };
+}
+
 test('a group that got too large goes on once it fits again', async () => {
   await server.close();
   await startServer(undefined, 30_000);
@@ -347,9 +321,7 @@ test('a group that got too large goes on once it fits again', async () => {
   await soon(() => expect(ada.sharing.people).toHaveLength(1));
   // Their view of him is far ahead of a new connection.
   for (let i = 0; i < 60; i++) roomOf(ben).people.sendAgain();
-  const undo = ben.planner.setGame(
-    gameWith([standing('a', 'A')], { tracks: [Array.from({ length: 20_000 }, (_, i) => i)] }),
-  );
+  const undo = addMany(ben, 25);
   await soon(() => expect(ben.sharing.open?.connection).toBe('full'));
   undo();
   ben.addPlan('Refinery');
@@ -363,8 +335,7 @@ test('a new link ends the wait for room, so it does not break the new connection
   await server.close();
   await startServer(undefined, 30_000);
   const { ada } = await together();
-  const tracks = [Array.from({ length: 20_000 }, (_, i) => i)];
-  const undo = ada.planner.setGame(gameWith([standing('a', 'A')], { tracks }));
+  const undo = addMany(ada, 25);
   await soon(() => expect(ada.sharing.open?.connection).toBe('full'));
   undo();
   const reconnect = vi.spyOn(roomOf(ada), 'reconnect');
@@ -381,12 +352,11 @@ test('whoever did not fit goes on after someone else has made room', async () =>
   await server.close();
   await startServer(undefined, 45_000);
   const { ada, ben } = await together();
-  const large = (length: number) => gameWith([standing('a', 'A')], { tracks: [Array.from({ length }, (_, i) => i)] });
-  ada.planner.setGame(large(6000));
-  await soon(() => expect(ben.planner.state.game).not.toBeNull());
+  const removeMany = addMany(ada, 10);
+  await soon(() => expect(ben.plans).toHaveLength(11));
   for (let i = 0; i < 60; i++) ben.addPlan(`Plan ${i}`);
   await soon(() => expect(ben.sharing.open?.connection).toBe('full'));
-  ada.planner.setGame(null);
+  removeMany();
   ada.addPlan('Refinery');
   await vi.waitFor(() => expect(ben.plans).toContain('Refinery'), { timeout: 9000 });
   await soon(() => expect(ada.plans).toHaveLength(62));

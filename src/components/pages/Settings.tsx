@@ -1,8 +1,8 @@
 import type { Part } from '../../view';
-import { ChoiceGroup, SwitchTrack } from '../ui/controls';
+import { ChoiceGroup } from '../ui/controls';
 
 export function Settings({ settings }: { settings: Part<'settings'> }) {
-  const { game, reserve, themes, backup, save } = settings;
+  const { game, themes, backup, save } = settings;
   return (
     <div class="page">
       <section class="page-card float" aria-label="Your game">
@@ -14,20 +14,6 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
             <span class="soft small nowrap">{setting.value}</span>
           </button>
         ))}
-        <button
-          type="button"
-          class="ghost setting"
-          onClick={reserve.toggle}
-          role="switch"
-          aria-checked={reserve.isOn}
-          aria-describedby="reserve-about"
-        >
-          <span>Plans reserve their nodes</span>
-          <SwitchTrack isOn={reserve.isOn} />
-        </button>
-        <p class="soft small" id="reserve-about">
-          {reserve.about}
-        </p>
       </section>
       <section class="page-card float split is-row" aria-label="Appearance">
         <h2>Appearance</h2>

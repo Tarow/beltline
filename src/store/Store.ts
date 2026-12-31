@@ -2,9 +2,7 @@ import { cleanUnlocked } from '../core/catalog';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
 import type { MinerTier, Unlocked } from '../types';
 import { cleanPlan, DEFAULT_MINER, type SavedPlan } from '../plan/content';
-import { cleanGame } from '../game/clean';
 import { mergeContent, mergeGear, mergeUnlocked } from './content';
-import type { Game } from '../game/types';
 import type { SharedPlans } from './shared';
 
 export const STORAGE_KEY = 'beltline';
@@ -17,30 +15,25 @@ export interface Gear {
   pipe: number;
   /** What new plans start with. Each plan then has its own. */
   miner: MinerTier;
-  /** 1 when plans may use the same nodes, 0 when they keep off each other's. */
-  overlap: number;
 }
-export const NO_GEAR: Gear = { belt: 0, pipe: 0, miner: DEFAULT_MINER, overlap: 0 };
+export const NO_GEAR: Gear = { belt: 0, pipe: 0, miner: DEFAULT_MINER };
 /** What counts for all plans. */
 export type Settings = Pick<StoredData, 'owned' | 'gear' | 'dark'>;
 export interface StoredData {
   /** The plan that was open last. Null in a browser that never had one. */
   cur: string | null;
   plans: SavedPlan[];
-  /** What the last save said. Null until someone uploads one. */
-  game: Game | null;
   owned: Unlocked;
   /** Null follows the system. */
   dark: boolean | null;
   gear: Gear;
 }
-const NOTHING: StoredData = { cur: null, plans: [], game: null, owned: {}, dark: null, gear: NO_GEAR };
+const NOTHING: StoredData = { cur: null, plans: [], owned: {}, dark: null, gear: NO_GEAR };
 
 export const cleanGear = (gear?: Partial<Gear>): Gear => ({
   belt: Number.isInteger(gear?.belt) && BELT_SPEEDS[gear!.belt! - 1] ? gear!.belt! : 0,
   pipe: Number.isInteger(gear?.pipe) && PIPE_SPEEDS[gear!.pipe! - 1] ? gear!.pipe! : 0,
   miner: gear?.miner === 1 || gear?.miner === 3 ? gear.miner : DEFAULT_MINER,
-  overlap: gear?.overlap === 1 ? 1 : 0,
 });
 
 /** Null when the browser doesn't allow it, such as in some private windows. */
@@ -62,7 +55,6 @@ function parse(text: string): StoredData | null {
     return {
       cur: typeof data.cur === 'string' ? data.cur : null,
       plans,
-      game: cleanGame(data.game),
       owned: cleanUnlocked(data.owned),
       dark: typeof data.dark === 'boolean' ? data.dark : null,
       gear: cleanGear(data.gear),
@@ -86,13 +78,13 @@ export const mergeStored = (before: StoredData, after: StoredData, other: Stored
 });
 
 /**
- * All plans and the last save, kept in the browser's local storage. Reads it again every time, because another tab may have
- * changed it. What it returns is never changed in place.
+ * All plans, kept in the browser's local storage. Reads it again every time, because another tab may have changed it. What
+ * it returns is never changed in place.
  */
 export class Store {
   /** What could not be written. As long as this is set, it counts together with what another tab has stored since. */
   private unsaved: StoredData | null = null;
-  /** The text that was read last and what it says, because checking a whole save takes a while. */
+  /** The text that was read last and what it says, because checking many plans takes a while. */
   private known: { text: string; data: StoredData | null } | null = null;
   /** The text found in storage if it could not be read. A copy is kept under `DAMAGED_KEY`. */
   damaged: string | null = null;
@@ -134,10 +126,10 @@ export class Store {
       this.saveOwn(data);
       return;
     }
-    const { plans, game, owned, gear } = data;
-    this.shared.write({ plans, game, owned, gear });
+    const { plans, owned, gear } = data;
+    this.shared.write({ plans, owned, gear });
     const own = this.own();
-    this.saveOwn({ ...data, plans: own.plans, game: own.game, owned: own.owned, gear: own.gear });
+    this.saveOwn({ ...data, plans: own.plans, owned: own.owned, gear: own.gear });
   }
   saveOwn(data: StoredData) {
     const text = JSON.stringify(data);

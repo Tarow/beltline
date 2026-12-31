@@ -5,7 +5,7 @@ import type { ItemId } from '../types';
 
 /** Name, position in the sprite sheet, and 1 if it is a fluid. */
 type ItemRow = [name: string, sprite: number, fluid: 0 | 1];
-/** Position in the sprite sheet, and power draw in MW. 0 means that the recipe decides it. */
+/** Position in the sprite sheet, and power draw in MW. 0 means that the recipe decides it, or that it is a generator. */
 type MachineRow = [sprite: number, power: number];
 type RecipeRow = [
   name: string,
@@ -124,6 +124,7 @@ export const ITEMS: Record<ItemId, ItemRow> = {
   plutoniumwaste: ['Plutonium Waste', 113, 0],
   polymerresin: ['Polymer Resin', 114, 0],
   portableminer: ['Portable Miner', 0, 0],
+  power: ['Power', 163, 0],
   powershard: ['Power Shard', 32, 0],
   pressureconversioncube: ['Pressure Conversion Cube', 115, 0],
   pulsenobelisk: ['Pulse Nobelisk', 87, 0],
@@ -173,6 +174,10 @@ export const ITEMS: Record<ItemId, ItemRow> = {
   yellowpowerslug: ['Yellow Power Slug', 34, 0],
 };
 export const MACHINES: Record<string, MachineRow> = {
+  'Biomass Burner': [163, 0],
+  'Coal-Powered Generator': [163, 0],
+  'Fuel-Powered Generator': [163, 0],
+  'Nuclear Power Plant': [163, 0],
   Constructor: [25, 4],
   'Quantum Encoder': [116, 0],
   Manufacturer: [73, 55],

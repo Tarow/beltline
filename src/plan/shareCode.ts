@@ -3,7 +3,8 @@ import { isUsablePlan, type StoredPlan, type UncheckedPlan } from './content';
 
 /**
  * Plans as a short text that fits in a link: compact JSON, deflated, in URL-safe base64. In a link it sits after the #,
- * a part of the address that browsers never send to a server.
+ * a part of the address that browsers never send to a server. The place on the map isn't in it, because that belongs to
+ * the world of whoever made it.
  */
 export const LINK_TOKEN = 'plan=';
 /** As much as a browser can store, so any backup can be read again. */
@@ -59,15 +60,12 @@ const compact = (plan: Shareable) => ({
   // Rounded up, so that rounding never asks for one more machine.
   e: orUndefined(mapValues(plan.pace, (v) => Math.min(MAX_CLOCK, Math.ceil(v * 1e4 - 1e-6) / 1e4))),
   x: orUndefined(mapValues(plan.pos, (p) => [p.x, p.y])),
-  w: plan.site ? [plan.site.x, plan.site.y, plan.site.auto ? 1 : 0, plan.nodes] : undefined,
   k: plan.miner,
   f: plan.minerSpeed,
 });
 
 const expand = (data: unknown): UncheckedPlan => {
   const t = asRecord(data);
-  const [x, y, auto, nodes] = asList(t.w);
-  const site = t.w ? { site: { x, y, auto: !!auto }, nodes } : {};
   return {
     name: t.n,
     goals: asList(t.g).map((goal) => {
@@ -76,7 +74,7 @@ const expand = (data: unknown): UncheckedPlan => {
     }),
     preset: t.m || 'standard',
     rec: t.r,
-    bring: Object.fromEntries(asList(t.b).map((item) => [String(item), true])),
+    bring: Object.fromEntries(asList(t.b).map((item) => [String(item), []])),
     partly: t.a,
     speed: t.s,
     pace: t.e,
@@ -86,7 +84,6 @@ const expand = (data: unknown): UncheckedPlan => {
     }),
     miner: t.k,
     minerSpeed: t.f,
-    ...site,
   };
 };
 

@@ -1,7 +1,7 @@
-import { CATEGORIES, categoryOf, DEFAULT_RECIPE, itemName } from '../../core/catalog';
+import { CATEGORIES, categoryOf, itemName } from '../../core/catalog';
 import { parseAmount } from '../../core/format';
 import type { ItemId } from '../../types';
-import { firstGoal } from '../../plan/content';
+import { firstGoal, PRODUCTS } from '../../plan/content';
 import { label, type ViewContext } from '../context';
 
 /** For picking a product, for this plan or for a new one. */
@@ -13,7 +13,7 @@ export function buildPicker(ctx: ViewContext, picking = ctx.state.picking) {
   const current = isNewPlan ? undefined : used[picking];
   const pick = (id: ItemId, amount?: number) => {
     if (isNewPlan) {
-      planner.library.start(id, amount);
+      planner.library.start(id, amount, state.newAt);
       planner.close();
       return;
     }
@@ -26,8 +26,9 @@ export function buildPicker(ctx: ViewContext, picking = ctx.state.picking) {
     planner.setState({ open: null, hover: null, view: null });
     planner.close();
   };
-  const ids = Object.keys(DEFAULT_RECIPE).filter((id) => id === current || !used.includes(id));
-  const title = isNewPlan ? 'First product of the new plan' : current ? 'Change product' : 'Add a product';
+  const ids = PRODUCTS.filter((id) => id === current || !used.includes(id));
+  const newTitle = state.newAt ? 'What to make here' : 'First product of the new plan';
+  const title = isNewPlan ? newTitle : current ? 'Change product' : 'Add a product';
   return buildSearch(ctx, title, ids, pick, used);
 }
 

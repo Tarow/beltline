@@ -55,15 +55,7 @@ export class FakeSave {
     );
   }
   get parsed(): ParsedSave {
-    return {
-      header: { sessionName: 'Test world', saveDateTime: '1766000000000' },
-      levels: { a: { objects: this.objects } },
-    };
+    return { levels: { a: { objects: this.objects } } };
   }
 }
 export const ref = (pathName: string) => ({ levelName: 'Level', pathName });
-/** Busy for this part of the last five minutes. */
-export const busy = (part: number) => ({
-  mLastProductivityMeasurementDuration: 300,
-  mLastProductivityMeasurementProduceDuration: 300 * part,
-});

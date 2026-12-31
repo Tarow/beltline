@@ -4,7 +4,6 @@ import {
   cleanName,
   newId,
   packPlan,
-  sourcesIn,
   unpackPlan,
   withSources,
   type PlanContent,
@@ -48,8 +47,7 @@ const shapeOf = (content: PlanContent, name: string) =>
     },
   ]);
 const progressOf = ({ built, pos }: PlanContent) => textOf([built, pos]);
-const placeOf = ({ site, nodes, miner, minerSpeed }: PlanContent) =>
-  site ? textOf([site, site.auto ? 0 : nodes, miner, minerSpeed]) : '';
+const placeOf = ({ site, miner, minerSpeed }: PlanContent) => (site ? textOf([site, miner, minerSpeed]) : '');
 
 function factsOf<T extends UncheckedPlan>(plans: T[]): Facts<T>[] {
   const facts = plans.map((plan) => {
@@ -68,7 +66,7 @@ function factsOf<T extends UncheckedPlan>(plans: T[]): Facts<T>[] {
   });
   facts.forEach((f) =>
     Object.keys(f.content.bring).forEach((item) => {
-      const [first] = sourcesIn(f.content, item);
+      const [first] = f.content.bring[item];
       const supplier = first && facts.find((x) => x.plan.id === first.from);
       f.suppliers[item] = supplier ? supplier.shape + supplier.place : '';
     }),
@@ -105,16 +103,8 @@ function findTwins(theirs: Facts<UncheckedPlan>[], ours: Facts<SavedPlan>[]) {
   return twins;
 }
 
-/**
- * Adds plans from a file to the ones already here. Nothing is replaced, and what is here already is skipped.
- *
- * @param factories ids that a plan may go on taking parts from
- */
-export function mergePlans(
-  existing: SavedPlan[],
-  incoming: UncheckedPlan[],
-  factories: ReadonlySet<unknown> = new Set(),
-): MergeResult {
+/** Adds plans from a file to the ones already here. Nothing is replaced, and what is here already is skipped. */
+export function mergePlans(existing: SavedPlan[], incoming: UncheckedPlan[]): MergeResult {
   const theirs = factsOf(incoming);
   const twins = findTwins(theirs, factsOf(existing));
   const newIds = new Map<unknown, string>();
@@ -123,18 +113,18 @@ export function mergePlans(
     if (a.plan.id) newIds.set(a.plan.id, id);
   });
 
-  const busyNodes = new Set(existing.flatMap((p) => p.nodes));
+  // A node belongs to one factory, and what is here already goes first.
+  const usedNodes = new Set(existing.flatMap((p) => p.nodes));
+  const freeOf = (nodes: number[]) => nodes.filter((n) => !usedNodes.has(n));
   const added = theirs
     .filter((a) => !twins.has(a))
     .map((a): SavedPlan => {
       const id = newIds.get(a.plan.id) ?? newId();
-      const stored = packPlan(a.content);
-      // Nodes that follow the pin are chosen again anyway, so they never push out a factory that is already here.
-      if (stored.site?.auto && stored.nodes.some((n) => busyNodes.has(n))) stored.nodes = [];
+      const stored = packPlan({ ...a.content, nodes: freeOf(a.content.nodes) });
       // Links between the new plans follow their new ids. A link to anything else means nothing here.
       Object.keys(stored.bring).forEach((item) => {
-        const sources = sourcesIn(stored, item).flatMap((s) => {
-          const from = newIds.get(s.from) ?? (factories.has(s.from) ? s.from : id);
+        const sources = stored.bring[item].flatMap((s) => {
+          const from = newIds.get(s.from) ?? id;
           return from === id ? [] : [{ ...s, from }];
         });
         Object.assign(stored, withSources(stored, item, sources));
@@ -143,13 +133,13 @@ export function mergePlans(
     });
 
   const updates = new Map<string, SavedPlan>();
-  const isHere = (id: string) => factories.has(id) || existing.some((p) => p.id === id);
+  const isHere = (id: string) => existing.some((p) => p.id === id);
   twins.forEach((ours, a) => {
     const plan = { ...ours.plan };
     let changed = false;
     if (a.place && !ours.place) {
       const { site, nodes, miner, minerSpeed } = a.content;
-      Object.assign(plan, { site, nodes, miner, minerSpeed });
+      Object.assign(plan, { site, nodes: freeOf(nodes), miner, minerSpeed });
       changed = true;
     }
     if (Object.keys(a.content.built).length && !Object.keys(plan.built).length) {
@@ -158,8 +148,8 @@ export function mergePlans(
     }
     // A link to a plan that was deleted here works again once the file brings that plan back.
     Object.keys(a.content.bring).forEach((item) => {
-      const mine = sourcesIn(plan, item);
-      const back = sourcesIn(a.content, item)
+      const mine = plan.bring[item] ?? [];
+      const back = a.content.bring[item]
         .flatMap((s) => newIds.get(s.from) ?? [])
         .filter((target) => !mine.some((s) => s.from === target));
       if (!back.length || mine.every((s) => isHere(s.from))) return;

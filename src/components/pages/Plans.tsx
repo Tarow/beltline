@@ -1,9 +1,11 @@
+import type { ComponentChildren } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { Item, Part } from '../../view';
 import { MAX_NAME } from '../../plan/content';
 import { PanelContext } from '../PanelContext';
 import { ProductList, ProductSearch } from '../Products';
 import { textOf } from '../ui/events';
+import { SearchField } from '../ui/fields';
 import { Icon } from '../ui/Icon';
 import { ItemIcon } from '../ui/ItemIcon';
 import { Menu } from '../ui/Menu';
@@ -11,7 +13,7 @@ import { Menu } from '../ui/Menu';
 type PlansView = Part<'plans'>;
 
 export function Plans({ plans }: { plans: PlansView }) {
-  const { note, deleted, first } = plans;
+  const { note, deleted, first, search, factories, quick } = plans;
   return (
     <div class="page">
       <p class={plans.isFailing ? 'alert-text' : 'soft'}>{plans.text}</p>
@@ -48,35 +50,90 @@ export function Plans({ plans }: { plans: PlansView }) {
           <ProductList picker={first} />
         </div>
       )}
-      {plans.rows.length > 0 && (
-        <ul class="plan-list float">
-          {plans.rows.map((row) => (
-            <PlanRow key={row.id} row={row} plans={plans} />
-          ))}
-        </ul>
+      {search && (
+        <SearchField
+          text={search.text}
+          label="Search plans"
+          placeholder="Search by name or product"
+          onType={search.type}
+        />
+      )}
+      {plans.emptyText && <p class="soft">{plans.emptyText}</p>}
+      {factories.length > 0 && (
+        <section class="plan-section" aria-label="Factories">
+          <div class="plan-section-title">
+            <h2>Factories</h2>
+          </div>
+          <ul class="plan-list float">
+            {factories.map((row) => (
+              <PlanRow key={row.id} row={row} plans={plans}>
+                <Icons icons={row.icons} size={42} />
+                <span class="grow">
+                  <span class="block strong">{row.name}</span>
+                  <span class="clip block small soft">{row.products}</span>
+                  <span class={`clip block small ${row.isShort ? 'alert-text' : 'soft'}`}>{row.status}</span>
+                </span>
+              </PlanRow>
+            ))}
+          </ul>
+        </section>
+      )}
+      {quick.length > 0 && (
+        <section class="plan-section" aria-label="Quick plans">
+          <div class="plan-section-title">
+            <h2>Quick plans</h2>
+            {plans.quickActions && <Menu label="More for quick plans" choices={plans.quickActions} />}
+          </div>
+          <ul class="plan-list float">
+            {quick.map((row) => (
+              <PlanRow key={row.id} row={row} plans={plans} isLine>
+                <Icons icons={row.icons} size={30} />
+                <span class="grow clip">
+                  <span class="strong">{row.title}</span>{' '}
+                  <span class="small soft">{[row.products, row.purpose].filter(Boolean).join(', ')}</span>
+                </span>
+              </PlanRow>
+            ))}
+          </ul>
+          {plans.showAll && (
+            <button type="button" class="ghost show-all" onClick={plans.showAll}>
+              Show more
+            </button>
+          )}
+        </section>
       )}
     </div>
   );
 }
 
-function PlanRow({ row, plans }: { row: Item<PlansView['rows']>; plans: PlansView }) {
+const Icons = ({ icons, size }: { icons: string[]; size: number }) => (
+  <span class="plan-icons">
+    {icons.map((icon) => (
+      <ItemIcon key={icon} at={icon} size={size} />
+    ))}
+  </span>
+);
+
+interface PlanRowProps {
+  row: Item<PlansView['factories']> | Item<PlansView['quick']>;
+  plans: PlansView;
+  isLine?: boolean;
+  children: ComponentChildren;
+}
+function PlanRow({ row, plans, isLine = false, children }: PlanRowProps) {
   return (
     <li class="plan-row" data-plan={row.id}>
       {row.draft === null ? (
-        <button type="button" class="ghost plan-open" onClick={row.open}>
-          <span class="plan-icons">
-            {row.icons.map((icon) => (
-              <ItemIcon key={icon} at={icon} size={42} />
-            ))}
-          </span>
-          <span class="grow">
-            <span class="block strong">{row.name}</span>
-            <span class="clip block small soft">{row.products}</span>
-            {row.warning && <span class="clip block small alert-text">{row.warning}</span>}
-          </span>
+        <button type="button" class={`ghost plan-open ${isLine ? 'is-line' : ''}`} onClick={row.open}>
+          {children}
         </button>
       ) : (
         <NameField text={row.draft} plans={plans} />
+      )}
+      {'addToMap' in row && row.draft === null && (
+        <button type="button" class="ghost add-to-map" onClick={row.addToMap}>
+          Add to map
+        </button>
       )}
       <Menu label={`More for ${row.name}`} choices={row.more} />
     </li>

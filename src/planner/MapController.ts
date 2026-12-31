@@ -1,12 +1,10 @@
-import type { ItemId, Point, Rates, Solution, Target, Viewport } from '../types';
-import { NODES } from '../data/world';
-import { isMiner, type Machines } from '../map/mining';
+import type { ItemId, Point, Viewport } from '../types';
 import { paintTerrain } from '../map/paintTerrain';
-import { covers, freeAt, nodeNeeds, pickNodes, type NodeClaims } from '../map/siting';
+import { pickNodes } from '../map/siting';
 import { distance, isAtSea, keepOnMap, nearestLand } from '../map/terrain';
-import { incomingOf, minedNodes, type PlanContent } from '../plan/content';
-import type { NodeUse, Planner } from './Planner';
+import type { Planner } from './Planner';
 import { DRAG_THRESHOLD, keepUnscrolled } from './StageController';
+import { FRESH_MAP } from './state';
 import { pinch, pointerIn, wheelFactor, zoomAround } from './viewport';
 
 const GLIDE_MS = 420;
@@ -17,9 +15,16 @@ const CLOSE_LOOK = 0.25;
 /** On touch screens, a note next to a node leaves by itself. */
 const TIP_MS = 1800;
 const MY_PIN = '.pin.mine';
+const FIRST_SPOT = '.choice .look';
 
 const prefersNoMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hasNoHover = () => window.matchMedia('(hover: none)').matches;
+
+/** Next to a node, not on top of it. */
+const beside = ({ x, y }: Point) => nearestLand({ x: x + 50, y: y + 50 });
+
+/** All factories with none selected, a place for the selected one, or that one in its place. */
+export type MapMode = 'overview' | 'looking' | 'factory';
 
 /** What is on screen right now. The view model updates this on every redraw. */
 export interface MapFrame {
@@ -38,8 +43,7 @@ export interface MapFrame {
   free: { left: number; right: number; top: number; bottom: number };
   /** Under the side panel or the zoom bar. */
   isHidden: (p: Point) => boolean;
-  /** Looking for a place, so a click on the map picks one. */
-  looking: boolean;
+  mode: MapMode;
   /** The ore that is highlighted. */
   ore: ItemId | null;
 }
@@ -60,8 +64,6 @@ export class MapController {
   private painted: { key: string; paint: (canvas: HTMLCanvasElement) => void } | null = null;
   private animation = 0;
   private tipTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The nodes a shared plan came with, until something is changed that they depend on. */
-  private received: { key: string; nodes: number[] } | null = null;
 
   constructor(private readonly planner: Planner) {}
 
@@ -72,95 +74,28 @@ export class MapController {
 
   /** Forgets what belongs to the plan that was on screen. */
   reset() {
-    this.received = null;
     this.stopGliding();
-  }
-
-  // ---- Which nodes the factory uses
-
-  /**
-   * The nearest nodes with something left follow the pin and the plan until someone picks them by hand, whichever tab is
-   * open. This brings the state up to date with them; it is part of working out the plan, so it doesn't count as a change.
-   */
-  followPlan(solution: Solution, claims: NodeClaims): { nodes: number[]; nodeUse: NodeUse } {
-    const { nodes, nodeUse } = this.nodesFor(solution, claims);
-    if (nodes !== this.planner.state.nodes) this.planner.state = { ...this.planner.state, nodes };
-    return { nodes, nodeUse };
-  }
-
-  /** The nodes that feed the factory if it is made this way. */
-  nodesFor(solution: Solution, claims: NodeClaims): { nodes: number[]; nodeUse: NodeUse } {
-    const { state } = this.planner;
-    const needs = nodeNeeds(solution, incomingOf(state));
-    const nodes = this.chooseNodes(needs, claims);
-    return { nodes, nodeUse: this.useOf(state, needs, nodes, claims) };
-  }
-
-  /** What these nodes give a plan, and what it lacks. */
-  private useOf(plan: PlanContent, needs: Target[], nodes: number[], claims: NodeClaims): NodeUse {
-    const { site, miner, minerSpeed } = plan;
-    const output: Rates = {};
-    nodes.forEach((i) => {
-      const node = NODES[i];
-      output[node.item] = (output[node.item] ?? 0) + freeAt(node, claims, miner, minerSpeed);
-    });
-    // Nodes chosen by hand stay as they are when the plan grows, and the map can run out of free ones.
-    const lacks = site
-      ? needs
-          .filter((n) => !covers(output[n.id] ?? 0, n.rate))
-          .map((n) => ({ id: n.id, rate: n.rate - (output[n.id] ?? 0) }))
-      : [];
-    return { claims, needs, output, lacks };
-  }
-
-  private chooseNodes(needs: Target[], claims: NodeClaims): number[] {
-    const { shared, site, miner, minerSpeed, nodes } = this.planner.state;
-    if (!site) return nodes;
-    if (shared) {
-      // The sender's other plans are not known here, so a shared plan keeps the nodes it came with.
-      const key = JSON.stringify([needs, site, miner, minerSpeed]);
-      this.received ??= { key, nodes };
-      if (this.received.key === key && this.received.nodes.length) return this.received.nodes;
-    }
-    if (!site.auto) return nodes;
-    const built = minedNodes(this.planner.state);
-    return this.planner.cache.get(
-      ['nodes', needs, site, claims, miner, minerSpeed, built],
-      () => pickNodes(needs, site, claims, miner, minerSpeed, built).nodes,
-    );
   }
 
   // ---- Placing
 
-  place(at: Point) {
-    const { x, y } = keepOnMap(at);
-    const isFirst = !this.planner.state.site;
-    this.planner.change({ site: { x, y, auto: true }, nodes: [], finding: false, spot: null, tip: null, ore: null });
-    if (isFirst) this.placeBuilt();
+  /** @param nodes the ones that come with a suggested place. Anywhere else, the factory keeps those it has. */
+  place(at: Point, nodes = this.planner.state.nodes) {
+    this.planner.change({ ...FRESH_MAP, site: keepOnMap(at), nodes });
     this.showFactory();
     this.focusOn(MY_PIN);
   }
 
-  /** Miners that were ticked before the plan had a place are taken to stand on the first nodes it gets. */
-  private placeBuilt() {
-    const { planner } = this;
-    const built = { ...planner.state.built };
-    planner.derive().mining.items.forEach(({ id, machines }) => {
-      if (!built[id]) return;
-      const place = (m: Machines) => {
-        const nodes = machines.find(
-          (x) => x.machine === m.machine || (isMiner(x.machine) && isMiner(m.machine)),
-        )?.nodes;
-        return m.nodes || !nodes ? m : { ...m, nodes: nodes.slice(0, m.count) };
-      };
-      built[id] = { ...built[id], machines: built[id].machines.map(place) };
-    });
-    planner.setState({ built });
+  /** Builds next to a node, or offers to. */
+  placeNear(node: Point) {
+    if (this.frame?.mode === 'looking') this.place(beside(node));
+    else this.offerPlace(beside(node));
   }
-
-  /** Next to a node, not on top of it. */
-  placeNear({ x, y }: Point) {
-    this.place(nearestLand({ x: x + 50, y: y + 50 }));
+  /** Selects an empty place for a new factory, in place of the factory that was selected. Null selects nothing. */
+  offerPlace(newAt: Point | null) {
+    const mapView = this.frame?.view ?? null;
+    if (this.planner.isPlanOpen) this.planner.openPage('map');
+    this.planner.setState({ newAt, tip: null, mapView });
   }
 
   /** In the middle of what is on screen, for people who don't point at the map. The arrow keys do the rest. */
@@ -171,13 +106,30 @@ export class MapController {
     this.place(nearestLand(at));
   }
 
-  /** Takes a node, or gives it back. From then on the nodes stay as they are picked. */
+  /** Takes the nearest free nodes that cover the plan, in place of the ones it has. */
+  pickNearest() {
+    const nodes = this.nearestNodes();
+    if (nodes) this.planner.change({ nodes, mapView: this.frame?.view ?? null });
+  }
+  /** Null if the plan has these already, or no place yet. */
+  nearestNodes(): number[] | null {
+    const { planner } = this;
+    const { site, miner, minerSpeed, nodes } = planner.state;
+    if (!site) return null;
+    const { nodeUse, owners } = planner.derive();
+    const nearest = planner.cache.get(
+      ['nodes', nodeUse.needs, site, owners, miner, minerSpeed],
+      () => pickNodes(nodeUse.needs, site, owners, miner, minerSpeed).nodes,
+    );
+    return String(nearest) === String(nodes) ? null : nearest;
+  }
+
+  /** Takes a node, or gives it back. */
   toggleNode(index: number) {
     const { state } = this.planner;
     const { site, nodes } = state;
     if (!site || !this.frame) return;
     this.planner.change({
-      site: { ...site, auto: false },
       nodes: nodes.includes(index) ? nodes.filter((i) => i !== index) : [...nodes, index].sort((a, b) => a - b),
       mapView: this.frame.view,
     });
@@ -188,7 +140,7 @@ export class MapController {
     const { planner, frame } = this;
     const { site } = planner.state;
     if (!site || !frame) return;
-    const to = keepOnMap({ ...site, x: site.x + dx * NUDGE_STEP, y: site.y + dy * NUDGE_STEP });
+    const to = keepOnMap({ x: site.x + dx * NUDGE_STEP, y: site.y + dy * NUDGE_STEP });
     // Out at sea only the way back is open.
     if (isAtSea(to) && distance(to, nearestLand(to)) >= distance(site, nearestLand(site))) return;
     const { view } = frame;
@@ -197,66 +149,55 @@ export class MapController {
     const mapView = frame.isClear({ x: to.x * view.k, y: to.y * view.k })
       ? view
       : { ...view, x: view.x - dx * step, y: view.y - dy * step };
-    planner.nudge('pin', { site: { ...site, ...to }, mapView });
+    planner.nudge('pin', { site: to, mapView });
   }
 
   findPlace() {
     if (!this.frame) return;
-    this.planner.setState({ finding: true, spot: null, tip: null, ore: null, mapView: this.frame.view });
+    this.planner.setState({ ...FRESH_MAP, finding: true, mapView: this.frame.view });
     this.showWorld();
     this.scrollIntoView();
-    this.focusOn('.choice .look');
-  }
-  /** Takes the plan off the map, which gives its nodes back. */
-  clearPlace() {
-    const { planner } = this;
-    planner.change({ site: null, nodes: [], finding: false, spot: null, tip: null, ore: null });
-    this.showWorld();
-    this.scrollIntoView();
-    this.focusOn('.choice .look');
-    planner.say('This plan has no place now.', { label: 'Undo', run: () => planner.undo() });
+    this.focusOn(FIRST_SPOT);
   }
   keepPlace() {
-    this.planner.setState({ finding: false, spot: null, ore: null, tip: null });
+    this.planner.setState(FRESH_MAP);
     this.showFactory();
     this.focusOn(MY_PIN);
   }
 
-  /** Goes to another plan, or shows what the save says about a factory. */
+  /** Selects a factory. A quick plan gets places suggested. False if there is no such plan. */
   openFactory(id: string) {
-    if (this.planner.state.game?.factories.some((f) => f.id === id)) {
-      this.select(id);
-      return;
-    }
-    const mapView = this.frame?.view ?? null;
-    if (!this.planner.openPlan(id)) return;
-    this.planner.setState({ tab: 'map', mapView });
+    const { planner } = this;
+    const mapView = planner.isOnMap && this.frame ? this.frame.view : null;
+    if (!planner.openPlan(id)) return false;
+    planner.setState({ page: 'map', selected: true, mapView });
     this.showFactory();
-    this.focusOn(MY_PIN);
+    this.focusOn(planner.state.site ? MY_PIN : FIRST_SPOT);
+    return true;
+  }
+  /** Opens the whole map, with nothing selected. */
+  showAll() {
+    if (this.planner.isOnMap) {
+      this.offerPlace(null);
+      this.showWorld();
+    } else this.planner.openPage('map');
   }
 
-  select(id: string | null) {
-    this.planner.setState({ selected: id, mapView: this.frame?.view ?? null });
-    this.focusOn(id ? '.standing-title' : MY_PIN);
-  }
-
-  /**
-   * Leaves the innermost thing open on the map: a factory from the save, the highlighted ore, the tried spot, or the
-   * search for a place.
-   */
+  /** Leaves the innermost thing open on the map, such as the highlighted ore, and in the end the selected factory. */
   stepBack() {
-    const { tab, dialog, ore, spot, finding, selected } = this.planner.state;
+    const { planner } = this;
+    const { dialog, ore, spot, finding, newAt } = planner.state;
     if (this.isDragging && this.cancelDrag) {
       this.cancelDrag();
       return true;
     }
-    if (tab !== 'map' || dialog || !this.frame) return false;
-    if (selected) this.select(null);
-    else if (ore && this.frame.ore) this.planner.setState({ ore: null });
+    if (!planner.isOnMap || dialog || !this.frame) return false;
+    if (ore && this.frame.ore) planner.setState({ ore: null });
     else if (spot !== null) {
-      this.planner.setState({ spot: null });
+      planner.setState({ spot: null });
       this.showWorld();
     } else if (finding) this.keepPlace();
+    else if (newAt || planner.isPlanOpen) this.offerPlace(null);
     else return false;
     return true;
   }
@@ -301,7 +242,7 @@ export class MapController {
   showFactory() {
     this.stopGliding();
     this.animation = requestAnimationFrame(() => {
-      if (this.planner.state.tab === 'map') this.showHome();
+      if (this.planner.isOnMap) this.showHome();
     });
   }
   /** Goes to a place that someone else points at. */
@@ -323,10 +264,6 @@ export class MapController {
   revealFocused(e: FocusEvent, p: Point) {
     const isKeyboard = (e.currentTarget as Element).matches(':focus-visible');
     if (isKeyboard && this.frame && !this.frame.isClear(p)) this.glideTo(this.frame.bringIn(p));
-  }
-  /** Opens the map of the plan from elsewhere. */
-  show() {
-    this.planner.showTab('map');
   }
   /** On a small screen, the map can be scrolled away. */
   scrollIntoView() {
@@ -402,7 +339,7 @@ export class MapController {
     };
 
     const carry = (to: Point) => {
-      planner.setState({ site: { ...planner.state.site!, ...to } });
+      planner.setState({ site: to });
     };
     const cancel = () => {
       const back = pin!.from;
@@ -410,13 +347,13 @@ export class MapController {
       this.cancelDrag = null;
       this.isDragging = false;
       pointers.clear();
-      planner.setState({ site: { ...planner.state.site!, x: back.x, y: back.y } });
+      planner.setState({ site: back });
     };
     const dropPin = () => {
       const dropped = pin;
       pin = null;
       this.cancelDrag = null;
-      let site: Point | null = planner.state.site;
+      let { site } = planner.state;
       if (!dropped || !moved || !site) return;
       const isLost = isAtSea(site);
       if (isLost) {
@@ -452,11 +389,16 @@ export class MapController {
         e.preventDefault();
         return;
       }
-      if (!this.frame?.looking || (e.target as Element).closest('button')) return;
+      if (!this.frame || (e.target as Element).closest('button, .road-line')) return;
       const p = pointerIn(element, e);
       const view = viewNow();
       planner.setState({ mapView: view });
       const at = keepOnMap({ x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k });
+      if (this.frame.mode !== 'looking') {
+        // The first click next to a selected factory only leaves it.
+        this.offerPlace(planner.isPlanOpen || isAtSea(at) ? null : at);
+        return;
+      }
       this.place(nearestLand(at));
       if (isAtSea(at)) planner.say('Placed on the nearest land.');
     };

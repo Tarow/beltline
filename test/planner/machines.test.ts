@@ -66,6 +66,7 @@ test('fuel that is used up in the plan or taken by another powers nothing', () =
     name: 'Taker',
     goals: [goal('packagedturbofuel', 60)],
     bring: { turbofuel: [{ from: 'maker' }] },
+    site: { x: 0, y: 0 },
   };
   expect(detailsOf(plannerWith(maker, taker), 'turbofuel').generators).toMatchObject({
     title: 'Powers 24 Fuel-Powered Generators',

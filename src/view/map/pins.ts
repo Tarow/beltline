@@ -5,7 +5,7 @@ import type { Planner } from '../../planner/Planner';
 import type { Factory } from '../../planner/PlanNetwork';
 import type { ViewContext } from '../context';
 import { saidOf, visitorsOf } from '../people';
-import { paceOf } from '../game/standing';
+import { progressText } from '../progress';
 import type { MapNode } from './nodes';
 
 type Side = 'up' | 'down' | 'right' | 'left';
@@ -105,6 +105,7 @@ export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[
     const isMine = factory.id === state.planId;
     const placement = place(factory, at);
     const visitors = visitorsOf(ctx, factory.id);
+    const progress = planner.network.progress(factory.id);
     names.push(placement.box);
     memory.sides[factory.id] = placement.side;
     if (isMine) {
@@ -119,17 +120,15 @@ export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[
       icons: factory.products.slice(0, 2).map(itemIcon),
       isMine,
       visitors,
-      isPlan: !isMine && !!factory.plan,
-      pace: paceOf(factory.running),
       side: placement.side,
       isBare: placement.isBare,
       isFaint: isMine && state.finding,
-      label:
-        (isMine
-          ? `${factory.name}, this factory. Arrow keys move it.`
-          : `Open ${factory.name}${factory.plan ? ', a plan' : ''}`) + saidOf(visitors),
+      isBuilt: progress.done === progress.total,
+      label: `${isMine ? '' : 'Select '}${factory.name}, ${progressText(planner, factory.id).toLowerCase()}${saidOf(visitors)}${isMine ? '. Arrow keys move it.' : ''}`,
       open: () => {
         if (!isMine) planner.map.openFactory(factory.id);
+        // Of the factory that another place is looked for, it is the old one.
+        else if (state.finding) planner.map.keepPlace();
       },
       reveal: (e: FocusEvent) => planner.map.revealFocused(e, at),
       nudge: (dx: number, dy: number) => {

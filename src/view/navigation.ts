@@ -8,10 +8,10 @@ import { listPlanActions } from './plans';
 const TABS: [Tab, string][] = [
   ['flow', 'Flowchart'],
   ['list', 'Build list'],
-  ['map', 'Location'],
 ];
 const PAGE_NAMES: Record<Page, string> = {
   plans: 'Plans',
+  map: 'Map',
   settings: 'Settings',
   missing: "This isn't here",
 };
@@ -34,6 +34,11 @@ export function buildNav(ctx: ViewContext) {
         isOn: place === 'plans',
       },
       {
+        ...linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId, id: null }),
+        icon: 'map' as const,
+        isOn: place === 'map',
+      },
+      {
         ...linkTo(planner, PAGE_NAMES.settings, { at: 'settings' }),
         icon: 'gear' as const,
         isOn: place === 'settings',
@@ -46,15 +51,15 @@ export function buildNav(ctx: ViewContext) {
 /** Where this is, the ways to look at it, and what can be done with it. */
 export function buildHeader(ctx: ViewContext) {
   const { planner, state, tab } = ctx;
-  const { page, planId } = state;
-  const { group } = planner;
+  const { page } = state;
+  const { group, isPlanOpen } = planner;
   const open = planner.sharing?.open;
   const plansName = open?.name ?? PAGE_NAMES.plans;
   const isList = page === 'plans';
-  const name = isList ? plansName : page ? PAGE_NAMES[page] : planner.planName;
+  const name = isPlanOpen ? planner.planName : isList ? plansName : PAGE_NAMES[page!];
 
   const listMore = () => {
-    if (!page) return state.shared ? null : listPlanActions(planner, planId, planner.planName);
+    if (isPlanOpen) return state.shared ? null : listPlanActions(planner, planner.network.current());
     // Only a server keeps a history.
     if (!isList || !open || !group) return null;
     return [
@@ -74,8 +79,11 @@ export function buildHeader(ctx: ViewContext) {
     planner.focus.rescue(`[aria-label=${other}]`);
   };
   const choices = listMore();
+  const parent = page
+    ? linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId, id: null })
+    : linkTo(planner, plansName, { at: 'plans', group: planner.groupId });
   return {
-    parent: page ? null : linkTo(planner, plansName, { at: 'plans', group: planner.groupId }),
+    parent: isPlanOpen ? parent : null,
     name,
     groups: isList ? buildGroups(ctx) : null,
     tabs: page
@@ -86,9 +94,17 @@ export function buildHeader(ctx: ViewContext) {
           go: () => planner.showTab(planTab),
         })),
     more: choices && { label: `More for ${name}`, choices },
-    hasUndo: !page,
+    hasUndo: isPlanOpen,
     undo: planner.canUndo ? travel(() => planner.undo(), 'Redo') : null,
     redo: planner.canRedo ? travel(() => planner.redo(), 'Undo') : null,
+    /** A plan from a link has to be kept first. */
+    main:
+      page || state.shared
+        ? null
+        : {
+            label: state.site ? 'Show on map' : 'Add to map',
+            run: () => void planner.map.openFactory(state.planId),
+          },
     share: share(),
     isTight: ctx.width < TIGHT_WIDTH,
   };

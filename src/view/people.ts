@@ -105,14 +105,17 @@ export function listPeople({ planner, state }: ViewContext) {
     const plan = state.plans.find((p) => p.id === person.plan);
     const describe = () => {
       if (person.isAway) return 'Not looking at these plans';
-      return plan ? `In ${nameOf(plan)}` : 'At the list of plans';
+      if (plan) return `In ${nameOf(plan)}`;
+      return person.onMap ? 'At the map' : 'At the list of plans';
     };
     const visit = () => {
       planner.close();
-      if (!plan || !planner.openPlan(plan.id, person.part)) return;
-      planner.setState({ tab: person.onMap ? 'map' : 'flow' });
-      if (person.onMap && person.pointer) planner.map.showPlace(person.pointer);
+      if (person.onMap) {
+        if (plan) planner.map.openFactory(plan.id);
+        else planner.map.showAll();
+        if (person.pointer) planner.map.showPlace(person.pointer);
+      } else if (plan && planner.openPlan(plan.id, person.part)) planner.setState({ tab: 'flow' });
     };
-    return { ...face, where: describe(), visit: !person.isAway && plan ? visit : null };
+    return { ...face, where: describe(), visit: !person.isAway && (plan || person.onMap) ? visit : null };
   });
 }

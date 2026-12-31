@@ -117,6 +117,13 @@
   gap: 6px;
   white-space: nowrap;
 }
+.main-action {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
 
 /* On a small screen the places are at the bottom, where a thumb reaches them */
 .is-narrow .main-nav {
@@ -189,7 +196,11 @@
 }
 .is-narrow .tabs {
   order: 1;
-  flex: 1 0 100%;
+  flex: 1 1 auto;
+}
+.is-narrow .main-action {
+  order: 2;
+  height: 40px;
 }
 .is-narrow .tab {
   flex: 1 1 auto;
@@ -286,6 +297,8 @@
 }
 .page-actions .search-field {
   flex: 1 1 280px;
+}
+.page .search-field {
   background: var(--panel);
 }
 .first-product {

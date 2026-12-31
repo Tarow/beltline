@@ -2,7 +2,6 @@ import type { Item, Part } from '../../view';
 import { onArrowKey } from '../ui/events';
 import { Pointers } from './Pointers';
 import { Faces } from '../ui/Faces';
-import { RailwayLines, RailwayMarks } from './Railway';
 import { Icon } from '../ui/Icon';
 import { ItemIcon } from '../ui/ItemIcon';
 
@@ -18,18 +17,24 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
       <div class="map" ref={map.ref} style={{ cursor: map.cursor }}>
         <canvas ref={map.canvasRef} aria-hidden="true" />
         <div class="map-layer" style={{ transform: `translate(${view.x.toFixed(1)}px, ${view.y.toFixed(1)}px)` }}>
-          {map.railway && <RailwayLines railway={map.railway} />}
           <Lines map={map} />
           {map.roads.map(
-            ({ label, opacity }, i) =>
+            ({ id, label, about, isShort, isFaint, open }) =>
               label && (
-                <span key={i} class="float road" style={{ left: `${label.x}px`, top: `${label.y}px`, opacity }}>
+                <button
+                  key={id}
+                  type="button"
+                  class={`float road ${isShort ? 'alert-text' : ''} ${isFaint ? 'faint' : ''}`}
+                  onClick={open}
+                  aria-label={about}
+                  title={about}
+                  style={{ left: `${label.x}px`, top: `${label.y}px` }}
+                >
                   <ItemIcon at={label.icon} size={22} />
                   {label.text}
-                </span>
+                </button>
               ),
           )}
-          {map.railway && <RailwayMarks railway={map.railway} />}
           {map.spots.map((spot) => (
             <button
               key={spot.number}
@@ -52,6 +57,17 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
           {others.map((pin) => (
             <Pin key={pin.id} pin={pin} />
           ))}
+          {map.offer && (
+            <button
+              type="button"
+              class="pin up offer"
+              onClick={map.offer.start}
+              style={{ left: `${map.offer.x}px`, top: `${map.offer.y}px` }}
+            >
+              <Icon name="plus" />
+              New factory here
+            </button>
+          )}
           {map.pointers && <Pointers pointers={map.pointers} />}
         </div>
         {tip && (
@@ -92,10 +108,17 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
 function Lines({ map }: { map: MapView }) {
   return (
     <svg class="map-lines" width="1" height="1" fill="none" stroke-linecap="round" aria-hidden="true">
-      {map.roads.map((road, i) => (
-        <g key={i} style={{ opacity: road.opacity }}>
-          <path d={road.path} stroke="var(--panel)" stroke-width="7" />
-          <path d={road.path} stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="2 8" />
+      {map.roads.map((road) => (
+        <g
+          key={road.id}
+          class={`road-line ${road.isShort ? 'is-short' : ''} ${road.isFaint ? 'faint' : ''}`}
+          onClick={road.open}
+        >
+          <title>{road.about}</title>
+          <path d={road.path} stroke="transparent" stroke-width="18" />
+          <path d={road.path} stroke="var(--panel)" stroke-width="6" />
+          <path d={road.path} stroke="currentColor" stroke-width="2.5" />
+          <path d={road.arrow} fill="currentColor" stroke="var(--panel)" stroke-width="1.5" />
         </g>
       ))}
       {map.lines.map((line, i) => (
@@ -112,14 +135,13 @@ function Pin({ pin }: { pin: Item<MapView['pins']> }) {
     pin.isBare && 'bare',
     pin.isMine && 'mine',
     pin.isFaint && 'faint',
-    pin.isPlan && 'is-plan',
+    !pin.isBuilt && 'planned',
   ];
   return (
     <button
       type="button"
       class={classes.filter(Boolean).join(' ')}
       data-pin={pin.isMine ? 'mine' : 'other'}
-      data-pace={pin.pace ?? undefined}
       onClick={pin.open}
       onKeyDown={pin.isMine ? onArrowKey(pin.nudge) : undefined}
       onFocus={pin.reveal}
@@ -139,10 +161,9 @@ function ResourceNode({ node, map }: { node: Item<MapView['nodes']>; map: MapVie
   return (
     <button
       type="button"
-      class={`node ${node.hasPicture ? '' : 'far'}`}
+      class={`node ${node.hasPicture ? '' : 'far'} ${node.isUsed ? 'used' : ''}`}
       // A drag that starts on a node under the factory's name moves the factory.
       data-over={node.isCovered ? 'mine' : ''}
-      data-use={node.use}
       onClick={() => map.selectNode(node.index)}
       onMouseEnter={() => map.showTip(node.index)}
       onMouseLeave={map.hideTip}

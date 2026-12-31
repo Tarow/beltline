@@ -25,28 +25,29 @@ const FRAMES = {
   bring: { ironplate: [{ from: 'y' }] },
 };
 const PLATES = { id: 'y', name: 'Plates', goals: [goal('ironplate', 50)] };
+const PLACED = { site: { x: 0, y: 0 } };
 
 describe('parts from another plan', () => {
   test('are missing in the list of plans on both sides, also once the supplier is gone', () => {
-    const planner = plannerWith(FRAMES, PLATES);
+    const planner = plannerWith({ ...FRAMES, ...PLACED }, { ...PLATES, ...PLACED });
     const warnings = () => {
       planner.openPage('plans');
-      return buildView(planner).plans!.rows.map((r) => r.warning);
+      return buildView(planner).plans!.factories.map((r) => r.status);
     };
-    expect(warnings()).toEqual(['Lacks 10 Iron Plate', 'Other plans need 10 more Iron Plate']);
+    expect(warnings()).toEqual(['Lacks 10 Iron Plate', 'Other factories need 10 more Iron Plate']);
     deletePlan(planner, planner.state.plans[1].id);
     expect(warnings()).toEqual(['Lacks 60 Iron Plate']);
   });
 
   test('are counted there, and shortages are named on both sides', () => {
-    const planner = plannerWith(FRAMES, PLATES);
+    const planner = plannerWith({ ...FRAMES, ...PLACED }, PLATES);
     const [frames, plates] = planner.state.plans;
     expect(planner.state.bring.ironplate, 'links follow the new ids').toEqual([{ from: plates.id }]);
     expect(nodeOf(planner, 'ironplate').rate).toBe(60);
     expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
 
     planner.openPlan(plates.id);
-    expect(alertTexts(planner)).toEqual(['Other plans need 10 more Iron Plate']);
+    expect(alertTexts(planner)).toEqual(['Other factories need 10 more Iron Plate']);
     const { customers } = detailsOf(planner, 'ironplate');
     expect(customers!.rows).toMatchObject([{ name: 'Frames', amount: '60' }]);
     customers!.raise!.run();
@@ -68,7 +69,7 @@ describe('parts from another plan', () => {
     expect(planner.state.bring.ironplate).toEqual([{ from: planner.state.plans[2].id }]);
 
     detailsOf(planner, 'screws').supplier!.toggle();
-    expect(planner.state.bring.screws, 'no plan makes screws yet').toBe(true);
+    expect(planner.state.bring.screws, 'no plan makes screws yet').toEqual([]);
     detailsOf(planner, 'screws').suppliers!.start!.run();
     const started = planner.state.plans[3];
     expect(started.goals).toEqual([goal('screws', 120)]);
@@ -76,11 +77,78 @@ describe('parts from another plan', () => {
     expect(alertsOf(planner)).toEqual([]);
   });
 
+  test('are never spread over several plans without being asked for', () => {
+    const planner = plannerWith(
+      { name: 'Frames', goals: [goal('reinforcedironplate', 10)] },
+      { ...PLATES, id: 'a' },
+      { ...PLATES, id: 'b' },
+    );
+    detailsOf(planner, 'ironplate').supplier!.toggle();
+    expect(planner.state.bring.ironplate).toEqual([]);
+    expect(alertsOf(planner), 'not decided is no warning').toEqual([]);
+  });
+
+  test('come from the nearest factory that has enough, and only then from a quick plan', () => {
+    const plates = (name: string, rate: number, x?: number) => ({
+      name,
+      goals: [goal('ironplate', rate)],
+      ...(x === undefined ? {} : { site: { x, y: 0 } }),
+    });
+    const planner = plannerWith(
+      { name: 'Frames', goals: [goal('reinforcedironplate', 10)], ...PLACED },
+      plates('Idea', 500),
+      plates('Far', 200, 2000),
+      plates('Near', 100, 500),
+      plates('Small', 40, 100),
+    );
+    detailsOf(planner, 'ironplate').supplier!.toggle();
+    const options = () => detailsOf(planner, 'ironplate').suppliers!.options;
+    expect(options().map((o) => [o.name, o.isOn])).toEqual([
+      ['Far', false],
+      ['Near', true],
+      ['Small', false],
+      ['Idea', false],
+      ['Not decided', false],
+    ]);
+    expect(options()[3].about).toContain('not on the map yet');
+    options()[4].pick();
+    expect(planner.state.bring.ironplate).toEqual([]);
+    expect(options().filter((o) => o.isOn)).toMatchObject([{ name: 'Not decided' }]);
+  });
+
+  test('are reserved by factories and not by quick plans, which still see what they lack', () => {
+    const planner = plannerWith(FRAMES, PLATES);
+    const [frames, plates] = planner.state.plans.map((p) => p.id);
+    const flows = () => planner.network.flows();
+    expect(flows().free(plates, 'ironplate')).toBe(50);
+    expect(flows().shortage(plates, 'ironplate')).toBe(-50);
+    expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
+    planner.change({ site: { x: 0, y: 0 } });
+    expect(flows().free(plates, 'ironplate')).toBe(0);
+    planner.openPlan(plates);
+    expect(alertTexts(planner)).toEqual(['Other factories need 10 more Iron Plate']);
+    planner.library.remove(frames, 'Frames');
+    expect(flows().free(plates, 'ironplate'), 'free again').toBe(50);
+  });
+
+  test('a source that was deleted stays until another one is picked, and undo brings it back', () => {
+    const planner = plannerWith({ ...FRAMES, ...PLACED }, PLATES);
+    const plates = planner.state.plans[1].id;
+    planner.library.remove(plates, 'Plates');
+    const { options } = detailsOf(planner, 'ironplate').suppliers!;
+    expect(options.map((o) => [o.name, o.note])).toEqual([
+      ['This source no longer exists', '60 short'],
+      ['Not decided', 'Pick a source later'],
+    ]);
+    planner.library.restore();
+    expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
+  });
+
   test('plans that feed each other do no harm, and a deleted supplier is named', () => {
     const planner = plannerWith(FRAMES, { ...PLATES, bring: { ironingot: [{ from: 'x' }] } });
     buildView(planner);
     deletePlan(planner, planner.state.plans[1].id);
-    expect(alertsOf(planner).map((a) => a.note)).toEqual(['its plan is gone']);
+    expect(alertsOf(planner).map((a) => a.note)).toEqual(['its source no longer exists']);
   });
 
   test('are made here once they become a product, until that is undone', () => {
@@ -96,9 +164,9 @@ describe('parts from another plan', () => {
 describe('asking another plan for more', () => {
   test('changes it there, and undo takes that back', () => {
     const planner = plannerWith(
-      { id: 'x', name: 'A', goals: [goal('reinforcedironplate', 5)], bring: { ironplate: [{ from: 'z' }] } },
-      { id: 'y', name: 'B', goals: [goal('reinforcedironplate', 5)], bring: { ironplate: [{ from: 'z' }] } },
-      { id: 'z', name: 'Plates', goals: [goal('ironrod', 10)] },
+      { ...FRAMES, ...PLACED, id: 'a', name: 'A', goals: [goal('reinforcedironplate', 5)] },
+      { ...FRAMES, ...PLACED, id: 'b', name: 'B', goals: [goal('reinforcedironplate', 5)] },
+      { id: 'y', name: 'Plates', goals: [goal('ironrod', 10)] },
     );
     const supplier = planner.state.plans[2].id;
     const goals = () => planById(planner, supplier).goals;
@@ -136,6 +204,7 @@ describe('asking another plan for more', () => {
       name: 'Coke',
       goals: [goal('petroleumcoke', 60)],
       bring: { heavyoilresidue: [{ from: 'x' }] },
+      ...PLACED,
     };
     const maker = plannerWith(plastic, coke);
     const customers = () => detailsOf(maker, 'heavyoilresidue').customers!;
@@ -252,7 +321,7 @@ describe('a part that comes in without a recipe here', () => {
   const cardOf = (planner: Planner, id: string) => buildView(planner).chart!.cards.find((c) => c.id === id)!;
 
   test('asks for as much as is missing, without what other steps leave', () => {
-    const planner = newPlanner({ goals: [goal('battery', 10)], bring: { silica: true } });
+    const planner = newPlanner({ goals: [goal('battery', 10)], bring: { silica: [] } });
     const { rate, portion } = detailsOf(planner, 'silica');
     expect(portion!.text).toBe(rate);
     portion!.type(rate);
@@ -272,26 +341,26 @@ describe('a part that comes in without a recipe here', () => {
     );
     expect(cardOf(planner, 'screws')).toMatchObject({ rate: '60', note: '50 short', isWarning: true });
     expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: 'a minute, from S' });
-    planner.supply.setSource('screws', true);
+    planner.supply.setSources('screws', []);
     planner.change({ partly: { screws: 100 } });
-    expect(cardOf(planner, 'screws')).toMatchObject({ rate: '60', note: 'Brought in' });
-    expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: 'a minute, brought in' });
+    expect(cardOf(planner, 'screws')).toMatchObject({ rate: '60', note: 'Not decided' });
+    expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: 'a minute, not decided' });
   });
 
-  test('is called brought in on the list, also when the rest is made here', () => {
+  test('is not decided on the list, also when the rest is made here', () => {
     const planner = newPlanner({
       goals: [goal('reinforcedironplate', 5)],
-      bring: { screws: true },
+      bring: { screws: [] },
       partly: { screws: 20 },
     });
     expect(listOf(planner).sources.find((s) => s.name === 'Screws')).toMatchObject({
       rate: '20/min',
-      what: 'Brought in',
+      what: 'Not decided',
     });
   });
 });
 
-test('a part that becomes a product says that it is no longer brought in', () => {
+test('a part that becomes a product says that it is no longer imported', () => {
   const planner = plannerWith(
     { id: 'a', name: 'Cable', goals: [goal('cable', 30)], bring: { wire: [{ from: 'b' }] } },
     { id: 'b', name: 'Wire', goals: [goal('wire', 60)] },
@@ -300,7 +369,7 @@ test('a part that becomes a product says that it is no longer brought in', () =>
   planner.change({ goals: [goal('cable', 60)] });
   expect(planner.state.toast).toBeNull();
   planner.change({ goals: [goal('cable', 60), goal('wire', 30)] });
-  expect(planner.state.toast?.text).toBe('Wire is made here now and no longer brought in.');
+  expect(planner.state.toast?.text).toBe('Wire is made here now and no longer imported.');
   planner.state.toast!.action!.run();
   expect(planner.state).toMatchObject({ bring, goals: [goal('cable', 60)] });
 });

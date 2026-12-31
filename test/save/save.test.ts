@@ -1,13 +1,12 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { NODES } from '../../src/data/world';
 import { extractGame } from '../../src/save/extract';
-import { readGame } from '../../src/save/readGame';
+import { groupBuildings } from '../../src/save/group';
+import { productsOf, ratesOf } from '../../src/save/rates';
 import type { SavedGame } from '../../src/save/types';
-import { cleanGame } from '../../src/game/clean';
-import { runningRates } from '../../src/game/running';
 import { buildView } from '../../src/view';
 import { BIG_PLAN, expectSaneView, MemoryStorage, newPlanner } from '../helpers';
-import { busy, FakeSave, ref } from './fakeSave';
+import { FakeSave, ref } from './fakeSave';
 
 const iron = NODES.find((n) => n.item === 'ironore' && !n.well)!;
 
@@ -15,13 +14,13 @@ const iron = NODES.find((n) => n.item === 'ironore' && !n.well)!;
 const smallGame = () => {
   const save = new FakeSave();
   const { x, y } = iron;
-  const miner = save.add('Build_MinerMk2', x + 0.3, y, { mCurrentPotential: 1.5, ...busy(1) });
-  const smelter = save.machine('SmelterMk1', 'IngotIron', x + 400, y, busy(0.5));
+  const miner = save.add('Build_MinerMk2', x + 0.3, y, { mCurrentPotential: 1.5 });
+  const smelter = save.machine('SmelterMk1', 'IngotIron', x + 400, y);
   const plates = [0, 1].map((i) =>
-    save.machine('ConstructorMk1', 'IronPlate', x + 420, y + 12 * i, { ...busy(i), mCurrentProductionBoost: 1 + i }),
+    save.machine('ConstructorMk1', 'IronPlate', x + 420, y + 12 * i, { mCurrentProductionBoost: 1 + i }),
   );
   const splitter = save.add('Build_ConveyorAttachmentSplitter', x + 410, y);
-  const reinforced = save.machine('AssemblerMk1', 'IronPlateReinforced', x + 900, y, { mIsProductionPaused: true });
+  const reinforced = save.machine('AssemblerMk1', 'IronPlateReinforced', x + 900, y);
   const store = save.add('Build_StorageContainerMk1', x + 430, y);
   save.belt(miner, smelter);
   save.belt(smelter, splitter);
@@ -50,17 +49,16 @@ const smallGame = () => {
   return extractGame(save.parsed);
 };
 
-test('machines, miners and generators come with their recipe, speed and how busy they were', () => {
-  const { buildings, unlocked, best, name } = smallGame();
-  expect(name).toBe('Test world');
-  expect(buildings.map((b) => [b.machine, b.recipe ?? b.item ?? b.fuel, b.clock, b.uptime])).toEqual([
-    ['Miner Mk.2', 'ironore', 1.5, 1],
-    ['Smelter', 'Iron Ingot', 1, 0.5],
-    ['Constructor', 'Iron Plate', 1, 0],
-    ['Constructor', 'Iron Plate', 1, 1],
-    ['Assembler', 'Reinforced Iron Plate', 1, 0],
-    ['Water Extractor', 'water', 1, null],
-    ['Coal-Powered Generator', 'coal', 1, null],
+test('machines, miners and generators come with their recipe, and speed', () => {
+  const { buildings, unlocked, best } = smallGame();
+  expect(buildings.map((b) => [b.machine, b.recipe ?? b.item, b.clock])).toEqual([
+    ['Miner Mk.2', 'ironore', 1.5],
+    ['Smelter', 'Iron Ingot', 1],
+    ['Constructor', 'Iron Plate', 1],
+    ['Constructor', 'Iron Plate', 1],
+    ['Assembler', 'Reinforced Iron Plate', 1],
+    ['Water Extractor', 'water', 1],
+    ['Coal-Powered Generator', 'Power (Coal)', 1],
   ]);
   expect(buildings[0].node).toBe(iron.index);
   expect(unlocked).toEqual(['Iron Wire']);
@@ -68,7 +66,7 @@ test('machines, miners and generators come with their recipe, speed and how busy
 });
 
 test('belts and pipes are followed to what uses the part', () => {
-  const { feeds, deliveries } = smallGame();
+  const { feeds } = smallGame();
   expect(feeds.sort((a, b) => a.from - b.from || a.to - b.to)).toEqual([
     { item: 'ironore', from: 0, to: 1 },
     { item: 'ironingot', from: 1, to: 2 },
@@ -76,29 +74,22 @@ test('belts and pipes are followed to what uses the part', () => {
     { item: 'ironplate', from: 2, to: 4 },
     { item: 'water', from: 5, to: 6 },
   ]);
-  expect(deliveries).toEqual([
-    { item: 'ironplate', from: 3, to: 'storage' },
-    { item: 'reinforcedironplate', from: 4, to: 'sink' },
-  ]);
 });
 
+/** The buildings of each factory in a save, the largest first. */
+const factoriesIn = ({ buildings, feeds }: SavedGame) =>
+  groupBuildings(buildings, feeds).map((group) => group.map((i) => buildings[i]));
+
 test('what stands together becomes a factory, with the miner that feeds it', () => {
-  const game = readGame(smallGame());
-  const { factories: all, links } = game;
-  const nameOf = (id: string) => all.find((f) => f.id === id)!.name;
-  expect(all.map((f) => [f.name, f.marks.length])).toEqual([
-    ['Iron Plate', 4],
-    ['Power plant', 2],
-    ['Reinforced Iron Plate', 1],
+  const all = factoriesIn(smallGame());
+  expect(all.map((f) => [f.length, productsOf(f)[0]])).toEqual([
+    [4, 'ironplate'],
+    [2, 'power'],
+    [1, 'reinforcedironplate'],
   ]);
-  expect(links.map((l) => [l.item, nameOf(l.from), nameOf(l.to)])).toEqual([
-    ['ironplate', 'Iron Plate', 'Reinforced Iron Plate'],
-  ]);
-  expect(all[0].ends).toEqual([{ item: 'ironplate', to: 'storage' }]);
   // One of the two makes double.
-  expect(runningRates(all[0].running).make.ironplate).toBe(60);
-  expect(runningRates(all[1].running).use).toEqual({ coal: 15, water: 45 });
-  expect(cleanGame(JSON.parse(JSON.stringify(game))), 'survives being stored').toEqual(game);
+  expect(ratesOf(all[0]).make.ironplate).toBe(60);
+  expect(ratesOf(all[1]).use).toEqual({ coal: 15, water: 45 });
 });
 
 test('trains carry parts from where they are loaded to where they are unloaded', () => {
@@ -122,27 +113,7 @@ test('trains carry parts from where they are loaded to where they are unloaded',
   });
   save.add('BP_Train', 0, 0, { TimeTable: ref(table), mTrainName: 'Plates' });
   const game = extractGame(save.parsed);
-  expect(game.feeds).toEqual([{ item: 'ironplate', from: 0, to: 1, train: 0 }]);
-  expect(game.trains).toEqual([{ name: 'Plates', stops: [0, 1] }]);
-  expect(game.stations.map((s) => s.name)).toEqual(['Steel', 'Base']);
-});
-
-test('a factory keeps its id in a newer save, also when something was added', () => {
-  const works = (more = false) => {
-    const save = new FakeSave();
-    save.machine('SmelterMk1', 'IngotIron', 0, 0);
-    save.machine('ConstructorMk1', 'IronPlate', 20, 0);
-    if (more) {
-      save.machine('ConstructorMk1', 'IronPlate', 40, 0);
-      save.machine('ConstructorMk1', 'Cable', 2000, 0);
-    }
-    return extractGame(save.parsed);
-  };
-  const before = readGame(works());
-  const after = readGame(works(true), before);
-  expect(after.factories).toHaveLength(2);
-  expect(after.factories[0]).toMatchObject({ id: before.factories[0].id, marks: { length: 3 } });
-  expect(after.factories[1].id).not.toBe(before.factories[0].id);
+  expect(game.feeds).toEqual([{ item: 'ironplate', from: 0, to: 1, isByTrain: true }]);
 });
 
 test('odd objects in a save do no harm', () => {
@@ -150,61 +121,114 @@ test('odd objects in a save do no harm', () => {
   save.add('Build_SmelterMk1', NaN, 0, { mCurrentRecipe: 5 });
   save.add('Build_SmelterMk1', 0, 0, { mCurrentRecipe: ref('Recipe_constructor_C') });
   save.add('Build_MinerMk1', 9e6, 0, { mCurrentPotential: 'x' });
-  save.add('Build_RailroadTrack', 0, 0, { mSplineData: [null, { properties: {} }] });
   save.add('BP_Train', 0, 0, { TimeTable: ref('nowhere') });
   save.objects.push({ typePath: '', instanceName: '' });
-  expect(extractGame(save.parsed)).toMatchObject({ buildings: [], tracks: [], trains: [{ stops: [] }] });
+  expect(extractGame(save.parsed)).toMatchObject({ buildings: [], feeds: [] });
 });
 
-// ---- Uploading it in the app
+// ---- Taking it over in the app
 
 const file = (name = 'game.sav') => new File(['x'], name) as never;
 const uploading = () => {
-  const planner = newPlanner({ ...BIG_PLAN, tab: 'map' }, new MemoryStorage());
+  const planner = newPlanner({ ...BIG_PLAN }, new MemoryStorage());
   planner.saveImport.read = () => Promise.resolve(smallGame());
   return planner;
 };
 
-test('a save shows up behind the plans, and undo takes it away again', async () => {
+test('a save sets what is unlocked and can be built, and undo takes that back', async () => {
   const planner = uploading();
-  const map = () => buildView(planner).map!;
-  expect(map().save!.known).toBeNull();
-  map().save!.upload();
+  planner.saveImport.ask();
+  await planner.saveImport.open(file());
+  expect(planner.state).toMatchObject({ dialog: 'import', owned: { 'Iron Wire': 1 } });
+  expect(planner.state.gear).toMatchObject({ belt: 3, pipe: 1, miner: 1 });
+  buildView(planner).save!.pick!.settings!.undo();
+  expect(planner.state).toMatchObject({ dialog: 'import', owned: {}, gear: { belt: 0, pipe: 0, miner: 2 } });
+  expect(buildView(planner).save!.pick!.settings).toBeNull();
+});
+
+test('a save without factories only sets what is unlocked', async () => {
+  const planner = uploading();
+  planner.saveImport.read = () => Promise.resolve({ ...smallGame(), buildings: [], feeds: [] });
   await planner.saveImport.open(file());
   expect(planner.state).toMatchObject({ dialog: null, importing: null, owned: { 'Iron Wire': 1 } });
-  expect(planner.state.gear).toMatchObject({ belt: 3, pipe: 1, miner: 1 });
-  expect(planner.state.toast?.text).toBe('3 factories from your save are on the map.');
-  expect(map().save!.known).toMatchObject({ name: 'Test world' });
-  expect(map().pins.map((p) => p.name)).toEqual(
-    expect.arrayContaining(['Iron Plate', 'Power plant', 'Reinforced Iron Plate']),
-  );
-  expect(planner.claims[iron.index].names).toEqual(['Iron Plate']);
-  expectSaneView(planner);
   planner.state.toast!.action!.run();
-  expect(planner.state).toMatchObject({ game: null, owned: {}, gear: { belt: 0, pipe: 0, miner: 2 } });
+  expect(planner.state.owned).toEqual({});
+});
+
+describe('picking factories from a save', () => {
+  const opened = async () => {
+    const planner = uploading();
+    planner.saveImport.ask();
+    await planner.saveImport.open(file());
+    return { planner, pick: () => buildView(planner).save!.pick!, review: () => buildView(planner).save!.review! };
+  };
+
+  test('nothing is picked at first, and all of them are added in one step that can be undone', async () => {
+    const { planner, pick, review } = await opened();
+    const before = planner.store.load().plans;
+    expect(pick().rows.map((r) => [r.name, r.size, r.isOn])).toEqual([
+      ['Iron Plate', '4 machines', false],
+      ['Power', '2 machines', false],
+      ['Reinforced Iron Plate', '1 machine', false],
+    ]);
+    expect(pick().next).toBeNull();
+    pick().all!.run();
+    pick().next!();
+    review().rows[0].rename('Plate works');
+    expect(review().addText).toBe('Add 3 factories');
+    review().add();
+    expect(planner.state).toMatchObject({ dialog: null, page: 'map', selected: false });
+    const { plans } = planner.store.load();
+    expect(plans.slice(0, before.length)).toEqual(before);
+    expect(plans.slice(before.length).map((p) => p.name)).toEqual(['Plate works', '', '']);
+    expectSaneView(planner);
+    planner.state.toast!.action!.run();
+    expect(planner.store.load().plans).toEqual(before);
+  });
+
+  test('the second time, what is here already is recognized and not selected with the rest', async () => {
+    const { planner, pick, review } = await opened();
+    pick().rows[0].toggle();
+    pick().next!();
+    review().add();
+    await planner.saveImport.open(file());
+    expect(pick().rows.map((r) => r.twin)).toEqual(['Looks like Iron Plate', '', '']);
+    pick().all!.run();
+    expect(pick().rows.map((r) => r.isOn)).toEqual([false, true, true]);
+    expect(pick().all!.text).toBe('Select none');
+  });
+
+  test('two that belong together can be merged, and split again', async () => {
+    const { pick, review } = await opened();
+    const names = pick().rows.map((r) => r.name);
+    pick().rows[0].toggle();
+    expect(pick().merge).toBeNull();
+    pick().rows[2].toggle();
+    pick().merge!();
+    expect(pick().rows).toMatchObject([
+      { size: '5 machines', isOn: true },
+      { size: '2 machines', isOn: false },
+    ]);
+    pick().next!();
+    expect(review().rows).toHaveLength(1);
+    review().back();
+    pick().rows[0].split!();
+    expect(
+      pick()
+        .rows.map((r) => r.name)
+        .sort(),
+    ).toEqual(names.sort());
+    expect(pick().next).toBeNull();
+  });
 });
 
 test('a save that says nothing about belts leaves what was set', async () => {
   const planner = uploading();
-  const gear = { belt: 5, pipe: 2, miner: 3 as const, overlap: 1 };
+  const gear = { belt: 5, pipe: 2, miner: 3 as const };
   planner.setState({ gear });
   planner.saveImport.read = () => Promise.resolve({ ...smallGame(), best: { belt: 0, pipe: 0, miner: 0 } });
   await planner.saveImport.open(file());
   expect(planner.state.gear).toEqual(gear);
-});
-
-test('it can be removed, and stays after loading the page again until then', async () => {
-  const planner = uploading();
-  const storage = new MemoryStorage();
-  const other = newPlanner({}, storage);
-  other.saveImport.read = planner.saveImport.read;
-  await other.saveImport.open(file());
-  expect(newPlanner({}, storage).state.game).toEqual(other.state.game);
-  other.saveImport.ask();
-  buildView(other).save!.remove!();
-  expect(newPlanner({}, storage).state.game).toBeNull();
-  other.state.toast!.action!.run();
-  expect(newPlanner({}, storage).state.game!.factories).toHaveLength(3);
 });
 
 test('a file that can’t be read changes nothing and says so', async () => {
@@ -215,22 +239,8 @@ test('a file that can’t be read changes nothing and says so', async () => {
   expect(buildView(planner).save!.error).toContain("couldn't be read");
   await planner.saveImport.open(file('notes.txt'));
   expect(buildView(planner).save!.error).toContain('.sav');
-  planner.saveImport.read = () => Promise.resolve({ ...smallGame(), buildings: [] });
-  await planner.saveImport.open(file());
-  expect(buildView(planner).save!.error).toContain('no machines');
   planner.close();
-  expect(planner.state).toMatchObject({ importing: null, game: null, dialog: null, goals: before });
-});
-
-test('one that does not fit into the browser changes nothing and says so', async () => {
-  const storage = new MemoryStorage();
-  const planner = newPlanner({}, storage);
-  planner.flush();
-  storage.limit = 500;
-  planner.saveImport.read = () => Promise.resolve(smallGame());
-  await planner.saveImport.open(file());
-  expect(buildView(planner).save!.error).toContain("doesn't fit");
-  expect(planner.state.game).toBeNull();
+  expect(planner.state).toMatchObject({ importing: null, dialog: null, goals: before, owned: {} });
 });
 
 test('closing the window while a save is read lets go of it', async () => {
@@ -243,7 +253,18 @@ test('closing the window while a save is read lets go of it', async () => {
   planner.close();
   finish(smallGame());
   await opening;
-  expect(planner.state).toMatchObject({ importing: null, game: null });
+  expect(planner.state).toMatchObject({ importing: null, owned: {} });
+});
+
+test('a save that is still being read when a group opens does not end up in the group', async () => {
+  const planner = uploading();
+  let finish = null as unknown as (game: SavedGame) => void;
+  planner.saveImport.read = () => new Promise((resolve) => (finish = resolve));
+  const opening = planner.saveImport.open(file());
+  planner.openGroup(null);
+  finish(smallGame());
+  await opening;
+  expect(planner.state.owned).toEqual({});
 });
 
 test('a well runs as fast as its pressurizer', () => {
@@ -266,9 +287,9 @@ test('a well goes with its extractors to the factory that they feed', () => {
   const blender = save.machine('Blender', 'CoolingSystem', middle('x') + 600, middle('y'));
   const ports = { out: 'FGPipeConnectionFactory', in: 'PipeInputFactory' };
   wells.forEach((n) => save.belt(save.add('Build_FrackingExtractor', n.x, n.y), blender, ports, true));
-  const { factories } = readGame(extractGame(save.parsed));
-  expect(factories.map((f) => f.name)).toEqual(['Cooling System']);
-  expect(factories[0].running.mining.map((m) => m.machine)).toContain('Resource Well Pressurizer');
+  const factories = factoriesIn(extractGame(save.parsed));
+  expect(factories.map((f) => productsOf(f)[0])).toEqual(['coolingsystem']);
+  expect(factories[0].map((b) => b.machine)).toContain('Resource Well Pressurizer');
 });
 
 test('a well of water counts, although the map has none', () => {
@@ -291,17 +312,9 @@ test('a well of water counts, although the map has none', () => {
   );
   const game = extractGame(save.parsed);
   expect(game.feeds.map((f) => f.item)).toEqual(['water', 'water']);
-  const { factories } = readGame(game);
+  const factories = factoriesIn(game);
   expect(factories).toHaveLength(1);
-  expect(cleanGame(structuredClone(readGame(game)))!.factories[0].running).toEqual(factories[0].running);
-  expect(runningRates(factories[0].running).make.water, 'two normal ones at 200%').toBe(240);
-});
-
-test('a small fluid buffer is storage too', () => {
-  const save = new FakeSave();
-  const refinery = save.machine('OilRefinery', 'AluminaSolution', 0, 0);
-  save.belt(refinery, save.add('Build_PipeStorageTank', 20, 0), { out: 'PipeOutputFactory', in: 'Connection0' }, true);
-  expect(extractGame(save.parsed).deliveries).toEqual([{ item: 'aluminasolution', from: 0, to: 'storage' }]);
+  expect(ratesOf(factories[0]).make.water, 'two normal ones at 200%').toBe(240);
 });
 
 test('nuclear waste is followed to where it is used', () => {

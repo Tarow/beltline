@@ -10,10 +10,8 @@ export function OpenPlan({ openPlan }: { openPlan: Part<'openPlan'> }) {
   const { focus } = useContext(PanelContext);
   const file = (
     <div class="file-row">
-      <span class="soft">
-        {openPlan.isBackup ? 'A file that you saved from here.' : 'Or open a backup file, or a save of the game.'}
-      </span>
-      <FileButton label="Choose file" accept=".json,application/json,.sav" onPick={openPlan.openFile} />
+      <span class="soft">{openPlan.isBackup ? 'A file that you saved from here.' : 'Or open a backup file.'}</span>
+      <FileButton label="Choose file" accept=".json,application/json" onPick={openPlan.openFile} />
     </div>
   );
   return (

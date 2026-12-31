@@ -46,8 +46,8 @@ export function groupBuildings(buildings: SavedBuilding[], feeds: Feed[]): numbe
   groups.forEach((group, g) => group.forEach((i) => (groupOf[i] = g)));
   const hasMachines = groups.map((group) => group.some((i) => buildings[i].kind !== 'miner'));
   const fed = new Map<number, Map<number, number>>();
-  feeds.forEach(({ from, to, train }) => {
-    if (buildings[from].kind !== 'miner' || train !== undefined) return;
+  feeds.forEach(({ from, to, isByTrain }) => {
+    if (buildings[from].kind !== 'miner' || isByTrain) return;
     const counts = fed.get(from) ?? new Map<number, number>();
     counts.set(groupOf[to], (counts.get(groupOf[to]) ?? 0) + 1);
     fed.set(from, counts);

@@ -76,13 +76,13 @@ describe('what belongs to one person', () => {
     const { ada, ben } = await together();
     const [{ name }] = ALTERNATES;
     ben.planner.visit({ name: 'x', ...planOf(['motor', 1]) });
-    ada.planner.setState({ gear: { belt: 3, pipe: 1, miner: 2, overlap: 0 }, owned: { [name]: 1 } });
+    ada.planner.setState({ gear: { belt: 3, pipe: 1, miner: 2 }, owned: { [name]: 1 } });
     ada.planner.flush();
-    await soon(() => expect(ben.planner.store.load().gear).toEqual({ belt: 3, pipe: 1, miner: 2, overlap: 0 }));
+    await soon(() => expect(ben.planner.store.load().gear).toEqual({ belt: 3, pipe: 1, miner: 2 }));
     ben.planner.leave();
     ben.addPlan('Refinery');
     await soon(() => expect(ada.plans).toContain('Refinery'));
-    expect(ada.planner.state).toMatchObject({ gear: { belt: 3, pipe: 1, miner: 2, overlap: 0 }, owned: { [name]: 1 } });
+    expect(ada.planner.state).toMatchObject({ gear: { belt: 3, pipe: 1, miner: 2 }, owned: { [name]: 1 } });
   });
 });
 

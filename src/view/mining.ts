@@ -1,7 +1,7 @@
 import type { MinedItem } from '../map/mining';
 import { countOf } from '../core/format';
-import type { NodeUse } from '../planner/Planner';
-import { NOTICEABLE } from '../game/flows';
+import type { NodeUse } from '../plan/nodeUse';
+import { NOTICEABLE } from '../plan/flows';
 import { percent } from './context';
 
 /** "3 Miners Mk.2 at 83%", or "About 3" without nodes to go by. */

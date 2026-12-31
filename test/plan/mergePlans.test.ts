@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { isUsablePlan, sourcesIn, type UncheckedPlan } from '../../src/plan/content';
+import { isUsablePlan, type UncheckedPlan } from '../../src/plan/content';
 import { writeBackup } from '../../src/store/backup';
 import { NO_GEAR } from '../../src/store/Store';
 import type { Unlocked } from '../../src/types';
-import { deletePlan, gameWith, goal, newPlanner, plannerWith, standing } from '../helpers';
+import { deletePlan, goal, newPlanner, plannerWith } from '../helpers';
 
 const add = (planner: ReturnType<typeof newPlanner>, plans: UncheckedPlan[]) => planner.library.add(plans);
 const openBackup = (planner: ReturnType<typeof newPlanner>, plans: UncheckedPlan[], owned: Unlocked) =>
@@ -89,7 +89,7 @@ test('a supplier that is alone after the move gives whatever is needed', () => {
     { id: 'p', name: 'P', goals: [goal('ironplate', 100)] },
   ]);
   const [x, p] = planner.state.plans;
-  expect(sourcesIn(x, 'ironplate')).toEqual([{ from: p.id }]);
+  expect(x.bring.ironplate).toEqual([{ from: p.id }]);
 });
 
 test('moving to a new browser brings the unlocked recipes along', async () => {
@@ -102,13 +102,13 @@ test('moving to a new browser brings the unlocked recipes along', async () => {
 
 test('a backup brings along what can be built, but only to a new browser', async () => {
   const sender = plannerWith({ name: 'Iron', goals: [goal('ironingot', 60)] });
-  sender.setState({ gear: { belt: 4, pipe: 1, miner: 3, overlap: 0 } });
+  sender.setState({ gear: { belt: 4, pipe: 1, miner: 3 } });
   sender.flush();
   const file = () => new File([writeBackup(sender.store.load())], 'plans.json');
 
   const fresh = newPlanner();
   await fresh.library.openFile(file());
-  expect(fresh.state.gear).toEqual({ belt: 4, pipe: 1, miner: 3, overlap: 0 });
+  expect(fresh.state.gear).toEqual({ belt: 4, pipe: 1, miner: 3 });
   expect(fresh.store.load().gear).toEqual(fresh.state.gear);
 
   const used = plannerWith({ name: 'Mine', goals: [goal('cable', 60)] });
@@ -119,7 +119,7 @@ test('a backup brings along what can be built, but only to a new browser', async
 test('factories that differ only in their place are kept apart', () => {
   const planner = newPlanner();
   const goals = [goal('ironingot', 60)];
-  const at = (x: number, y: number) => ({ name: '', goals, site: { x, y, auto: true }, nodes: [] });
+  const at = (x: number, y: number) => ({ name: '', goals, site: { x, y }, nodes: [] });
   const count = () => planner.store.load().plans.filter((p) => p.goals[0].id === 'ironingot').length;
   add(planner, [at(150, 480)]);
   const before = count();
@@ -140,7 +140,7 @@ test('factories that differ only in their place are kept apart', () => {
 test('twins are paired up first', () => {
   const planner = newPlanner();
   const goals = [goal('ironingot', 61)];
-  const site = { x: 150, y: 480, auto: true };
+  const site = { x: 150, y: 480 };
   add(planner, [{ id: 'a', name: 'A', goals, site }]);
   add(planner, [
     { id: 'u', name: 'A', goals },
@@ -167,7 +167,7 @@ test('links to a restored supplier are repaired', () => {
   const expectLinked = () =>
     expect(
       withText('64')
-        .map((p) => sourcesIn(p, 'steelingot')[0].from)
+        .map((p) => p.bring.steelingot[0].from)
         .sort(),
     ).toEqual([withText('62')[0].id, withText('63')[0].id].sort());
   add(planner, [file[0], file[1], file[3]]);
@@ -199,7 +199,7 @@ test('an added plan never takes parts from itself', () => {
   const planner = plannerWith({ id: 'x', name: 'Rotors', goals: [goal('rotor', 10)] });
   add(planner, [{ id: 'q', name: 'Loop', goals: [goal('motor', 5)], bring: { rotor: [{ from: 'q' }] } }]);
   const loop = planner.state.plans.find((p) => p.name === 'Loop')!;
-  expect(loop.bring).toEqual({ rotor: true });
+  expect(loop.bring).toEqual({ rotor: [] });
 });
 
 test('a file with an odd name in one plan still opens', async () => {
@@ -229,15 +229,13 @@ test('without a place, another miner speed makes it another plan', () => {
   expect(planner.state.plans.map((p) => p.minerSpeed)).toEqual([1, 2.5]);
 });
 
-test('an older backup leaves a part that comes from a factory in the save alone', async () => {
-  const planner = plannerWith(
-    { id: 'a', name: 'Frames', goals: [goal('modularframe', 5)], bring: { reinforcedironplate: [{ from: 'b' }] } },
-    { id: 'b', name: 'Plates', goals: [goal('reinforcedironplate', 10)] },
-  );
-  planner.setGame(gameWith([standing('works', 'Works')]));
-  const older = writeBackup(planner.store.load());
-  planner.supply.setSource('reinforcedironplate', 'works');
-  planner.flush();
-  await planner.library.restoreFile(new File([older], 'older.json'));
-  expect(planner.state.plans.find((p) => p.name === 'Frames')!.bring.reinforcedironplate).toEqual([{ from: 'works' }]);
+test('an added plan gives up the nodes that another plan here uses', () => {
+  const planner = newPlanner();
+  const goals = [goal('ironingot', 60)];
+  add(planner, [{ id: 'a', name: 'Mine', goals, site: { x: 0, y: 0 }, nodes: [209] }]);
+  add(planner, [{ id: 'b', name: 'Theirs', goals, site: { x: 500, y: 0 }, nodes: [209, 210] }]);
+  expect(planner.store.load().plans.map((p) => [p.name, p.nodes])).toEqual([
+    ['Mine', [209]],
+    ['Theirs', [210]],
+  ]);
 });

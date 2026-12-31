@@ -26,7 +26,7 @@ export const FULL_PAUSE_MS = 60_000;
 const REASONS: Partial<Record<Connection, string>> = {
   refused: 'This invite link no longer works. Ask your friends for a new one.',
   outdated: 'The app has been updated. Load this page again first.',
-  full: 'These plans and the save with them are too large for this server.',
+  full: 'These plans are too large for this server.',
 };
 
 /** Whether the browser keeps databases. Some private windows don't. */

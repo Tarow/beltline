@@ -1,13 +1,15 @@
 import { TINY } from '../core/solver';
 import type { ItemId, Rates, Solution, Source, Target } from '../types';
-import { addRates } from './running';
+import { addRates } from '../core/rates';
 
 /** Smaller shortages than this would show as zero. */
 export const NOTICEABLE = 0.005;
 
-/** What parts go in and out of a plan or a factory of the game a minute. */
+/** What parts go in and out of a plan a minute. */
 export interface Party {
   id: string;
+  /** Whether it is on the map. What the others take reserves nothing. */
+  isPlaced: boolean;
   make: Rates;
   /** What its own machines use of that. */
   use: Rates;
@@ -40,19 +42,11 @@ export function plannedRates({ nodes }: Solution, targets: Target[]) {
   return { make, use, need };
 }
 
-/** What the machines that stand can't make themselves. */
-export const missingFrom = (make: Rates, use: Rates): Rates =>
-  Object.fromEntries(
-    Object.entries(use)
-      .map(([id, rate]): [ItemId, number] => [id, rate - (make[id] ?? 0)])
-      .filter(([, rate]) => rate > NOTICEABLE),
-  );
-
-/** All parts that travel between factories and plans, and what that leaves of each. */
+/** All parts that travel between plans, and what the factories among them leave of each. */
 export class Flows {
   private readonly parties = new Map<string, Party>();
   private readonly byGiver = new Map<string, Flow[]>();
-  /** What is taken of a part in amounts that someone set, by `item:giver`. */
+  /** What factories take of a part in amounts that someone set, by `item:giver`. */
   private readonly promised = new Map<string, number>();
 
   constructor(parties: Party[]) {
@@ -62,7 +56,7 @@ export class Flows {
         this.fixedRates(p, item).rates.forEach((rate, i) => {
           const { from } = p.sources[item][i];
           const key = `${item}:${from}`;
-          if (rate) this.promised.set(key, (this.promised.get(key) ?? 0) + rate);
+          if (rate && p.isPlaced) this.promised.set(key, (this.promised.get(key) ?? 0) + rate);
         }),
       ),
     );
@@ -122,11 +116,11 @@ export class Flows {
     const party = this.parties.get(id);
     return Math.max(0, (party?.make[item] ?? 0) - (party?.use[item] ?? 0));
   }
-  /** Who takes a part from it, and how much. */
+  /** Which factories take a part from it, and how much. */
   takers(id: string, item: ItemId): Flow[] {
-    return (this.byGiver.get(`${item}:${id}`) ?? []).filter((f) => f.rate > TINY);
+    return (this.byGiver.get(`${item}:${id}`) ?? []).filter((f) => f.rate > TINY && this.party(f.to)!.isPlaced);
   }
-  /** What the others take of a part, without counting `except`. */
+  /** What the factories take of a part, without counting `except`. */
   taken(id: string, item: ItemId, except?: string) {
     return this.takers(id, item)
       .filter((f) => f.to !== except)
@@ -136,11 +130,11 @@ export class Flows {
   free(id: string, item: ItemId, except?: string) {
     return Math.max(0, this.output(id, item) - this.taken(id, item, except));
   }
-  /** How much more of a part the others take than there is. Negative if some is left. */
+  /** How much more of a part the factories take than there is. Negative if some is left. */
   shortage(id: string, item: ItemId) {
     return this.taken(id, item) - this.output(id, item);
   }
-  /** Parts that others take from it. */
+  /** Parts that factories take from it. */
   requested(id: string): ItemId[] {
     return [...this.byGiver.values()]
       .filter(([f]) => f.from === id && this.takers(id, f.item).length)
