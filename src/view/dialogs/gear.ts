@@ -19,10 +19,9 @@ export function buildGear({ planner, state }: ViewContext) {
   return {
     groups: [
       {
-        title: 'Miners, items a minute on a normal node',
-        about: state.page
-          ? 'New plans start with this one. Each factory can have another on the map.'
-          : 'Picking one sets it for this plan and for new ones.',
+        label: 'Miners',
+        title: 'Miners, /min on a normal node',
+        about: state.page ? 'For new plans' : 'For this plan and new ones',
         choices: MINERS.map((miner) => {
           const speed = nodeOutput({ item: 'ironore', purity: 1, well: false }, miner);
           return {
@@ -37,8 +36,8 @@ export function buildGear({ planner, state }: ViewContext) {
           };
         }),
       },
-      { title: 'Belts, items a minute', about: '', choices: choices('belt', 'Belt', BELT_SPEEDS) },
-      { title: 'Pipes, m³ a minute', about: '', choices: choices('pipe', 'Pipe', PIPE_SPEEDS) },
+      { label: 'Belts', title: 'Belts, /min', about: '', choices: choices('belt', 'Belt', BELT_SPEEDS) },
+      { label: 'Pipes', title: 'Pipes, m³/min', about: '', choices: choices('pipe', 'Pipe', PIPE_SPEEDS) },
     ],
   };
 }

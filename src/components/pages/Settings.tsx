@@ -5,9 +5,9 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
   const { game, themes, backup, save } = settings;
   return (
     <div class="page">
-      <section class="page-card float" aria-label="Your game">
-        <h2>Your game</h2>
-        <p class="soft">{settings.gameAbout}</p>
+      <section class="page-card float" aria-label="Game">
+        <h2>Game</h2>
+        {settings.gameAbout && <p class="soft">{settings.gameAbout}</p>}
         {game.map((setting) => (
           <button key={setting.name} type="button" class="ghost setting" onClick={setting.open}>
             <span>{setting.name}</span>
@@ -15,19 +15,19 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
           </button>
         ))}
       </section>
-      <section class="page-card float split is-row" aria-label="Appearance">
-        <h2>Appearance</h2>
-        <ChoiceGroup label="Appearance" class="is-small" choices={themes} />
+      <section class="page-card float split is-row" aria-label="Theme">
+        <h2>Theme</h2>
+        <ChoiceGroup label="Theme" class="is-small" choices={themes} />
       </section>
       <section class="page-card float" aria-label="Backup">
         <h2>Backup</h2>
-        <p class="soft">{settings.backupAbout}</p>
+        {settings.backupAbout && <p class="soft">{settings.backupAbout}</p>}
         <div class="page-actions">
-          <button type="button" class="filled" onClick={save.run}>
+          <button type="button" class="filled" onClick={save.run} aria-label={save.about}>
             {save.label}
           </button>
-          <button type="button" class="filled" onClick={settings.restore}>
-            Open a backup
+          <button type="button" class="filled" onClick={settings.restore} aria-label="Open a backup">
+            Open
           </button>
           {backup?.start && (
             <button type="button" class="filled" onClick={backup.start.run}>
@@ -36,7 +36,7 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
           )}
           {backup?.stop && (
             <button type="button" class="filled" onClick={backup.stop}>
-              Stop backing up automatically
+              Stop auto backup
             </button>
           )}
         </div>

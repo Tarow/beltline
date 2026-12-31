@@ -26,7 +26,7 @@ const SHOWN = 200;
 export function describeEntry(entry: LogEntry): string {
   const { id, what, name, fields } = entry;
   const returned = returnedTo(entry);
-  if (returned) return `brought back how the plans were: ${formatMoment(returned)}`;
+  if (returned) return `restored the plans from ${formatMoment(returned)}`;
   const parts = joinNames(fields.flatMap((f) => PARTS[f] ?? []));
   if (id === ALL) {
     if (what === 'added') return 'shared these plans';

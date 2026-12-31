@@ -1,6 +1,6 @@
 import { beltColor } from '../chart/colors';
 import { CARD_HEIGHT, CARD_WIDTH, GAP, type RoutedBelt } from '../chart/layout';
-import { itemIcon, itemName } from '../core/catalog';
+import { isRaw, itemIcon, itemName, POWER } from '../core/catalog';
 import { formatAmount } from '../core/format';
 import { TINY } from '../core/solver';
 import type { ItemId } from '../types';
@@ -130,7 +130,8 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     if (isLeftover) return 'Left over';
     if (!isMainSource) return 'By-product';
     if (shortage) return shortage;
-    return originText(ctx, id);
+    // That ore comes from miners goes without saying.
+    return isRaw(id) && !node.brought ? '' : originText(ctx, id);
   };
   const cardState = (): CardState => {
     if (state.drag === id) return 'held';
@@ -154,7 +155,7 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     x: stage.cards[id].x,
     y: stage.cards[id].y - CARD_HEIGHT / 2,
     rate,
-    unit: unitOf(id),
+    unit: id === POWER ? 'MW' : '/min',
     note: describe(),
     isWarning: isLeftover || !!overLimit(ctx, id) || !!supply?.short,
     label: [

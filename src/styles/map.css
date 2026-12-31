@@ -397,10 +397,6 @@
   min-height: 44px;
   border-radius: 12px;
 }
-/* Room for two lines, so that a change of speed moves nothing. */
-.side .mining {
-  min-height: 2.8em;
-}
 .side .miners {
   margin-top: 10px;
 }
@@ -426,11 +422,7 @@
 .side .miners[open] summary::before {
   transform: rotate(45deg);
 }
-.side .lead.held {
-  min-height: 42px;
-}
-.side .acts button:disabled,
-.tool:disabled {
+.side .acts button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -477,11 +469,6 @@
 }
 .side .keep {
   margin: -8px 0 18px;
-}
-/* Four choices next to their name. */
-.side .is-tight button {
-  padding: 0 7px;
-  font-size: 13px;
 }
 .side.low .choice-group button {
   height: 40px;

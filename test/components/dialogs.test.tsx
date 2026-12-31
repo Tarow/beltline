@@ -19,9 +19,9 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const motor = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Motor a minute' });
 
 test('raw materials at hand set how much can be made', async () => {
-  await user.click(button(/^Raw materials you have/));
+  await user.click(button(/^Raw material limits/));
   await user.type(screen.getByRole('textbox', { name: 'Copper Ore you have a minute' }), '160{Enter}');
-  const most = button('Make as much as possible');
+  const most = button('Max output');
   await expect.poll(() => most).toHaveProperty('disabled', false);
   await user.click(most);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -29,7 +29,7 @@ test('raw materials at hand set how much can be made', async () => {
 });
 
 test('the best belt marks links that need more than one', async () => {
-  await user.click(button(/^What you can build/));
+  await user.click(button(/^Unlocked tiers/));
   const belts = within(screen.getByRole('group', { name: /^Belt/ }));
   await user.click(belts.getByRole('button', { name: /Mk\.1/ }));
   await user.click(button('Close'));
@@ -39,14 +39,14 @@ test('the best belt marks links that need more than one', async () => {
 });
 
 test('the miner picked in a plan counts for that plan too', async () => {
-  await user.click(button(/^What you can build/));
+  await user.click(button(/^Unlocked tiers/));
   const miners = within(screen.getByRole('group', { name: /^Miners/ }));
   await user.click(miners.getByRole('button', { name: /Mk\.3/ }));
   expect(miners.getByRole('button', { name: /Mk\.3/ }).getAttribute('aria-pressed')).toBe('true');
   expect(planner.state).toMatchObject({ miner: 3, gear: { miner: 3 } });
   await user.click(button('Close'));
   planner.undo();
-  await expect.poll(() => button(/^What you can build/).textContent).toContain('Miner Mk.2');
+  await expect.poll(() => button(/^Unlocked tiers/).textContent).toContain('Miner Mk.2');
 });
 
 test('searching the alternate recipes says what each would save', async () => {
@@ -115,7 +115,7 @@ test('shares a plan as text that opens again', async () => {
   await user.click(button('Close'));
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Plans' }));
   await user.click(button('Open a link or file'));
-  await user.click(screen.getByRole('textbox', { name: 'Plan link' }));
+  await user.click(screen.getByRole('textbox', { name: 'Plan link or text' }));
   await user.paste(code);
   await user.click(button('Open'));
   expect(await screen.findByText('Shared plan')).toBeTruthy();

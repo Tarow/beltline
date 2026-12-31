@@ -122,7 +122,9 @@ function Card({ card, clearHover }: { card: Item<ChartView['cards']>; clearHover
       <span class="card-top">
         <ItemIcon at={card.icon} size={54} />
         <span class="card-rate">
-          <span class="block strong">{card.rate}</span>
+          <span class="strong">{card.rate}</span>
+          {/* A long amount has its unit below. */}
+          <wbr />
           <span class="soft">{card.unit}</span>
         </span>
       </span>

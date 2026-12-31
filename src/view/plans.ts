@@ -81,11 +81,9 @@ export function buildPlans(ctx: ViewContext) {
 
   const connection = describeConnection(planner);
   const describeSaving = () => {
-    if (state.saveFailing) return "This browser isn't letting plans be saved. They last until you close this page.";
+    if (state.saveFailing) return "This browser can't save. Your plans are lost when you close this page.";
     if (connection?.isBad) return connection.text;
-    if (!plans.length) return 'Pick a product to see every step, from ore to the finished part.';
-    if (connection) return 'Everyone in this group can change these. They are saved as you go.';
-    return 'Saved in this browser as you go.';
+    return plans.length && !connection ? 'Saved in this browser' : '';
   };
   const spare = query ? 0 : library.quickPlans().spare.length;
   const shown = quick.filter(isShown);
@@ -96,7 +94,7 @@ export function buildPlans(ctx: ViewContext) {
       plans.length >= SEARCH_FROM || query
         ? { text: planQuery, type: (text: string) => planner.setState({ planQuery: text }) }
         : null,
-    emptyText: plans.length && !found.length ? `No plan has "${planQuery.trim()}" in its name or products.` : '',
+    emptyText: plans.length && !found.length ? `Nothing matches "${planQuery.trim()}"` : '',
     factories: factories.map(factoryRow),
     quick: shown.map(quickRow),
     showAll: shown.length < quick.length ? () => planner.setState({ allQuick: true }) : null,
@@ -118,8 +116,10 @@ export function buildPlans(ctx: ViewContext) {
 }
 
 type Lack = { item: string; amount: number };
-const firstOf = ([{ item, amount }, ...more]: Lack[], unit: string) =>
-  `${formatAmount(amount)}${unit} ${itemName(item)}${more.length ? ` and ${more.length} more` : ''}`;
+const describeLacks = ([first, ...more]: Lack[], whose = '') =>
+  first
+    ? `${itemName(first.item)}: ${formatAmount(first.amount)} short${whose}${more.length ? `, and ${more.length} more` : ''}`
+    : '';
 
 /** What a factory doesn't get enough of, from others or from its nodes. Or an empty text. */
 function missingAt({ network }: ViewContext['planner'], factory: Factory) {
@@ -128,8 +128,7 @@ function missingAt({ network }: ViewContext['planner'], factory: Factory) {
     .map((item): Lack => ({ item, amount: network.supply(item, id)?.short ?? 0 }))
     .filter((l) => l.amount);
   const ores = nodeLacks(nodeUseOf(plan, network.solve(factory))).map((l): Lack => ({ item: l.id, amount: l.rate }));
-  const lacks = [...imports, ...ores];
-  return lacks.length ? `Lacks ${firstOf(lacks, '')}` : '';
+  return describeLacks([...imports, ...ores]);
 }
 /** What a factory makes too little of for the others, or an empty text. */
 function shortageAt({ network }: ViewContext['planner'], { id }: Factory) {
@@ -138,5 +137,5 @@ function shortageAt({ network }: ViewContext['planner'], { id }: Factory) {
     .requested(id)
     .map((item): Lack => ({ item, amount: flows.shortage(id, item) }))
     .filter((l) => l.amount > NOTICEABLE);
-  return lacks.length ? `Other factories need ${firstOf(lacks, ' more')}` : '';
+  return describeLacks(lacks, ' for others');
 }

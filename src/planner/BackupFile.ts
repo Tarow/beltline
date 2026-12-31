@@ -128,7 +128,7 @@ export class BackupFile {
     const { state } = this;
     if (state.is === 'off' || state.is === 'on') return null;
     const [text, label] = {
-      waiting: [`The browser wants a click before it goes on with ${state.name}.`, 'Continue'],
+      waiting: [`Auto backup to ${state.name} is paused.`, 'Continue'],
       failed: [`${state.name} couldn't be written. Was it moved or opened elsewhere?`, 'Choose a file'],
       held: [`What was saved in this browser is gone, but ${state.name} may have it.`, 'Restore it'],
       unreadable: [`${state.name} couldn't be read, so it is left as it is.`, 'Choose another file'],

@@ -10,20 +10,23 @@ export function OpenPlan({ openPlan }: { openPlan: Part<'openPlan'> }) {
   const { focus } = useContext(PanelContext);
   const file = (
     <div class="file-row">
-      <span class="soft">{openPlan.isBackup ? 'A file that you saved from here.' : 'Or open a backup file.'}</span>
-      <FileButton label="Choose file" accept=".json,application/json" onPick={openPlan.openFile} />
+      <FileButton
+        label={openPlan.isBackup ? 'Choose file' : 'Choose backup file'}
+        accept=".json,application/json"
+        onPick={openPlan.openFile}
+      />
     </div>
   );
   return (
     <Dialog title={openPlan.title} width={520} scrolls>
       <div class="dialog-page">
         {openPlan.isBackup && file}
-        <p class="soft">{openPlan.isBackup ? 'Or paste a backup that you copied as text.' : openPlan.hint}</p>
+        {openPlan.isBackup && <p class="soft">Or paste it as text</p>}
         <div class="field-row">
           <TextInput
             text={openPlan.text}
-            label={openPlan.isBackup ? 'Backup as text' : 'Plan link'}
-            placeholder={openPlan.isBackup ? 'Text' : 'Link or text'}
+            label={openPlan.isBackup ? 'Backup as text' : openPlan.hint}
+            placeholder={openPlan.isBackup ? 'Text' : openPlan.hint}
             autocomplete="off"
             onType={openPlan.type}
             onEnter={openPlan.open}

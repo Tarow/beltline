@@ -25,11 +25,8 @@ export function buildGroup(ctx: ViewContext) {
     password: { text: form.password, type: (text: string) => actions.type({ password: text }) },
     submit: () => void actions.share(),
     canSubmit: hasName && !!form.name?.trim() && !!form.password && !isBusy,
-    label: isBusy ? 'Sharing' : 'Share it',
-    backupNote:
-      planner.backup.state.is === 'off'
-        ? ''
-        : 'Your automatic backup leaves out shared plans. “Save a backup” under Settings saves them while they are open.',
+    label: isBusy ? 'Sharing' : 'Share',
+    backupNote: planner.backup.state.is === 'off' ? '' : 'Auto backup leaves out shared plans.',
   });
   const manage = (group: NonNullable<typeof open>) => ({
     title: group.name,
@@ -55,9 +52,9 @@ export function buildGroup(ctx: ViewContext) {
     const cancel = () => actions.askAgain(null);
     if (asking === 'renew')
       return {
-        title: 'Make a new link?',
+        title: 'New link?',
         text: 'The old link stops working for everyone, also for friends who are in it already. Send them the new one.',
-        buttons: [{ label: 'Make a new link', run: () => void actions.renewInvite() }],
+        buttons: [{ label: 'New link', run: () => void actions.renewInvite() }],
         cancel,
       };
     const isLeaving = asking === 'leave';
@@ -69,14 +66,14 @@ export function buildGroup(ctx: ViewContext) {
       if (isShutOut)
         return 'They were deleted, or their invite link was replaced. What you see here is the last copy you got.';
       const unsent = open?.isWaiting ? ' Your latest changes have not reached the server yet and would be lost.' : '';
-      return `Your friends go on without you. With the invite link you can come back at any time.${unsent}`;
+      return `You can come back with the invite link.${unsent}`;
     };
     return {
-      title: isLeaving ? 'Leave these plans?' : 'Delete them for everyone?',
+      title: isLeaving ? 'Leave group?' : 'Delete for everyone?',
       text: describe(),
       buttons: [
-        { label: `${verb}, and keep a copy for myself`, run: run(true) },
-        { label: isLeaving ? 'Leave' : 'Delete them', run: run(false) },
+        { label: `${verb} and keep a copy`, run: run(true) },
+        { label: isLeaving ? 'Leave' : 'Delete', run: run(false) },
       ],
       cancel,
     };

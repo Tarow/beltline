@@ -129,7 +129,7 @@ describe('the build list', () => {
       'Modular Frame': '10',
     };
     expect(carried(planner)).toEqual({ ...machines, ...miner });
-    expect(listOf(planner).carry.summary).toBe('8 inventory slots');
+    expect(listOf(planner).carry.summary).toBe('8 slots');
     planner.setState({ carryView: 'next' });
     expect(carried(planner), 'the mine comes first').toEqual(miner);
     toggle(planner, 'Iron Ore');
@@ -361,7 +361,7 @@ test('recipes that come to feed each other stay chosen, and the plan says so', (
   pick('water', 'Unpackage Water');
   planner.supply.toggle('packagedwater', 60);
   expect(planner.derive().solution.loops).toBe(true);
-  expect(buildView(planner).setup.alerts[0].text).toBe('Some recipes feed each other');
+  expect(buildView(planner).setup.alerts[0].text).toBe('Recipe loop: amounts are wrong');
   buildView(planner).setup.alerts[0].go();
   expect(planner.state.open).toBe('water');
   const chosen = planner.state.rec;

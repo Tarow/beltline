@@ -50,9 +50,7 @@ function buildReview({ saveImport }: ViewContext['planner'], plans: NonNullable<
       products: goals.map((g) => amountText(g.id, toRate(g.text))).join(', '),
       rename: (text: string) => saveImport.rename(id, text),
       differences,
-      summary: differences.length
-        ? `${countOf(differences.length, 'difference')} from the game`
-        : 'Same as in the game',
+      summary: differences.length ? `${countOf(differences.length, 'difference')} from the game` : 'Matches the game',
     })),
     addText: `Add ${countOf(plans.length, 'factory')}`,
     add: () => saveImport.add(),

@@ -346,6 +346,9 @@
 .page-card .setting {
   min-height: 46px;
 }
+.page-card h2 + .page-actions {
+  margin-top: 10px;
+}
 .page-card .page-actions + p {
   margin: 10px 0 0;
 }

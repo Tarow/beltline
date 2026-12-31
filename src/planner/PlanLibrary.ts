@@ -126,9 +126,7 @@ export class PlanLibrary {
   /** Deletes every quick plan that no factory needs. */
   removeQuick() {
     const { spare, kept } = this.quickPlans();
-    const keptText = kept
-      ? ` ${countOf(kept, 'plan')} that factories need ${kept === 1 ? 'is' : 'are'} still here.`
-      : '';
+    const keptText = kept ? ` Kept ${kept} that factories need.` : '';
     this.removeAll(spare, `Deleted ${countOf(spare.length, 'quick plan')}.${keptText}`);
   }
   /** The ids of the quick plans that no factory needs, not even through another quick plan, and how many are needed. */
@@ -258,7 +256,7 @@ export class PlanLibrary {
         this.planner.visit(shared.plan);
       } else this.restoreBackup(checkBackup(shared.backup));
     } catch {
-      this.planner.setState({ openError: "That isn't a complete plan link. Copy the whole link and try again." });
+      this.planner.setState({ openError: 'Damaged or incomplete link. Copy it again.' });
     }
   }
 

@@ -239,7 +239,7 @@ export class SyncSharing implements Sharing {
 
   async join(text: string) {
     const invite = readInvite(text);
-    if (!invite) throw new SharingError("That isn't a complete invite link. Copy the whole link and try again.");
+    if (!invite) throw new SharingError('Damaged or incomplete link. Copy it again.');
     const { id, key } = invite;
     const known = this.list.find(id);
     // An old or damaged link must not take the place of a key that works.

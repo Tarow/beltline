@@ -43,9 +43,8 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
   const fromOthers = solution.order
     .filter((id) => supplies[id]?.short)
     .map((id) => {
-      const { suppliers, name, short } = supplies[id];
-      const isGone = suppliers.every((s) => !s.factory);
-      return alert(id, short, isGone ? 'its source no longer exists' : `from ${name}`, openDetails(id));
+      const { name, short } = supplies[id];
+      return alert(id, short, `from ${name}`, openDetails(id));
     });
   // Parts that factories take from here, also ones this plan has stopped making.
   const flows = network.flows();
@@ -55,19 +54,16 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     const isMade = !!nodes[id];
     return {
       icon: itemIcon(id),
-      text: `Other factories need ${formatAmount(lack)} more ${itemName(id)}`,
+      text: `${itemName(id)}: ${formatAmount(lack)} short for others`,
       note: isMade ? '' : `Make ${formatAmount(ceilHundredths(lack))} here`,
       go: isMade ? openDetails(id) : () => planner.supply.makeMore(id, lack),
     };
   });
   const overLimits = raws
     .filter((id) => overLimit(ctx, id))
-    .map((id) => ({
-      icon: itemIcon(id),
-      text: `${itemName(id)}: ${formatAmount(overLimit(ctx, id))} more than you have`,
-      note: `you have ${formatAmount(limits[id])} a minute`,
-      go: () => planner.openDialog('limits'),
-    }));
+    .map((id) =>
+      alert(id, overLimit(ctx, id), `you have ${formatAmount(limits[id])}/min`, () => planner.openDialog('limits')),
+    );
   const fromNodes = nodeLacks(nodeUse)
     .filter(({ id }) => !overLimit(ctx, id))
     .map(({ id, rate }) => alert(id, rate, 'from the nodes you picked', showMap));
@@ -76,8 +72,8 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     ? [
         {
           icon: itemIcon(inLoop),
-          text: 'Some recipes feed each other',
-          note: `so the amounts are wrong. ${itemName(inLoop)} is one of them`,
+          text: 'Recipe loop: amounts are wrong',
+          note: `includes ${itemName(inLoop)}`,
           go: openDetails(inLoop),
         },
       ]
@@ -91,7 +87,7 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
   const names = locked.map((id) => nodes[id].made!.recipe.name);
   const toUnlock = locked.slice(0, 1).map((id) => ({
     icon: itemIcon(id),
-    text: names.length > 1 ? `${names.length} recipes aren't unlocked` : `The recipe ${names[0]} isn't unlocked`,
+    text: names.length > 1 ? `${names.length} recipes aren't unlocked` : `${names[0]} isn't unlocked`,
     note: names.length > 1 ? joinNames(names) : hintFor(id),
     go: openDetails(id),
   }));

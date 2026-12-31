@@ -37,9 +37,7 @@ export function buildSpots(
       number: i + 1,
       name,
       label: `Spot ${i + 1}, ${name}`,
-      text: s.short
-        ? 'The closest there is, but not enough ore'
-        : `${countOf(s.count, 'node')} within ${formatDistance(s.reach)}`,
+      text: s.short ? 'Closest, but not enough ore' : `${countOf(s.count, 'node')} within ${formatDistance(s.reach)}`,
       way: reference ? `${formatDistance(distance(reference.at!, s.at))} to ${reference.name}` : '',
       isOn: state.spot === i,
       look: () => {

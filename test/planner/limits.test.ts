@@ -167,9 +167,9 @@ describe('making the most of what there is', () => {
 test('a plan says when it needs a recipe that is not unlocked', () => {
   const planner = plannerWith({ name: 'x', goals: [goal('polymerresin', 30)] });
   expect(alertsOf(planner)).toMatchObject([
-    { text: "The recipe Polymer Resin isn't unlocked", note: 'Making Fuel gives some too' },
+    { text: "Polymer Resin isn't unlocked", note: 'Making Fuel gives some too' },
   ]);
-  expect(detailsOf(planner, 'polymerresin').recipeTitle).toBe('1 recipe');
+  expect(detailsOf(planner, 'polymerresin').recipeTitle).toBe('Recipes');
   alertsOf(planner)[0].go();
   detailsOf(planner, planner.state.open!).recipes.find((r) => r.unlock)!.unlock!();
   expect(alertsOf(planner)).toEqual([]);
@@ -184,7 +184,7 @@ test('a plan says when it needs a recipe that is not unlocked', () => {
 test('a recipe says when it leads to another one that is not unlocked', () => {
   const planner = newPlanner({ goals: [goal('computer', 5)] });
   const residual = () => detailsOf(planner, 'plastic').recipes.find((r) => r.name === 'Residual Plastic')!;
-  expect(residual()).toMatchObject({ effect: 'Needs the alternate recipe Polymer Resin', isBetter: false });
+  expect(residual()).toMatchObject({ effect: 'Needs Polymer Resin', isBetter: false });
   planner.setState({ owned: { 'Polymer Resin': 1 } });
   expect(residual().effect).toMatch(/less raw$/);
 });
@@ -228,7 +228,7 @@ test('a number of machines only counts for the recipe it was set for', () => {
     .pick();
   planner.change({ pace: { screws: 0.4 } });
   const { ways, waysUnit } = buildView(planner).setup;
-  expect(waysUnit, 'as many machines either way').toBe('Raw a minute');
+  expect(waysUnit, 'as many machines either way').toBe('Raw /min');
   ways.find((w) => w.name === 'Standard')!.pick();
   expect(buildView(planner).setup.machines).toBe(usual);
   expect(planner.state.pace).toEqual({});
@@ -265,7 +265,7 @@ test('where only the raw material differs, the ways show that', () => {
   const planner = newPlanner({ goals: [goal('reinforcedironplate', 5)], owned: { 'Steel Screws': 1 } });
   const { ways, waysUnit } = buildView(planner).setup;
   expect(ways.map((w) => w.name)).toEqual(['Standard', 'Least raw material']);
-  expect(waysUnit).toBe('Raw a minute');
+  expect(waysUnit).toBe('Raw /min');
   expect(new Set(ways.map((w) => w.amount)).size).toBe(2);
 });
 
@@ -288,12 +288,12 @@ test('a plan that is only called after the part is another plan', () => {
     { id: 'x', name: '', goals: [goal('modularframe', 2)], bring: { reinforcedironplate: [{ from: 'y' }] } },
     { id: 'y', name: '', goals: [goal('reinforcedironplate', 5)] },
   );
-  expect(detailsOf(planner, 'reinforcedironplate').source).toBe('a minute, from another plan');
+  expect(detailsOf(planner, 'reinforcedironplate').source).toBe(' from another plan');
   planner.write({
     ...planner.store.load(),
     plans: planner.state.plans.map((p, i) => (i ? { ...p, name: 'Plates' } : p)),
   });
-  expect(detailsOf(planner, 'reinforcedironplate').source).toBe('a minute, from Plates');
+  expect(detailsOf(planner, 'reinforcedironplate').source).toBe(' from Plates');
 });
 
 test('an amount typed with the product counts, and a product that is there already is not missing', () => {
@@ -316,7 +316,7 @@ test('an amount typed with the product counts, and a product that is there alrea
 
 test('the build list says that a limit was set by hand', () => {
   const planner = newPlanner({ goals: [goal('ironplate', 100)], have: { ironore: 10 } });
-  expect(listOf(planner).sources[0].shortage).toBe('140 more than you have');
+  expect(listOf(planner).sources[0].shortage).toBe('140 short');
 });
 
 test('a shortage is part of what a card is called', () => {
@@ -371,5 +371,5 @@ test('speeds are only offered once they make a difference', () => {
 
 test('a plan says by how much it goes over what there is', () => {
   const planner = plannerWith({ name: 'x', goals: [goal('ironingot', 111)], have: { ironore: 100 } });
-  expect(alertsOf(planner)).toMatchObject([{ text: 'Iron Ore: 11 more than you have', note: 'you have 100 a minute' }]);
+  expect(alertsOf(planner)).toMatchObject([{ text: 'Iron Ore: 11 short', note: 'you have 100/min' }]);
 });

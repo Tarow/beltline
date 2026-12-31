@@ -65,8 +65,8 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
     note: !mining.items.length
       ? ''
       : state.site
-        ? 'Miners have their own speed, which you set on the map.'
-        : 'Miners and extractors are added once the factory is on the map.',
+        ? 'Miner speed is set on the map.'
+        : "Without miners and extractors until it's on the map.",
     steps: [
       ...steps
         .filter(({ made }) => made.power)

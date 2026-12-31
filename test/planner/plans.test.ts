@@ -69,8 +69,8 @@ describe('the overview', () => {
       return [status, isShort];
     };
     planner.openPage('plans');
-    expect(statusOf('Works')).toEqual(['Lacks 5 Copper Ingot', true]);
-    expect(statusOf('Rods')).toEqual(['0 of 3 steps built', false]);
+    expect(statusOf('Works')).toEqual(['Copper Ingot: 5 short', true]);
+    expect(statusOf('Rods')).toEqual(['0 of 3 built', false]);
 
     planner.openPlan(planner.state.plans[1].id);
     buildListOf(planner).buildAll!();
@@ -81,11 +81,11 @@ describe('the overview', () => {
     planner.openPlan(planner.state.plans[1].id);
     planner.change({ goals: [goal('ironrod', 600)] });
     planner.openPage('plans');
-    expect(statusOf('Rods')).toEqual(['0 of 3 steps built', false]);
+    expect(statusOf('Rods')).toEqual(['0 of 3 built', false]);
     planner.undo();
     expect(statusOf('Rods')).toEqual(['Built', false]);
     planner.undo();
-    expect(statusOf('Rods'), 'ticking all of it is one step').toEqual(['0 of 3 steps built', false]);
+    expect(statusOf('Rods'), 'ticking all of it is one step').toEqual(['0 of 3 built', false]);
   });
 
   test('names a quick plan after what it makes, and the factories it is for', () => {
@@ -159,7 +159,7 @@ describe('deleting all quick plans', () => {
     listOf(planner).quickActions![0].run();
     expect(names(planner)).toEqual({ factories: ['Works'], quick: ['deeper', 'needed'] });
     expect(listOf(planner).quickActions, 'nothing is left to delete').toBeNull();
-    expect(listOf(planner).deleted!.label).toBe('Deleted 2 quick plans. 2 plans that factories need are still here.');
+    expect(listOf(planner).deleted!.label).toBe('Deleted 2 quick plans. Kept 2 that factories need.');
     listOf(planner).deleted!.undo();
     expect(planner.state.plans).toEqual(before);
   });

@@ -236,7 +236,7 @@ test('a file that can’t be read changes nothing and says so', async () => {
   const before = planner.state.goals;
   planner.saveImport.read = () => Promise.reject(new Error('Bad'));
   await planner.saveImport.open(file());
-  expect(buildView(planner).save!.error).toContain("couldn't be read");
+  expect(buildView(planner).save!.error).toContain("Couldn't read this save");
   await planner.saveImport.open(file('notes.txt'));
   expect(buildView(planner).save!.error).toContain('.sav');
   planner.close();

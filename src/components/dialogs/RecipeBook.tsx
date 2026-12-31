@@ -9,7 +9,7 @@ export function RecipeBook({ book }: { book: Part<'book'> }) {
     <Dialog
       title="Alternate recipes"
       width={720}
-      intro={`${book.count}. Switch on the ones you have in the game. To choose from a hard drive, search for what it offers, with commas in between, and see what each would save ${book.scope}.`}
+      intro={`${book.count}. To compare hard drive options, search them with commas in between.`}
     >
       <div class="book-tools">
         <SearchField
@@ -60,7 +60,7 @@ export function RecipeBook({ book }: { book: Part<'book'> }) {
             </div>
           </section>
         ))}
-        {!book.groups.length && <p class="book-empty">Nothing matches. Try part of the name, such as wire.</p>}
+        {!book.groups.length && <p class="book-empty">Nothing matches "{book.query}"</p>}
       </div>
     </Dialog>
   );

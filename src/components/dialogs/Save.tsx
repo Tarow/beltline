@@ -16,16 +16,14 @@ export function Save({ save }: { save: SaveView }) {
     <Dialog title="Import from a save" width={520} scrolls>
       <div class="dialog-page save-info">
         <p>
-          Sets the alternate recipes you have unlocked, and your best miner, belt and pipe. Then you pick which of your
-          factories to add. Your plans stay as they are.
+          Imports your unlocked recipes, best miner, belt and pipe, and the factories you pick. Your plans stay as they
+          are.
         </p>
-        <p class="soft small">The file is read here in your browser and never sent anywhere.</p>
+        <p class="soft small">The save never leaves your browser.</p>
         <p class="soft small">
-          Saves are files that end in .sav. On Windows they are in
+          Windows: <code>%LOCALAPPDATA%\FactoryGame\Saved\SaveGames</code>
           <br />
-          <code>%LOCALAPPDATA%\FactoryGame\Saved\SaveGames</code>
-          <br />
-          On a server, the server settings in the game can download one.
+          Server: download it in the server settings
         </p>
         <Problem text={save.error} />
         <div class="file-row">
@@ -50,11 +48,7 @@ const Icons = ({ icons }: { icons: string[] }) => (
 function Pick({ pick }: { pick: NonNullable<SaveView['pick']> }) {
   const { settings, all, rows, merge, next } = pick;
   return (
-    <Dialog
-      title="Which factories?"
-      width={560}
-      intro="What stands close together counts as one factory. Merge those that belong together."
-    >
+    <Dialog title="Which factories?" width={560} intro="Grouped by distance. Merge or split as needed.">
       {settings && (
         <p class="found-settings small">
           {settings.text}{' '}
@@ -91,7 +85,7 @@ function Pick({ pick }: { pick: NonNullable<SaveView['pick']> }) {
       <div class="found-acts">
         {merge && (
           <button type="button" class="filled" onClick={merge}>
-            Merge into one
+            Merge
           </button>
         )}
         <button type="button" class="primary" onClick={next ?? undefined} disabled={!next}>
@@ -104,11 +98,7 @@ function Pick({ pick }: { pick: NonNullable<SaveView['pick']> }) {
 
 function Review({ review }: { review: NonNullable<SaveView['review']> }) {
   return (
-    <Dialog
-      title="Is this right?"
-      width={560}
-      intro="Each becomes a factory on the map, for what it makes now. You can change everything later."
-    >
+    <Dialog title="Review factories" width={560}>
       <div class="dialog-body found">
         {review.rows.map((row) => (
           <div key={row.id} class="found-plan">

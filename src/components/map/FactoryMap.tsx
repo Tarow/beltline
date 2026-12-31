@@ -19,7 +19,7 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
         <div class="map-layer" style={{ transform: `translate(${view.x.toFixed(1)}px, ${view.y.toFixed(1)}px)` }}>
           <Lines map={map} />
           {map.roads.map(
-            ({ id, label, about, isShort, isFaint, open }) =>
+            ({ id, label, about, tip: note, isShort, isFaint, open }) =>
               label && (
                 <button
                   key={id}
@@ -27,7 +27,7 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
                   class={`float road ${isShort ? 'alert-text' : ''} ${isFaint ? 'faint' : ''}`}
                   onClick={open}
                   aria-label={about}
-                  title={about}
+                  title={note}
                   style={{ left: `${label.x}px`, top: `${label.y}px` }}
                 >
                   <ItemIcon at={label.icon} size={22} />
@@ -74,7 +74,7 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
           <div class={`float tip ${tip.isBelow ? 'under' : ''}`} style={{ left: `${tip.x}px`, top: `${tip.y}px` }}>
             <b>{tip.title}</b>
             <span>{tip.rate}</span>
-            <span class="soft">{tip.note}</span>
+            {tip.note && <span class="soft">{tip.note}</span>}
           </div>
         )}
       </div>
@@ -97,9 +97,11 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
         <button type="button" class="ghost tool" onClick={map.showWorld}>
           Whole map
         </button>
-        <button type="button" class="ghost tool" onClick={map.showHome ?? undefined} disabled={!map.showHome}>
-          Factory
-        </button>
+        {map.showHome && (
+          <button type="button" class="ghost tool" onClick={map.showHome}>
+            Factory
+          </button>
+        )}
       </div>
     </div>
   );
@@ -114,7 +116,7 @@ function Lines({ map }: { map: MapView }) {
           class={`road-line ${road.isShort ? 'is-short' : ''} ${road.isFaint ? 'faint' : ''}`}
           onClick={road.open}
         >
-          <title>{road.about}</title>
+          <title>{road.tip}</title>
           <path d={road.path} stroke="transparent" stroke-width="18" />
           <path d={road.path} stroke="var(--panel)" stroke-width="6" />
           <path d={road.path} stroke="currentColor" stroke-width="2.5" />

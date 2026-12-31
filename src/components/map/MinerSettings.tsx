@@ -13,16 +13,14 @@ export function MinerSettings({ mining }: { mining: Mining }) {
         <span class="soft small">{summary}</span>
       </summary>
       {miners && (
-        <div class="split miner">
-          <span>Miner</span>
+        <div class="miner">
           <ChoiceGroup label="Miner" class="is-small" choices={miners} />
         </div>
       )}
-      <div class="split miner">
-        <span>Speed</span>
-        <ChoiceGroup label="Speed of miners and extractors" class="is-small is-tight" choices={speeds} />
+      <div class="miner">
+        <ChoiceGroup label="Speed of miners and extractors" class="is-small" choices={speeds} />
       </div>
-      {text && <p class="soft water mining">{text}</p>}
+      {text && <p class="soft water">{text}</p>}
     </details>
   );
 }

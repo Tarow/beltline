@@ -69,7 +69,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     summary: {
       icons: goals.slice(0, 3).map((g) => itemIcon(g.id)),
       text: targets.map((g) => amountText(g.id, g.rate)).join(', '),
-      note: alerts[0]?.text ?? `${countOf(solution.machines, 'machine')}, uses ${power} MW`,
+      note: alerts[0]?.text ?? `${countOf(solution.machines, 'machine')}, ${power} MW`,
       isAlert: !!alerts.length,
     },
     goals: goals.map((g, i) => {
@@ -108,7 +108,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
       planner.openDialog('picker');
       planner.setState({ picking: goals.length });
     },
-    waysUnit: showsMachines ? 'Machines' : 'Raw a minute',
+    waysUnit: showsMachines ? 'Machines' : 'Raw /min',
     /** None as long as they all come to the same, such as without alternate recipes. */
     ways: (differ || isMixed ? ways : []).map(({ way, name, total }) => {
       const isOn = preset === way;
@@ -124,8 +124,8 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     settings: [
       recipes,
       {
-        name: 'Raw materials you have',
-        value: limited ? `${limited} of ${raws.length} set` : 'Not set',
+        name: 'Raw material limits',
+        value: limited ? `${limited} of ${raws.length} set` : 'None',
         open: () => planner.openDialog('limits'),
       },
       gear,

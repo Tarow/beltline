@@ -4,7 +4,7 @@ import { MAX_PERSON_NAME } from './presence';
 import { describeProblem, type Sharing } from './sharing';
 import { FRESH_SHARING_FORM, type SharingForm } from './state';
 
-const COPIED = ' Its plans are among your own now.';
+const COPIED = ' Copied to your plans.';
 
 /** The dialogs about sharing: what is typed there, and what the buttons do. */
 export class GroupActions {
@@ -89,7 +89,7 @@ export class GroupActions {
       this.keepMe(me);
       await this.sharing.join(invite);
       this.planner.close();
-      this.planner.say(`You are in ${this.sharing.open?.name} now.`);
+      this.planner.say(`Joined ${this.sharing.open?.name}.`);
     });
 
   /** @param id null is for the plans of this browser */

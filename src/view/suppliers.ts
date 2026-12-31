@@ -26,7 +26,7 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
     const { make = {}, use = {} } = flows.party(id) ?? {};
     const taken = flows.taken(id, item, taker);
     return [
-      !at && 'not on the map yet',
+      !at && 'Quick plan',
       here && at && formatDistance(distance(here, at)),
       `makes ${formatAmount(make[item] ?? 0)}`,
       use[item] > NOTICEABLE && `uses ${formatAmount(use[item])} itself`,
@@ -72,7 +72,7 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
   const options = [
     ...gone.map((s) => ({
       id: s.id,
-      name: 'This source no longer exists',
+      name: 'Deleted plan',
       about: '',
       note: `${formatAmount(s.short)} short`,
       color: RATE_COLOR.bad,
@@ -88,7 +88,7 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
             id: '',
             name: 'Not decided',
             about: '',
-            note: 'Pick a source later',
+            note: '',
             color: RATE_COLOR.quiet,
             isOn: !chosen.length,
             pick: () => {
@@ -105,7 +105,7 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
   const open = chosen.length ? short : need;
   return {
     options,
-    none: isAlone ? 'Not decided. No other plan makes this yet.' : '',
+    none: isAlone ? 'No other plan makes this yet' : '',
     total: chosen.length
       ? {
           text: `${formatAmount(need - short)} of ${formatAmount(need)} covered`,
@@ -124,7 +124,7 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
       state.shared || open <= NOTICEABLE || !isProduct(item)
         ? null
         : {
-            text: `New plan for ${formatAmount(ceilHundredths(open))} a minute`,
+            text: `New plan for ${formatAmount(ceilHundredths(open))}/min`,
             run: () => supply.startFactory(item, open),
           },
   };

@@ -77,7 +77,7 @@ describe('a plan that makes power', () => {
     expect(view.setup.goals[0]).toMatchObject({ unit: 'MW', amountLabel: 'Power in MW' });
     expect(view.setup.summary.text).toBe('1,500 MW');
     expect(view.chart!.cards.find((c) => c.id === POWER)).toMatchObject({ rate: '1,500', unit: 'MW' });
-    expect(detailsOf(planner, POWER)).toMatchObject({ source: 'MW', recipeTitle: 'Fuel', supplier: null });
+    expect(detailsOf(planner, POWER)).toMatchObject({ unit: ' MW', source: '', recipeTitle: 'Fuel', supplier: null });
     expect(listOf(planner).steps.at(-1)!.rate).toBe('1,500 MW');
   });
 });

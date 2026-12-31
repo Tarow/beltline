@@ -45,7 +45,7 @@ export function SetupDrawer({ setup }: { setup: SetupView }) {
 function SetupContent({ setup }: { setup: SetupView }) {
   return (
     <>
-      <h2 class="panel-title">What to make</h2>
+      <h2 class="only-said">What to make</h2>
       <div class="goals">
         {setup.goals.map((goal, i) => (
           // By place, so that changing the product keeps the button that has the focus.
@@ -60,7 +60,7 @@ function SetupContent({ setup }: { setup: SetupView }) {
       {setup.ways.length > 0 && (
         <>
           <div class="ways-header soft small">
-            <h3>How to make it</h3>
+            <h3>Recipes</h3>
             <span>{setup.waysUnit}</span>
           </div>
           <div role="group" aria-label="How to make it" class="choice-group ways">
@@ -85,7 +85,7 @@ function SetupContent({ setup }: { setup: SetupView }) {
 
       {setup.spares.length > 0 && (
         <div class="spares">
-          <h3>Left over each minute</h3>
+          <h3>Left over /min</h3>
           {setup.spares.map((spare) => (
             <button key={spare.name} type="button" class="ghost panel-row" onClick={spare.open}>
               <ItemIcon at={spare.icon} size={32} />
@@ -93,7 +93,6 @@ function SetupContent({ setup }: { setup: SetupView }) {
               <span class="strong">{spare.amount}</span>
             </button>
           ))}
-          <p class="soft small">Store or use these, or their machines will stop.</p>
         </div>
       )}
       <Totals setup={setup} />
@@ -171,13 +170,13 @@ function Totals({ setup }: { setup: SetupView }) {
         >
           <span class="total">{setup.power}</span>
           <span class="soft small nowrap with-icon">
-            MW used
+            MW
             <Icon name="chevron" />
           </span>
         </button>
         <span>
           <span class="total">{setup.ore}</span>
-          <span class="soft small nowrap">raw a minute</span>
+          <span class="soft small nowrap">raw/min</span>
         </span>
       </div>
     </div>

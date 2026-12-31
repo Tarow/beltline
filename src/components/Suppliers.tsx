@@ -17,9 +17,11 @@ export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
             <span class="grow">
               <span class="block strong clip">{option.name}</span>
               {option.about && <span class="block small soft tight">{option.about}</span>}
-              <span class="block small" style={{ color: option.color }}>
-                {option.note}
-              </span>
+              {option.note && (
+                <span class="block small" style={{ color: option.color }}>
+                  {option.note}
+                </span>
+              )}
             </span>
           </button>
           {option.take && (

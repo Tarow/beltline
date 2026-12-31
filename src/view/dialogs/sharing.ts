@@ -9,8 +9,7 @@ export function buildShare({ planner, state }: ViewContext) {
   const explain = () => {
     if (isAll)
       return 'Keep this text somewhere safe. To get everything back, paste it under Plans, Open a link or file.';
-    if (isLink)
-      return 'Anyone with the link can open their own copy. Your plan stays as it is, and later changes need a new link.';
+    if (isLink) return 'Opens as a copy. Later changes need a new link.';
     return "The planner isn't on its own web address yet, so this copies the plan as text. To open it, paste it under Plans, Open a link or file.";
   };
   const canSend = isLink && !!code && typeof navigator.share === 'function';
@@ -58,9 +57,7 @@ export function buildOpenPlan({ planner, state }: ViewContext) {
     title: state.page === 'settings' ? 'Open a backup' : 'Open a link or file',
     isBackup: state.page === 'settings',
     /** Pasting works for invites too, where plans can be shared. */
-    hint: planner.sharing
-      ? 'Paste a plan link, an invite link, or a plan you copied as text.'
-      : 'Paste a plan link, or a plan you copied as text.',
+    hint: planner.sharing ? 'Plan link, invite link or text' : 'Plan link or text',
     text: state.openText,
     error: state.openError,
     type: (text: string) => planner.setState({ openText: text, openError: '' }),

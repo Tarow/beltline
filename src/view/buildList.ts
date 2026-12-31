@@ -2,10 +2,10 @@ import { itemIcon, itemName, POWER } from '../core/catalog';
 import { countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, Rates } from '../types';
-import type { MinedItem, Machines } from '../map/mining';
 import { BUILD_COSTS, STACK_SIZES } from '../data/buildCosts';
+import type { Machines } from '../map/mining';
 import type { PlannerState } from '../planner/state';
-import { label, lanesText, originText, pacedText, overLimit, shortageText, unitOf, type ViewContext } from './context';
+import { label, lanesText, originText, pacedText, rateText, shortageText, unitOf, type ViewContext } from './context';
 import { minedText, nodeLacks } from './mining';
 import { readersOf, saidOf } from './people';
 import { isBuilt, remaining, shardsOf, stepOf, withBuilt, type Step } from '../plan/progress';
@@ -30,22 +30,23 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
 
   /** Raw materials can be dug up here and come in as well. */
   const extra = (id: ItemId) => (isBroughtIn(ctx.imports, id) ? 0 : nodes[id].brought);
+  const describeSources = () => {
+    if (!sources.some((id) => state.bring[id])) return 'Mine';
+    return sources.every((id) => state.bring[id] && !minedBy.has(id)) ? 'Import' : 'Mine and import';
+  };
   return {
     doneText: `${done} of ${total} built`,
     donePercent: total ? Math.round((done / total) * 100) : 0,
     buildAll: done < total ? () => planner.change({ built: withBuilt(state.built, all) }) : null,
-    carry: buildCarryList(ctx, mined, all),
-    sourcesTitle: sources.some((id) => state.bring[id]) ? 'Mine or import first' : 'Mine first',
+    carry: buildCarryList(ctx, all),
+    sourcesTitle: describeSources(),
     sources: sources.map((id) => {
       const machines = minedBy.get(id);
-      const over = overLimit(ctx, id);
       return {
         ...label(id),
         rate: `${formatAmount(nodes[id].made ? nodes[id].brought : nodes[id].rate + extra(id))}/min`,
         what: machines ? stepText(state.built, machines, minedText(machines)) : originText(ctx, id),
-        shortage: over
-          ? `${formatAmount(over)} more than you have`
-          : shortageText(ctx, id) || nodeShortageText(ctx, id),
+        shortage: shortageText(ctx, id) || nodeShortageText(ctx, id),
         isBuilt: !!machines && isBuilt(state.built, machines),
         readers: readersOf(ctx, id),
         saidReaders: saidOf(readersOf(ctx, id)),
@@ -59,7 +60,9 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
       const shards = made.shards ? `, ${countOf(made.shards, 'shard')} each` : '';
       return {
         ...label(id),
-        rate: `${formatAmount(nodes[id].rate)}${narrow && id !== POWER ? '/min' : ` ${unitOf(id)}`}`,
+        // On a wide screen the unit is above the column.
+        rate: narrow || id === POWER ? rateText(id, nodes[id].rate) : formatAmount(nodes[id].rate),
+        saidUnit: narrow || id === POWER ? '' : ` ${unitOf(id)}`,
         what: stepText(state.built, step, pacedText(made) + shards),
         isBuilt: isBuilt(state.built, step),
         isOpen: open === id,
@@ -88,10 +91,9 @@ const addTo = (total: Rates, item: ItemId, amount: number) => {
   if (amount) total[item] = (total[item] ?? 0) + amount;
 };
 
-const purposeOf = ({ id, recipe, machines: all }: Step, left: Omit<Machines, 'shards'>[]) => {
-  const part = `${recipe ? 'making' : 'on'} ${itemName(id)}`;
-  if (left.length) return `For ${left.map((m) => countOf(m.count, m.machine)).join(' and ')} ${part}.`;
-  return `For the ${recipe ? nounFor(all[0].count, all[0].machine) : 'machines'} ${part} that already stand.`;
+const purposeOf = ({ id }: Step, left: Omit<Machines, 'shards'>[]) => {
+  if (left.length) return `For ${left.map((m) => countOf(m.count, m.machine)).join(' and ')} (${itemName(id)}).`;
+  return `Power shards for ${itemName(id)}.`;
 };
 const partsFor = (jobs: { machines: Omit<Machines, 'shards'>[]; shards: number }[]) => {
   const total: Rates = {};
@@ -105,7 +107,7 @@ const partsFor = (jobs: { machines: Omit<Machines, 'shards'>[]; shards: number }
 };
 
 /** Parts to carry for the machines that still have to be built. */
-function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: Step[]) {
+function buildCarryList(ctx: ViewContext, steps: Step[]) {
   const { planner, state } = ctx;
   const onlyNext = state.carryView === 'next';
   const left = steps
@@ -120,14 +122,9 @@ function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: Step[]) {
   const slots = items.reduce((sum, k) => sum + Math.ceil((need[k] ?? 0) / STACK_SIZES[k]), 0);
 
   const explain = () => {
-    if (!left.length) return 'Everything for this plan is in place.';
-    const extra = 'Belts, pipes and power poles are extra.';
-    if (onlyNext) return `${purposeOf(left[0].step, left[0].machines)} ${extra}`;
-    const isGuess = mined.some((m) => m.isEstimate && !isBuilt(state.built, m));
-    if (!isGuess) return extra;
-    return state.site
-      ? `Where no node is selected, miners are counted for normal ones. ${extra}`
-      : `Miners are counted for normal nodes until you place the factory on the map. ${extra}`;
+    if (!left.length) return '';
+    const extra = 'Without belts, pipes and power poles.';
+    return onlyNext ? `${purposeOf(left[0].step, left[0].machines)} ${extra}` : extra;
   };
   const choice = (view: PlannerState['carryView'], name: string) => ({
     name,
@@ -137,8 +134,8 @@ function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: Step[]) {
   return {
     isOpen: state.carryOpen,
     toggle: () => planner.setState({ carryOpen: !state.carryOpen }),
-    summary: left.length ? `${formatAmount(slots)} inventory ${nounFor(slots, 'slot')}` : 'Nothing left',
-    choices: [choice('all', 'Everything left'), choice('next', 'Next step')],
+    summary: left.length ? `${formatAmount(slots)} ${nounFor(slots, 'slot')}` : 'Nothing left',
+    choices: [choice('all', 'All'), choice('next', 'Next step')],
     isShort: onlyNext,
     items: items.map((k) => ({ ...label(k), amount: formatAmount(need[k] ?? 0), isDone: !need[k] })),
     note: explain(),

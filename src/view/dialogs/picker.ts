@@ -51,9 +51,7 @@ function buildSearch(
 
   const known = used.find((id) => itemName(id).toLowerCase().includes(query));
   const describeNothing = () =>
-    known
-      ? `${itemName(known)} is already in this plan.`
-      : `Nothing called "${state.query}". Try part of the name, such as frame.`;
+    known ? `${itemName(known)} is already in this plan.` : `Nothing matches "${state.query}"`;
 
   return {
     title,

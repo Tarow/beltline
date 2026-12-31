@@ -42,10 +42,10 @@ export interface MapNode {
 
 const nodeName = (n: ResourceNode) => `${PURITY_NAMES[n.purity]} ${itemName(n.item)}`;
 
-/** "120 a minute", with who uses it. */
-function describeNode({ planner, state: { miner, minerSpeed }, owners }: ViewContext, n: ResourceNode) {
+/** "120/min", with who uses it. */
+function describeNode({ planner, state: { miner, minerSpeed }, owners }: ViewContext, n: ResourceNode, unit = '/min') {
   const owner = planner.network.find(owners[n.index]);
-  return `${formatAmount(nodeOutput(n, miner, minerSpeed))} a minute${owner ? `, used by ${owner.name}` : ''}`;
+  return `${formatAmount(nodeOutput(n, miner, minerSpeed))}${unit}${owner ? `, used by ${owner.name}` : ''}`;
 }
 
 /** The nodes in or near the part that is in sight. */
@@ -108,7 +108,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
         isUsed,
         layer: tip === n.index ? 3 : isOn ? 2 : 1,
         isTabStop: hasPicture && (!highlighted || n.item === highlighted) && (isOn || (isWanted && isInSight)),
-        label: `${nodeName(n)}, ${describeNode(ctx, n)}`,
+        label: `${nodeName(n)}, ${describeNode(ctx, n, ' a minute')}`,
       };
     });
   });
@@ -148,10 +148,9 @@ export function buildTip(ctx: ViewContext, { view, mode }: MapFrame) {
   const isMine = state.nodes.includes(n.index);
   const isWanted = nodeUse.needs.some((need) => need.id === n.item);
   const explain = () => {
-    if (mode === 'looking' || (mode === 'overview' && !(n.index in owners))) return 'Select to build here.';
-    if (isMine) return `${isWanted ? '' : 'No longer needed. '}Select to give it back.`;
-    if (n.index in owners) return '';
-    return isWanted ? 'Select to use it.' : 'Not needed here.';
+    if (mode !== 'factory' || isWanted) return '';
+    if (isMine) return 'No longer needed.';
+    return n.index in owners ? '' : 'Not needed here.';
   };
   const y = view.y + n.y * view.k;
   return {
@@ -160,6 +159,8 @@ export function buildTip(ctx: ViewContext, { view, mode }: MapFrame) {
     isBelow: y < 170,
     title: nodeName(n),
     rate: `${describeNode(ctx, n)}${n.well ? ', part of a well' : beltNote(ctx, n)}`,
-    note: (mode !== 'factory' || !state.site ? '' : `${formatDistance(distance(n, state.site))} away. `) + explain(),
+    note: [mode === 'factory' && state.site && `${formatDistance(distance(n, state.site))} away.`, explain()]
+      .filter(Boolean)
+      .join(' '),
   };
 }

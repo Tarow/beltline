@@ -534,7 +534,7 @@ export class Planner {
     if (damaged === null) return;
     const run = () => downloadText('factory-plans-damaged.json', damaged);
     this.state.toast = {
-      text: "Your saved plans couldn't be read, so this is a fresh start. The old data was kept aside.",
+      text: "Couldn't read your saved plans. The old data was kept.",
       action: { label: 'Download it', run },
     };
   }
@@ -872,7 +872,7 @@ export class Planner {
       this.setState({
         ...CLOSED_DIALOG,
         dialog: 'open',
-        openError: 'This plan link is damaged or incomplete. Ask for it again, or paste it here.',
+        openError: 'Damaged or incomplete link. Copy it again.',
       });
     }
     arrive();
@@ -923,7 +923,7 @@ export class Planner {
     const returned = last && returnedTo(last);
     if (!returned || last.who === myId || last.at === this.reported || Date.now() - last.at > REPORT_MS) return;
     this.reported = last.at;
-    this.say(`${last.by || 'Someone'} brought back how the plans were: ${formatMoment(returned)}.`, {
+    this.say(`${last.by || 'Someone'} restored the plans from ${formatMoment(returned)}.`, {
       label: 'History',
       run: () => void this.history?.open(),
     });

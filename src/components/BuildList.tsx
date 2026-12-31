@@ -24,7 +24,7 @@ export function BuildList({ list, isNarrow, hasDetailsBeside }: BuildListProps) 
           </span>
           {list.buildAll && (
             <button type="button" class="ghost" onClick={list.buildAll}>
-              Mark as built
+              Mark all built
             </button>
           )}
         </div>
@@ -58,11 +58,11 @@ export function BuildList({ list, isNarrow, hasDetailsBeside }: BuildListProps) 
           </>
         )}
         <div class="steps-header soft">
-          <span>Then build</span>
+          <span>Build</span>
           {!isNarrow && (
             <>
-              <span>Needs a minute</span>
-              <span>Makes</span>
+              <span>Needs /min</span>
+              <span>Makes /min</span>
             </>
           )}
         </div>
@@ -96,7 +96,7 @@ function CarryList({ carry }: { carry: ListView['carry'] }) {
               </span>
             ))}
           </div>
-          <p class="soft small">{carry.note}</p>
+          {carry.note && <p class="soft small">{carry.note}</p>}
         </div>
       )}
     </div>
@@ -139,7 +139,10 @@ function Step({ step }: { step: Item<ListView['steps']> }) {
             </span>
           ))}
         </span>
-        <span class="step-rate">{step.rate}</span>
+        <span class="step-rate">
+          {step.rate}
+          <span class="only-said">{step.saidUnit}</span>
+        </span>
       </button>
     </div>
   );

@@ -28,7 +28,6 @@ export function buildRecipeBook({ planner, state, nodes }: ViewContext) {
   });
   return {
     count: `${ALTERNATES.filter((r) => owned[r.name]).length} of ${ALTERNATES.length} unlocked`,
-    scope,
     query: bookQuery,
     search: (text: string) => planner.setState({ bookQuery: text }),
     allOn: () => set(found, 1, true),
@@ -48,7 +47,7 @@ function describeSavings(savings: Savings | undefined, scope: string) {
   if (!savings) return { text: 'Working it out...', helps: false };
   const { machines, ore, cost, plans } = savings;
   if (!plans) return { text: `No help for ${scope} yet`, helps: false };
-  const lessOre = `${wholeAmount(ore)} less raw a minute`;
+  const lessOre = `${wholeAmount(ore)} less raw/min`;
   const fewer = `Up to ${formatAmount(machines)} fewer ${nounFor(machines, 'machine')}`;
   const text =
     machines > 0

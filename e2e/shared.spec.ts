@@ -2,7 +2,8 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 
 const PASSWORD = 'only for tests';
 
-const up = (page: Page) => page.getByRole('navigation', { name: 'One level up' }).getByRole('link').click();
+const toPlans = (page: Page) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Plans' }).click();
 /** Starts a plan under this name, and goes back to the list. */
 const addPlan = async (page: Page, name: string) => {
   // The first one is picked right in the list.
@@ -12,7 +13,7 @@ const addPlan = async (page: Page, name: string) => {
   if (await more.isVisible()) await more.click();
   await search.fill('cable');
   await page.keyboard.press('Enter');
-  await up(page);
+  await toPlans(page);
   // The newest one is at the top.
   const [newest] = await page.getByRole('region', { name: 'Quick plans' }).getByRole('listitem').all();
   await newest.getByRole('button', { name: /^More for/ }).click();
@@ -34,9 +35,9 @@ const share = async (page: Page) => {
   await addPlan(page, 'Iron works');
   await page.getByRole('button', { name: 'Plan together' }).click();
   await page.getByRole('textbox', { name: 'Your name' }).fill('Ada');
-  await page.getByRole('textbox', { name: 'Name of the group' }).fill('Our server');
-  await page.getByLabel('Password of the server').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Share it' }).click();
+  await page.getByRole('textbox', { name: 'Group name' }).fill('Our server');
+  await page.getByLabel('Server password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
   const link = page.getByRole('textbox', { name: 'Invite link' });
   await expect(link).toHaveValue(/#join=/);
   const invite = await link.inputValue();
@@ -47,14 +48,11 @@ const join = async (page: Page, invite: string) => {
   await page.goto(invite);
   await page.getByRole('textbox', { name: 'Your name' }).fill('Ben');
   await page.getByRole('button', { name: 'Join', exact: true }).click();
-  await expect(page.getByText('You are in Our server now.')).toBeVisible();
+  await expect(page.getByText('Joined Our server.')).toBeVisible();
 };
 
 const friendOf = async (browser: Browser, options: BrowserContextOptions) =>
   (await browser.newContext(options)).newPage();
-/** From wherever joining has led to. */
-const toPlans = (page: Page) =>
-  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Plans' }).click();
 
 test('friends work on the same plans', async ({ page, browser, contextOptions }) => {
   const errors: string[] = [];
@@ -108,7 +106,7 @@ test('a friend can go back to their own plans, and leave', async ({ page, browse
   await openOther(friend, 'Our server');
   await expect(row(friend, 'Iron works')).toBeVisible();
   await friend.getByRole('button', { name: 'More for Our server' }).click();
-  await friend.getByRole('button', { name: 'Leave these plans' }).click();
+  await friend.getByRole('button', { name: 'Leave group' }).click();
   await friend.getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(row(friend, 'Secret base')).toBeVisible();
   await expect(row(page, 'Iron works')).toBeVisible();
@@ -181,7 +179,7 @@ test('the history says who did what', async ({ page, browser, contextOptions }) 
   await page.getByRole('button', { name: 'History', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'History' });
   await expect(history.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(history.getByText('There is nothing to go back to yet')).toBeVisible();
+  await expect(history.getByText('Nothing to go back to yet')).toBeVisible();
   await history.getByRole('button', { name: /Ben .*Steel works/ }).click();
   await expect(history).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Steel works', level: 1 })).toBeVisible();
@@ -197,5 +195,5 @@ test('shared plans have their own address, which lets nobody else in', async ({ 
   await expect(page.getByRole('button', { name: 'Build list', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const stranger = await friendOf(browser, contextOptions);
   await stranger.goto(page.url());
-  await expect(stranger.getByRole('heading', { name: "This isn't here" })).toBeVisible();
+  await expect(stranger.getByRole('heading', { name: 'Not found' })).toBeVisible();
 });

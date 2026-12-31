@@ -34,9 +34,9 @@ describe('parts from another plan', () => {
       planner.openPage('plans');
       return buildView(planner).plans!.factories.map((r) => r.status);
     };
-    expect(warnings()).toEqual(['Lacks 10 Iron Plate', 'Other factories need 10 more Iron Plate']);
+    expect(warnings()).toEqual(['Iron Plate: 10 short', 'Iron Plate: 10 short for others']);
     deletePlan(planner, planner.state.plans[1].id);
-    expect(warnings()).toEqual(['Lacks 60 Iron Plate']);
+    expect(warnings()).toEqual(['Iron Plate: 60 short']);
   });
 
   test('are counted there, and shortages are named on both sides', () => {
@@ -47,13 +47,13 @@ describe('parts from another plan', () => {
     expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
 
     planner.openPlan(plates.id);
-    expect(alertTexts(planner)).toEqual(['Other factories need 10 more Iron Plate']);
+    expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short for others']);
     const { customers } = detailsOf(planner, 'ironplate');
     expect(customers!.rows).toMatchObject([{ name: 'Frames', amount: '60' }]);
     customers!.raise!.run();
     expect(planner.state.goals[0].text).toBe('60');
     expect(alertsOf(planner)).toEqual([]);
-    expect(detailsOf(planner, 'ironplate').customers!.note).toBe('All of it used');
+    expect(detailsOf(planner, 'ironplate').customers!.note).toBe('All used');
 
     planner.openPlan(frames.id);
     expect(alertsOf(planner)).toEqual([]);
@@ -110,7 +110,7 @@ describe('parts from another plan', () => {
       ['Idea', false],
       ['Not decided', false],
     ]);
-    expect(options()[3].about).toContain('not on the map yet');
+    expect(options()[3].about).toContain('Quick plan');
     options()[4].pick();
     expect(planner.state.bring.ironplate).toEqual([]);
     expect(options().filter((o) => o.isOn)).toMatchObject([{ name: 'Not decided' }]);
@@ -126,7 +126,7 @@ describe('parts from another plan', () => {
     planner.change({ site: { x: 0, y: 0 } });
     expect(flows().free(plates, 'ironplate')).toBe(0);
     planner.openPlan(plates);
-    expect(alertTexts(planner)).toEqual(['Other factories need 10 more Iron Plate']);
+    expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short for others']);
     planner.library.remove(frames, 'Frames');
     expect(flows().free(plates, 'ironplate'), 'free again').toBe(50);
   });
@@ -137,8 +137,8 @@ describe('parts from another plan', () => {
     planner.library.remove(plates, 'Plates');
     const { options } = detailsOf(planner, 'ironplate').suppliers!;
     expect(options.map((o) => [o.name, o.note])).toEqual([
-      ['This source no longer exists', '60 short'],
-      ['Not decided', 'Pick a source later'],
+      ['Deleted plan', '60 short'],
+      ['Not decided', ''],
     ]);
     planner.library.restore();
     expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
@@ -148,7 +148,7 @@ describe('parts from another plan', () => {
     const planner = plannerWith(FRAMES, { ...PLATES, bring: { ironingot: [{ from: 'x' }] } });
     buildView(planner);
     deletePlan(planner, planner.state.plans[1].id);
-    expect(alertsOf(planner).map((a) => a.note)).toEqual(['its source no longer exists']);
+    expect(alertsOf(planner).map((a) => a.note)).toEqual(['from a deleted plan']);
   });
 
   test('are made here once they become a product, until that is undone', () => {
@@ -208,9 +208,9 @@ describe('asking another plan for more', () => {
     };
     const maker = plannerWith(plastic, coke);
     const customers = () => detailsOf(maker, 'heavyoilresidue').customers!;
-    expect(customers().note).toBe('10 a minute too few');
+    expect(customers().note).toBe('10 short');
     customers().raise!.run();
-    expect(customers().note).toBe('All of it used');
+    expect(customers().note).toBe('All used');
 
     const taker = plannerWith(coke, plastic);
     const suppliers = () => detailsOf(taker, 'heavyoilresidue').suppliers!;
@@ -340,11 +340,11 @@ describe('a part that comes in without a recipe here', () => {
       { id: 's', name: 'S', goals: [goal('screws', 10)] },
     );
     expect(cardOf(planner, 'screws')).toMatchObject({ rate: '60', note: '50 short', isWarning: true });
-    expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: 'a minute, from S' });
+    expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: ' from S' });
     planner.supply.setSources('screws', []);
     planner.change({ partly: { screws: 100 } });
     expect(cardOf(planner, 'screws')).toMatchObject({ rate: '60', note: 'Not decided' });
-    expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: 'a minute, not decided' });
+    expect(detailsOf(planner, 'screws')).toMatchObject({ rate: '60', source: ', not decided' });
   });
 
   test('is not decided on the list, also when the rest is made here', () => {

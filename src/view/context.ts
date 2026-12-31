@@ -128,7 +128,10 @@ export const machinesText = (made: Production) => {
 };
 /** The same with the speed, if someone has set it: "4 Constructors at 221%". */
 export const pacedText = (made: Production) => machinesText(made) + (isPlain(made) ? '' : ` at ${percent(made.clock)}`);
+/** The unit as it is said. What is seen has "/min". */
 export const unitOf = (id: ItemId) => (id === POWER ? 'MW' : 'a minute');
+/** "180/min", or "4,000 MW". */
+export const rateText = (id: ItemId, rate: number) => `${formatAmount(rate)}${id === POWER ? ' MW' : '/min'}`;
 /** "10 Motor", or "4,000 MW". */
 export const amountText = (id: ItemId, rate: number) => `${formatAmount(rate)} ${id === POWER ? 'MW' : itemName(id)}`;
 /** Picture and name, for lists of parts. */

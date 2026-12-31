@@ -128,7 +128,7 @@ test('a plan can be taken off the map, and undo puts it back', async ({ page }) 
   await page.getByRole('button', { name: /^More for/ }).click();
   await page.getByRole('button', { name: 'Take off the map' }).click();
   await expect(page.locator('.pin')).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Nothing is on the map yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No factories yet' })).toBeVisible();
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.pin')).toBeVisible();
 });

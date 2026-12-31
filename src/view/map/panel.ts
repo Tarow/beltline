@@ -1,5 +1,5 @@
 import { oreColor } from '../../chart/colors';
-import { isFluid, itemName, POWER } from '../../core/catalog';
+import { isFluid, POWER } from '../../core/catalog';
 import { countOf, formatAmount, joinNames } from '../../core/format';
 import { MAX_CLOCK, TINY } from '../../core/solver';
 import type { ItemId, Rates, Target } from '../../types';
@@ -33,7 +33,7 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
     search: mode === 'looking' ? buildSearch(ctx, scene) : null,
     factory: mode === 'factory' ? buildFactory(ctx, scene) : null,
     allOres: {
-      name: mode === 'overview' ? 'Show all ores' : 'Show other ores',
+      name: mode === 'overview' ? 'All ores' : 'Other ores',
       isOn: allOres,
       toggle: () => planner.setState({ allOres: !allOres }),
     },
@@ -50,10 +50,8 @@ function buildOverview({ planner }: ViewContext, count: number) {
   const usedText = `ses ${wholeAmount(used)} MW`;
   return {
     power: count ? (made ? `Makes ${wholeAmount(made)} MW, u${usedText}` : `U${usedText}`) : '',
-    title: count ? countOf(count, 'factory') : 'Nothing is on the map yet',
-    lead: count
-      ? 'Select a factory to see what goes in and out, or an empty place to start a new one.'
-      : 'Make a plan and add it to the map, or select a place to start a factory right there.',
+    title: count ? countOf(count, 'factory') : 'No factories yet',
+    lead: 'Select an empty place to add a factory.',
     newPlan: count
       ? null
       : () => {
@@ -99,13 +97,13 @@ function buildFactory(ctx: ViewContext, { frame, trades }: Scene) {
           ? covers(got, n.rate)
             ? shortAmount(n.rate)
             : `${shortAmount(got)} of ${shortAmount(n.rate)}`
-          : `${shortAmount(n.rate)}, not decided`,
+          : `0 of ${shortAmount(n.rate)}`,
         percent: Math.min(100, (got / n.rate) * 100),
         isCovered: covers(got, n.rate),
         isUndecided: !got,
       };
     }),
-    water: extractors ? `Plus ${countOf(extractors, 'water extractor')} on any lake or shore.` : '',
+    water: extractors ? `${needs.length ? 'Plus ' : ''}${countOf(extractors, 'water extractor')}` : '',
     pickNearest: planner.map.nearestNodes() ? () => planner.map.pickNearest() : null,
     /** Only when the nodes give more, or less, than the plan takes. */
     makeMost: canChange ? () => planner.makeMost() : null,
@@ -155,8 +153,8 @@ function describeTrade({ planner, state }: ViewContext, { item, other, isIncomin
   return {
     ...label(item),
     text: `${formatAmount(rate)} ${isIncoming ? 'from' : 'to'} ${other.name}`,
-    shortage: lack > NOTICEABLE ? `${formatAmount(lack)} a minute ${isIncoming ? 'short' : 'too few'}` : '',
-    distance: other.at ? formatDistance(distance(state.site!, other.at)) : 'Not on the map yet',
+    shortage: lack > NOTICEABLE ? `${formatAmount(lack)} short` : '',
+    distance: other.at ? formatDistance(distance(state.site!, other.at)) : 'Quick plan',
     open: () => void map.openFactory(other.id),
   };
 }
@@ -177,8 +175,8 @@ function listImports(ctx: ViewContext, trades: Trade[]): TradeRow[] {
       .filter((s) => !s.factory)
       .map((s) => ({
         ...label(id),
-        text: 'This source no longer exists',
-        shortage: `${formatAmount(s.short)} a minute short`,
+        text: 'Deleted plan',
+        shortage: `${formatAmount(s.short)} short`,
         distance: '',
         open: null,
       })),
@@ -212,10 +210,10 @@ function explainSearch({ state, nodeUse }: ViewContext, suggestions: Suggestion[
   const { needs } = nodeUse;
   const canMineFaster = (miner < 3 && needs.some((n) => !isFluid(n.id))) || minerSpeed < MAX_CLOCK;
   const advice = canMineFaster ? 'Try better or faster miners, or make less.' : 'Make less, or use other recipes.';
-  if (!needs.length) return 'This plan needs nothing from a node, so it can go anywhere. Select a place on the map.';
-  if (!suggestions.length) return 'Nothing is left of the nodes this plan could use.';
-  if (suggestions[0].short) return `There aren't enough free nodes on the whole map for this. ${advice}`;
-  return 'The best places for everything this plan needs. Or select any place on the map to build there.';
+  if (!needs.length) return 'No nodes needed. Select any place on the map.';
+  if (!suggestions.length) return 'No free nodes left for this plan.';
+  if (suggestions[0].short) return `Not enough free nodes. ${advice}`;
+  return 'Or select any place on the map.';
 }
 
 function explainNodes({ state, nodeUse }: ViewContext) {
@@ -224,23 +222,18 @@ function explainNodes({ state, nodeUse }: ViewContext) {
   const site = state.site!;
   const used = nodes.filter((i) => needs.some((n) => n.id === NODES[i].item));
   const spare = nodes.length - used.length;
-  const spareText = spare ? ` ${countOf(spare, 'node')} no longer needed.` : '';
 
-  if (!needs.length) return `This plan needs nothing from a node.${spareText}`;
+  if (!needs.length) return spare ? `${countOf(spare, 'node')} not needed` : '';
   const lacking = needs.filter((n) => !covers(output[n.id] ?? 0, n.rate));
   if (!lacking.length) {
     const furthest = Math.max(...used.map((i) => distance(NODES[i], site)));
     // Keeps the number and its unit on one line.
     const reach = formatDistance(furthest).replace(' ', '\u00a0');
-    const covered =
-      used.length === 1
-        ? `1 node covers everything, ${reach} away.`
-        : `${countOf(used.length, 'node')} cover everything, up to ${reach} away.`;
-    return covered + spareText;
+    const covered = `${countOf(used.length, 'node')}, ${used.length > 1 ? 'up to ' : ''}${reach} away`;
+    return spare ? `${covered}. ${spare} not needed.` : covered;
   }
-  const ores = lacking.length > 3 ? `${lacking.length} ores` : joinNames(lacking.map((n) => itemName(n.id)));
   const speedHelps = lacking.every((n) => covers(((output[n.id] ?? 0) * MAX_CLOCK) / minerSpeed, n.rate));
-  return `Select nodes for ${ores}${speedHelps ? ', or raise the speed' : ', or “Pick for me”'}.`;
+  return `Select nodes on the map${speedHelps ? ', or raise the speed' : ''}`;
 }
 
 /** Two people can take the same node at once. Both keep it, so both have to know. */
@@ -248,17 +241,17 @@ function explainShared({ planner, state, owners }: ViewContext) {
   const shared = state.nodes.filter((i) => i in owners);
   if (!shared.length) return '';
   const names = [...new Set(shared.map((i) => planner.network.find(owners[i])!.name))];
-  return `${countOf(shared.length, 'node')} here ${shared.length === 1 ? 'is' : 'are'} also used by ${joinNames(names)}.`;
+  return `${countOf(shared.length, 'node')} also used by ${joinNames(names)}`;
 }
 
 /** How much of the plan the nodes cover, or null if one of the needs has no node at all. */
 const coverage = (needs: Target[], output: Rates) =>
   needs.length && needs.every((n) => output[n.id]) ? Math.min(...needs.map((n) => output[n.id] / n.rate)) : null;
 
-/** "Mining takes 71 MW and 10 power shards, running at up to 200%." The speed is only a limit, so this says what is used. */
+/** "71 MW, 10 power shards, up to 200%". The speed is only a limit, so this says what is used. */
 const describeMining = ({ items, power }: Mining) => {
   const known = items.filter((m) => !m.isEstimate);
   if (!known.length) return '';
   const shards = known.reduce((sum, m) => sum + shardsOf(m), 0);
-  return `Mining takes ${wholeAmount(power)} MW${shards ? ` and ${countOf(shards, 'power shard')}` : ''}, running at up to ${percent(Math.max(...known.map((m) => m.clock)))}.`;
+  return `${wholeAmount(power)} MW${shards ? `, ${countOf(shards, 'power shard')}` : ''}, up to ${percent(Math.max(...known.map((m) => m.clock)))}`;
 };

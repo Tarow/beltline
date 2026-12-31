@@ -16,7 +16,7 @@ export function Plans({ plans }: { plans: PlansView }) {
   const { note, deleted, first, search, factories, quick } = plans;
   return (
     <div class="page">
-      <p class={plans.isFailing ? 'alert-text' : 'soft'}>{plans.text}</p>
+      {plans.text && <p class={plans.isFailing ? 'alert-text' : 'soft'}>{plans.text}</p>}
       <div class="page-actions">
         {first ? (
           <div class="search-field">
@@ -50,14 +50,7 @@ export function Plans({ plans }: { plans: PlansView }) {
           <ProductList picker={first} />
         </div>
       )}
-      {search && (
-        <SearchField
-          text={search.text}
-          label="Search plans"
-          placeholder="Search by name or product"
-          onType={search.type}
-        />
-      )}
+      {search && <SearchField text={search.text} label="Search plans" placeholder="Search" onType={search.type} />}
       {plans.emptyText && <p class="soft">{plans.emptyText}</p>}
       {factories.length > 0 && (
         <section class="plan-section" aria-label="Factories">

@@ -5,8 +5,7 @@ import { ItemIcon } from '../ui/ItemIcon';
 
 export function Power({ power }: { power: Part<'power'> }) {
   return (
-    // On small screens the summary can take two lines, so it always has room for them and nothing jumps.
-    <Dialog title="Power" width={560} intro={<span class="power-summary">{power.summary}</span>}>
+    <Dialog title="Power" width={560} intro={power.summary}>
       <div class="speeds">
         {power.speeds.length > 0 && <Speeds speeds={power.speeds} />}
         {power.note && <p class="soft small">{power.note}</p>}
@@ -41,8 +40,8 @@ export function Power({ power }: { power: Part<'power'> }) {
 function Speeds({ speeds }: { speeds: Part<'power'>['speeds'] }) {
   return (
     <>
-      <h3>Run machines at up to</h3>
-      <ChoiceGroup label="Run machines at up to" class="is-tall" choices={speeds}>
+      <h3>Max clock speed</h3>
+      <ChoiceGroup label="Max clock speed" class="is-tall" choices={speeds}>
         {(speed) => (
           <>
             <span class="soft">{speed.machines}</span>
@@ -50,10 +49,7 @@ function Speeds({ speeds }: { speeds: Part<'power'>['speeds'] }) {
           </>
         )}
       </ChoiceGroup>
-      <p class="soft small">
-        Above 100%, each machine needs 1 to 3 power shards. To speed up a single step, pick it below and take machines
-        away.
-      </p>
+      <p class="soft small">To speed up one step, select it and remove machines.</p>
     </>
   );
 }

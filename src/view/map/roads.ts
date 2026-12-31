@@ -64,6 +64,10 @@ export function buildRoads({ planner, state }: ViewContext, { view, mode, isClea
     const labelAt = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((q) => at(length * q)).find(isClear);
     const isOwn = mode !== 'overview' && (from.id === state.planId || to.id === state.planId);
     const describe = (p: Link) => `${formatAmount(p.rate)} ${itemName(p.item)}`;
+    const say = (unit: string) =>
+      `${joinNames([largest, ...more].map(describe))} ${unit} from ${from.name} to ${to.name}${
+        short.length ? `, ${joinNames(short.map((p) => `${formatAmount(p.short)} ${itemName(p.item)}`))} short` : ''
+      }`;
     return {
       id,
       path: linePath(at(0), at(tip - ARROW)),
@@ -76,9 +80,8 @@ export function buildRoads({ planner, state }: ViewContext, { view, mode, isClea
           icon: itemIcon(largest.item),
           text: `${formatAmount(largest.rate)}/min${more.length ? ` +${more.length}` : ''}`,
         },
-      about: `${joinNames([largest, ...more].map(describe))} a minute from ${from.name} to ${to.name}${
-        short.length ? `, ${joinNames(short.map((p) => `${formatAmount(p.short)} ${itemName(p.item)}`))} short` : ''
-      }`,
+      about: say('a minute'),
+      tip: say('/min'),
       open: () => void planner.map.openFactory(to.id),
     };
   });

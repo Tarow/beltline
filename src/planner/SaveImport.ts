@@ -9,7 +9,7 @@ import type { Planner } from './Planner';
 import type { SaveChoice } from './state';
 
 const MAX_SAVE_BYTES = 500e6;
-export const SETTINGS_TAKEN = 'Your recipes, miners, belts and pipes are set as in your save.';
+export const SETTINGS_TAKEN = 'Recipes, miner, belt and pipe imported.';
 type Reader = (file: Blob) => Promise<SavedGame>;
 
 /** Reads a save in a worker, so that the page keeps responding. Nothing of it is sent anywhere. */
@@ -67,9 +67,7 @@ export class SaveImport {
       if (this.reading !== reading) return;
       this.take(saved);
     } catch {
-      fail(
-        "This save couldn't be read. The file may be damaged, or from a version of the game that isn't known here yet. Nothing was changed.",
-      );
+      fail("Couldn't read this save. It may be damaged or from a newer game version. Nothing was changed.");
     }
   }
 

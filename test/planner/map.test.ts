@@ -184,8 +184,8 @@ test('ores without a node are not decided, and only picked nodes that give too l
   const planner = plannerWith(steel('a', { goals: [goal('steelingot', 300)] }));
   const needs = () => factoryOf(planner).needs.map((n) => [n.text, n.isCovered, n.isUndecided]);
   expect(needs()).toEqual([
-    ['300, not decided', false, true],
-    ['300, not decided', false, true],
+    ['0 of 300', false, true],
+    ['0 of 300', false, true],
   ]);
   planner.change({ nodes: nodesOf('ironore', 1).map((n) => n.index), miner: 1 });
   expect(needs()[0]).toEqual([expect.stringMatching(/^\d+ of 300$/), false, false]);
@@ -196,7 +196,7 @@ test('ores without a node are not decided, and only picked nodes that give too l
 test('a pin is outlined until everything is built', () => {
   const planner = plannerWith(steel('a'));
   const mine = () => mapOf(planner).pins[0];
-  expect(mine()).toMatchObject({ isBuilt: false, label: expect.stringContaining('0 of 2 steps built') as string });
+  expect(mine()).toMatchObject({ isBuilt: false, label: expect.stringContaining('0 of 2 built') as string });
   listOf(planner).buildAll!();
   expect(mine().isBuilt).toBe(true);
   expect(mapOf(planner).panel.hasUnbuilt).toBe(false);
@@ -213,10 +213,10 @@ test('a mine is a factory that feeds two others', () => {
   });
   const planner = plannerWith(mine, smelter('One'), smelter('Two'));
   const factory = factoryOf(planner);
-  expect(factory.needs.map((n) => [n.name, n.text])).toEqual([['Iron Ore', '100, not decided']]);
+  expect(factory.needs.map((n) => [n.name, n.text])).toEqual([['Iron Ore', '0 of 100']]);
   expect(factory.exports.map((e) => [e.text, e.shortage])).toEqual([
-    ['60 to One', '20 a minute too few'],
-    ['60 to Two', '20 a minute too few'],
+    ['60 to One', '20 short'],
+    ['60 to Two', '20 short'],
   ]);
   planner.change({ goals: [goal('ironore', 150)] });
   expect(factoryOf(planner).exports.map((e) => e.text)).toEqual(['60 to One', '60 to Two', '30 free']);
@@ -261,7 +261,7 @@ test('a node of another factory cannot be taken, and leads to that factory', () 
 test('two factories that took the same node both keep it, and say who else uses it', () => {
   const planner = newPlanner({ ...steel('a', { nodes: [209, 210] }), planId: 'a' });
   planner.setState({ plans: [steel('b', { nodes: [209] }) as never] });
-  expect(factoryOf(planner).sharedText).toBe('1 node here is also used by B.');
+  expect(factoryOf(planner).sharedText).toBe('1 node also used by B');
   mapOf(planner).selectNode(209);
   expect(planner.state.nodes).toEqual([210]);
   expect(factoryOf(planner).sharedText).toBe('');
@@ -294,21 +294,19 @@ const PLATES = { id: 'y', name: 'Plates', goals: [goal('ironplate', 50)], site: 
 test('connected factories show their distance and what is short, on both ends', () => {
   const planner = plannerWith({ ...FRAMES, site: at(0, 0) }, PLATES);
   const { panel, roads } = mapOf(planner);
-  expect(panel.factory!.imports).toMatchObject([
-    { text: '60 from Plates', distance: '1.0 km', shortage: '10 a minute short' },
-  ]);
+  expect(panel.factory!.imports).toMatchObject([{ text: '60 from Plates', distance: '1.0 km', shortage: '10 short' }]);
   expect(roads).toHaveLength(1);
   expectSaneView(planner);
 
   mapOf(planner).pins[1].open();
   expect(factoryOf(planner).exports).toMatchObject([
-    { text: '60 to Frames', distance: '1.0 km', shortage: '10 a minute too few' },
+    { text: '60 to Frames', distance: '1.0 km', shortage: '10 short' },
   ]);
 
   const quickTaker = plannerWith(PLATES, FRAMES);
   expect(factoryOf(quickTaker).exports.map((e) => e.text)).toEqual(['50 free']);
   const quickSupplier = plannerWith({ ...FRAMES, site: at(0, 0) }, { ...PLATES, site: null });
-  expect(factoryOf(quickSupplier).imports).toMatchObject([{ text: '60 from Plates', distance: 'Not on the map yet' }]);
+  expect(factoryOf(quickSupplier).imports).toMatchObject([{ text: '60 from Plates', distance: 'Quick plan' }]);
   expect(mapOf(quickSupplier).roads).toEqual([]);
 });
 
@@ -377,7 +375,7 @@ test('a deleted supplier leaves a note', () => {
   );
   const data = planner.store.load();
   planner.write({ ...data, plans: data.plans.slice(0, 2) });
-  expect(factoryOf(planner).imports.map((t) => t.text)).toEqual(['60 from Plates', 'This source no longer exists']);
+  expect(factoryOf(planner).imports.map((t) => t.text)).toEqual(['60 from Plates', 'Deleted plan']);
 });
 
 test('chosen nodes show what they could make, without becoming limits', () => {
@@ -456,16 +454,14 @@ test('faster miners give more per node, need fewer nodes, and can be undone', ()
   pick();
   expect(planner.state.nodes.length).toBeLessThan(length);
   expect(factoryOf(planner).needs[0].isCovered).toBe(true);
-  expect(factoryOf(planner).mining!.text).toMatch(
-    /^Mining takes [\d,]+ MW and \d+ power shards, running at up to 2[0-9]+%\.$/,
-  );
+  expect(factoryOf(planner).mining!.text).toMatch(/^[\d,]+ MW, \d+ power shards, up to 2[0-9]+%$/);
   expectSaneView(planner);
   planner.undo();
   planner.undo();
   expect([planner.state.minerSpeed, planner.state.nodes.length]).toEqual([1, length]);
 });
 
-test('"Make the most" is done once the plan makes as much as rounding allows', () => {
+test('"Match the nodes" is done once the plan makes as much as rounding allows', () => {
   const planner = withNodes(60, 1);
   const makeMost = () => factoryOf(planner).makeMost;
   planner.change({ goals: [goal('motor', 1)] });
@@ -478,7 +474,7 @@ test('"Make the most" is done once the plan makes as much as rounding allows', (
   expect(makeMost()).toBeNull();
 });
 
-test('"Make the most" is done once the smallest product is rounded, whatever the others could still give', () => {
+test('"Match the nodes" is done once the smallest product is rounded, whatever the others could still give', () => {
   const planner = withNodes(60, 1);
   planner.change({ goals: [goal('screws', 300), goal('ironrod', 100)], nodes: [209], minerSpeed: 2.5 });
   factoryOf(planner).makeMost!();
@@ -486,7 +482,7 @@ test('"Make the most" is done once the smallest product is rounded, whatever the
   expect(factoryOf(planner).makeMost).toBeNull();
 });
 
-test('"Make the most" counts what faster miners give', () => {
+test('"Match the nodes" counts what faster miners give', () => {
   const planner = withNodes(5, 2);
   planner.change({ minerSpeed: 2 });
   const output = nodesOf('ironore', 2).reduce((sum, n) => sum + nodeOutput(n, 2, 2), 0);
@@ -500,7 +496,7 @@ test('miners count toward the power once the factory has a place', () => {
   const alone = planner.derive().power;
   expect(alone).toBe(planner.derive().solution.power);
   planner.openDialog('power');
-  expect(buildView(planner).power!.note).toContain('once the factory is on the map');
+  expect(buildView(planner).power!.note).toContain('Without miners and extractors');
   planner.change({ site: at(-681, -1326) });
   expect(planner.derive().power, 'unknown until it has nodes').toBe(alone);
   planner.map.pickNearest();

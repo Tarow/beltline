@@ -18,7 +18,7 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 test('a factory from a save ends up on the map, and undo takes it back', async ({ page }) => {
   await upload(page, ironWorks());
-  await expect(page.getByText('are set as in your save.')).toBeVisible();
+  await expect(page.getByText('Recipes, miner, belt and pipe imported.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review' })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Iron Plate' }).click();
   await page.getByRole('button', { name: 'Review' }).click();
@@ -33,7 +33,7 @@ test('a factory from a save ends up on the map, and undo takes it back', async (
 test('a damaged save says so and changes nothing', async ({ page }) => {
   const save = ironWorks();
   await upload(page, { ...save, buffer: save.buffer.subarray(0, 200) });
-  await expect(page.getByRole('alert')).toContainText("couldn't be read");
+  await expect(page.getByRole('alert')).toContainText("Couldn't read this save");
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('button', { name: /^Import from a save/ })).toBeVisible();
 });

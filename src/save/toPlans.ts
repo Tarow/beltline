@@ -92,7 +92,7 @@ function miningIn(buildings: SavedBuilding[], best: number) {
 /** What stands in a save and what the plan needs for the same, where the two aren't the same. */
 function compareMachines(plan: PlanContent, buildings: SavedBuilding[]) {
   const solution = solve(toTargets(plan.goals), plan.rec, incomingOf(plan), plan.pace);
-  if (solution.loops) return ['The recipes here feed each other, so the plan can’t work out the amounts.'];
+  if (solution.loops) return ['Recipe loop: amounts are wrong'];
   const count = (machines: Machines[] = []) => machines.reduce((sum, m) => sum + m.count, 0);
   const planned = Object.fromEntries(stepsOf(solution, miningOf(plan, solution)).map((s) => [s.id, s.machines]));
   const items = new Set([...Object.keys(planned), ...Object.keys(plan.built)]);
@@ -108,7 +108,7 @@ function compareMachines(plan: PlanContent, buildings: SavedBuilding[]) {
         : 'miner'
       : (plan.built[id]?.machines ?? planned[id])[0].machine;
     const [have, need] = [stands ? countOf(stands, machine) : `no ${machine}`, needed || 'none'];
-    return `${itemName(id)}: ${have} ${stands > 1 ? 'stand' : 'stands'}, the plan needs ${need}`;
+    return `${itemName(id)}: ${have} built, plan needs ${need}`;
   });
 }
 
@@ -180,11 +180,11 @@ export function toPlans(game: SavedGame, chosen: FoundFactory[], usedNodes: Read
         .filter((r) => r.others.length)
         .map(
           ({ main, others }) =>
-            `${itemName(main.item)} is made with ${main.name} only, without ${joinNames(others.map((r) => r.name))}`,
+            `${itemName(main.item)}: only ${main.name}, not ${joinNames(others.map((r) => r.name))}`,
         ),
       buildings.some((b) => b.boost) && 'Somersloops are left out',
       isMixed && `All miners are Mk.${miner}`,
-      taken && `${countOf(taken, 'node')} left out, because a factory here has ${taken === 1 ? 'it' : 'them'}`,
+      taken && `${countOf(taken, 'node')} left out, already used here`,
     ].filter((text): text is string => !!text);
     return { plan: cleanPlan(ids[g], { name: chosen[g].name, ...packPlan(plan) }), differences };
   });

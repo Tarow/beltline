@@ -29,18 +29,15 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
         </button>
         {panel.hasUnbuilt && (
           <p class="soft small map-key is-planned">
-            <i /> Not fully built yet
+            <i /> Not fully built
           </p>
         )}
         {panel.hasUsedNodes && (
           <p class="soft small map-key">
-            <i /> Node of another factory
+            <i /> Used by another factory
           </p>
         )}
-        <p class="soft fine">
-          The dots under a node show how pure it is. Positions are for standard worlds, not ones started with random
-          nodes.
-        </p>
+        <p class="soft fine">Standard nodes only, not randomized.</p>
       </div>
     </section>
   );
@@ -86,7 +83,7 @@ function Search({ search, spots, isNarrow }: SearchProps) {
           </button>
         </div>
       )}
-      {search.needs.length > 0 && <h3>What it needs a minute</h3>}
+      {search.needs.length > 0 && <h3>Raw materials /min</h3>}
       {search.needs.map((need) => (
         <Need key={need.name} need={need} />
       ))}
@@ -97,6 +94,7 @@ function Search({ search, spots, isNarrow }: SearchProps) {
 
 function SelectedFactory({ factory }: { factory: NonNullable<PanelView['factory']> }) {
   const { pickNearest, makeMost } = factory;
+  const hasRaws = factory.needs.length > 0 || factory.lead || factory.water;
   return (
     <>
       <h2>{factory.makes}</h2>
@@ -104,32 +102,34 @@ function SelectedFactory({ factory }: { factory: NonNullable<PanelView['factory'
       <button type="button" class="primary wide" onClick={factory.open}>
         Open plan
       </button>
-      <div class="part">
-        <h3>Raw materials</h3>
-        <p class="soft lead held">{factory.lead}</p>
-        {factory.sharedText && <p class="soft small">{factory.sharedText}</p>}
-        {factory.needs.map((need) => (
-          <Need key={need.name} need={need} use={need} />
-        ))}
-        {factory.water && <p class="soft water">{factory.water}</p>}
-        {(pickNearest || makeMost) && (
-          <div class="acts">
-            {pickNearest && (
-              <button type="button" class="filled" onClick={pickNearest}>
-                Pick for me
-              </button>
-            )}
-            {makeMost && (
-              <button type="button" class="filled" onClick={makeMost}>
-                Make the most of these nodes
-              </button>
-            )}
-          </div>
-        )}
-        {factory.mining && <MinerSettings mining={factory.mining} />}
-      </div>
-      {factory.imports.length > 0 && <Trades title="Imports a minute" trades={factory.imports} />}
-      {factory.exports.length > 0 && <Trades title="Exports a minute" trades={factory.exports} />}
+      {hasRaws && (
+        <div class="part">
+          <h3>Raw materials /min</h3>
+          {factory.lead && <p class="soft lead">{factory.lead}</p>}
+          {factory.sharedText && <p class="soft small">{factory.sharedText}</p>}
+          {factory.needs.map((need) => (
+            <Need key={need.name} need={need} use={need} />
+          ))}
+          {factory.water && <p class="soft water">{factory.water}</p>}
+          {(pickNearest || makeMost) && (
+            <div class="acts">
+              {pickNearest && (
+                <button type="button" class="filled" onClick={pickNearest}>
+                  Pick for me
+                </button>
+              )}
+              {makeMost && (
+                <button type="button" class="filled" onClick={makeMost}>
+                  Match the nodes
+                </button>
+              )}
+            </div>
+          )}
+          {factory.mining && <MinerSettings mining={factory.mining} />}
+        </div>
+      )}
+      {factory.imports.length > 0 && <Trades title="Imports /min" trades={factory.imports} />}
+      {factory.exports.length > 0 && <Trades title="Exports /min" trades={factory.exports} />}
     </>
   );
 }

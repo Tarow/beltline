@@ -71,8 +71,8 @@ test('an earlier day can be compared, brought back and undone', async () => {
   ben.planner.openPage('plans');
   history.restore();
   await soon(() => expect(ben.plans).toEqual(['Smelter']));
-  expect(describeEntry(ben.sharing.log.at(-1)!)).toMatch(/^brought back how the plans were: today, /);
-  await soon(() => expect(ben.planner.state.toast?.text).toMatch(/^Ada brought back how the plans were/));
+  expect(describeEntry(ben.sharing.log.at(-1)!)).toMatch(/^restored the plans from today, /);
+  await soon(() => expect(ben.planner.state.toast?.text).toMatch(/^Ada restored the plans from/));
   ben.addPlan('Just now');
   await soon(() => expect(ada.plans).toEqual(['Just now', 'Smelter']));
   ada.planner.state.toast!.action!.run();

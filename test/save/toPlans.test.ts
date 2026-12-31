@@ -72,8 +72,8 @@ test('the recipe that makes the most counts, and the others are a difference', (
   [1, 2].forEach((i) => save.machine('ConstructorMk1', 'Alternate_Wire_1', 0, 12 * i));
   const [{ plan, differences }] = importAll(save);
   expect(plan).toMatchObject({ preset: 'custom', rec: { wire: 'Iron Wire' } });
-  expect(differences).toContain('Wire is made with Iron Wire only, without Wire');
-  expect(differences.join()).toMatch(/Wire: 2 Constructors stand, the plan needs \d/);
+  expect(differences).toContain('Wire: only Iron Wire, not Wire');
+  expect(differences.join()).toMatch(/Wire: 2 Constructors built, plan needs \d/);
 });
 
 test('somersloops and mixed miners are listed as differences', () => {
@@ -85,9 +85,9 @@ test('somersloops and mixed miners are listed as differences', () => {
     { id: 'ironingot', text: '60' },
   ]);
   expect(differences).toEqual([
-    'Iron Ore: 2 miners stand, the plan needs 1',
-    'Iron Ingot: 2 Smelters stand, the plan needs 6',
-    'Iron Plate: 2 Constructors stand, the plan needs 4',
+    'Iron Ore: 2 miners built, plan needs 1',
+    'Iron Ingot: 2 Smelters built, plan needs 6',
+    'Iron Plate: 2 Constructors built, plan needs 4',
     'Somersloops are left out',
     'All miners are Mk.2',
   ]);
@@ -174,7 +174,7 @@ describe('links', () => {
 test('a node that a factory here uses stays with it', () => {
   const [{ plan, differences }] = importAll(plateWorks().save, [first.index]);
   expect(plan.nodes).toEqual([]);
-  expect(differences).toContain('1 node left out, because a factory here has it');
+  expect(differences).toContain('1 node left out, already used here');
 });
 
 test('factories that make the same are named by where they are, and known ones are recognized', () => {

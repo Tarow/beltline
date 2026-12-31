@@ -163,7 +163,7 @@
   border-top: 1px solid var(--line);
 }
 .limits-result p {
-  min-height: 63px;
+  min-height: 21px;
   margin-bottom: 12px;
 }
 .limits-result .is-stale {
@@ -175,7 +175,7 @@
   border-radius: 10px;
 }
 
-/* What you can build */
+/* Unlocked tiers */
 .gear {
   padding: 0 24px 12px;
 }
@@ -190,10 +190,6 @@
 }
 
 /* Power */
-.is-narrow .power-summary {
-  display: block;
-  min-height: 42px;
-}
 .speeds {
   padding: 0 24px 14px;
 }
@@ -358,7 +354,7 @@
   font-weight: 500;
 }
 .field-row.is-tight {
-  margin: 0 0 6px;
+  margin: 12px 0 6px;
 }
 .field-label {
   display: flex;
@@ -401,9 +397,10 @@
   text-align: center;
 }
 .share-note {
-  min-height: 22px;
-  margin-top: 10px;
   font-weight: 500;
+}
+.share-note:not(:empty) {
+  margin-top: 10px;
 }
 .open-error {
   margin-top: 10px;
@@ -419,6 +416,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
+}
+.file-row:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.file-row + p {
+  margin-top: 16px;
 }
 .file-row > .soft {
   flex: 1 1 200px;

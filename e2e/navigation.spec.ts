@@ -52,7 +52,7 @@ test('back closes a dialog and stays on the view', async ({ page }) => {
 
 test('an address that is gone says so', async ({ page }) => {
   await page.goto('/#/plans/gone/list');
-  await expect(page.getByRole('heading', { name: "This isn't here" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
   await place(page, 'Plans').click();
   await expect(page).toHaveURL(/#\/plans$/);
 });
@@ -67,10 +67,11 @@ test('the main navigation is always in sight and means the same', async ({ page 
   await expect(page).toHaveURL(/#\/plans$/);
 });
 
-test('from a plan it is one step up to all of them, also with the keyboard', async ({ page }) => {
+test('from a plan it is one step up to all of them, also with the keyboard', async ({ page, isMobile }) => {
   await page.goto('/#/plans/beams/list');
   await expect(page.getByRole('heading', { name: 'Steel works', level: 1 })).toBeVisible();
-  await page.getByRole('navigation', { name: 'One level up' }).getByRole('link', { name: 'Plans' }).focus();
+  const up = page.getByRole('navigation', { name: 'One level up' }).getByRole('link', { name: 'Plans' });
+  await (isMobile ? up : place(page, 'Plans')).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/plans$/);
   await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();

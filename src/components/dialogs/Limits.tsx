@@ -5,7 +5,7 @@ import { ItemIcon } from '../ui/ItemIcon';
 
 export function Limits({ limits }: { limits: Part<'limits'> }) {
   return (
-    <Dialog title="Raw materials you have" width={520} intro="How much of each you can get a minute.">
+    <Dialog title="Raw material limits" width={520}>
       <div class="dialog-body limits">
         {limits.rows.map((row) => (
           <label key={row.name} class="limit">
@@ -19,7 +19,7 @@ export function Limits({ limits }: { limits: Part<'limits'> }) {
             <AmountField
               text={row.text}
               label={`${row.name} you have a minute`}
-              placeholder="Plenty"
+              placeholder="No limit"
               onType={row.type}
               onCommit={row.commit}
             />
@@ -32,7 +32,7 @@ export function Limits({ limits }: { limits: Part<'limits'> }) {
           {limits.text}
         </p>
         <button type="button" class="primary" onClick={limits.apply} disabled={!limits.canApply}>
-          Make as much as possible
+          Max output
         </button>
       </div>
     </Dialog>

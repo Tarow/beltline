@@ -13,7 +13,7 @@ const PAGE_NAMES: Record<Page, string> = {
   plans: 'Plans',
   map: 'Map',
   settings: 'Settings',
-  missing: "This isn't here",
+  missing: 'Not found',
 };
 
 const linkTo = (planner: Planner, name: string, route: Route) => ({
@@ -50,7 +50,7 @@ export function buildNav(ctx: ViewContext) {
 
 /** Where this is, the ways to look at it, and what can be done with it. */
 export function buildHeader(ctx: ViewContext) {
-  const { planner, state, tab } = ctx;
+  const { planner, state, tab, narrow } = ctx;
   const { page } = state;
   const { group, isPlanOpen } = planner;
   const open = planner.sharing?.open;
@@ -64,7 +64,7 @@ export function buildHeader(ctx: ViewContext) {
     if (!isList || !open || !group) return null;
     return [
       { name: 'History', run: () => void planner.history?.open() },
-      { name: 'Leave these plans', run: () => group.ask('leave') },
+      { name: 'Leave group', run: () => group.ask('leave') },
     ];
   };
   const share = () => {
@@ -83,7 +83,8 @@ export function buildHeader(ctx: ViewContext) {
     ? linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId, id: null })
     : linkTo(planner, plansName, { at: 'plans', group: planner.groupId });
   return {
-    parent: isPlanOpen ? parent : null,
+    /** On a wide screen the main navigation leads to the same place, but doesn't say which group. */
+    parent: isPlanOpen && (narrow || (open && !page)) ? parent : null,
     name,
     groups: isList ? buildGroups(ctx) : null,
     tabs: page

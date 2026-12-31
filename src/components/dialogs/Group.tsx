@@ -24,23 +24,16 @@ export function Group({ group }: { group: GroupView }) {
       <div class="dialog-page">
         <p class="soft">
           {share
-            ? 'Puts your plans on this server. Friends with the link see and change them together with you.'
-            : 'Everyone here sees and changes the same plans. Your own plans stay as they are.'}
+            ? 'Puts your plans on this server. Anyone with the link can edit them.'
+            : 'Everyone edits the same plans. Your own stay separate.'}
         </p>
-        <Field
-          label="Your name"
-          hint="The others see it."
-          field={group.me}
-          takesFocus
-          onEnter={submit}
-          maxLength={MAX_PERSON_NAME}
-        />
+        <Field label="Your name" field={group.me} takesFocus onEnter={submit} maxLength={MAX_PERSON_NAME} />
         {share && (
           <>
-            <Field label="Name of the group" field={share.name} onEnter={submit} maxLength={MAX_NAME} />
+            <Field label="Group name" field={share.name} onEnter={submit} maxLength={MAX_NAME} />
             <Field
-              label="Password of the server"
-              hint="Only for sharing plans. Whoever runs the server has it."
+              label="Server password"
+              hint="Ask whoever runs the server"
               isSecret
               field={share.password}
               onEnter={submit}
@@ -67,14 +60,13 @@ function ManageGroup({ manage, group }: { manage: Manage; group: GroupView }) {
         <p class={manage.connection.isBad ? 'alert-text' : 'soft'}>{manage.connection.text}</p>
         {manage.invite && (
           <>
-            <p class="field-label">Invite link</p>
             <div class="field-row is-tight">
               <input type="text" readOnly ref={link} value={manage.invite} aria-label="Invite link" />
               <button type="button" class="primary" onClick={() => void manage.copy(link.current)}>
                 Copy link
               </button>
             </div>
-            <p class="soft small">Whoever has it can see and change these plans, so only give it to friends.</p>
+            <p class="soft small">Anyone with the link can edit these plans.</p>
           </>
         )}
         <div role="status" class="share-note">
@@ -82,7 +74,7 @@ function ManageGroup({ manage, group }: { manage: Manage; group: GroupView }) {
         </div>
         {manage.people.length > 0 && (
           <>
-            <p class="field-label">Here now</p>
+            <p class="field-label">Online</p>
             {manage.people.map((person) => (
               <div key={person.id} class="person">
                 <Faces faces={[person]} />
@@ -105,20 +97,20 @@ function ManageGroup({ manage, group }: { manage: Manage; group: GroupView }) {
           </>
         )}
         <Field label="Your name" field={group.me} maxLength={MAX_PERSON_NAME} />
-        <Field label="Name of the group" field={manage.name} maxLength={MAX_NAME} />
+        <Field label="Group name" field={manage.name} maxLength={MAX_NAME} />
         <Problem text={group.error} />
         <div class="dialog-acts">
           {manage.renew && (
             <button type="button" onClick={manage.renew}>
-              Make a new link
+              New link
             </button>
           )}
           <button type="button" onClick={manage.leave}>
-            Leave these plans
+            Leave group
           </button>
           {manage.destroy && (
             <button type="button" onClick={manage.destroy}>
-              Delete them for everyone
+              Delete for everyone
             </button>
           )}
         </div>

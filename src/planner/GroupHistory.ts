@@ -67,7 +67,7 @@ export class GroupHistory {
     const after = planner.store.load();
     planner.openPage('plans');
     const isOnline = this.sharing.open?.connection === 'online';
-    const when = `The plans are as they were ${formatMoment(earlier.at)}.`;
+    const when = `Restored the plans from ${formatMoment(earlier.at)}.`;
     planner.say(isOnline ? when : `${when} The others get this once you are connected again.`, {
       label: 'Undo',
       run: () => {

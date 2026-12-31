@@ -28,7 +28,9 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
         <div class="grow">
           <h2>{details.name}</h2>
           <span class="soft">
-            {details.rate} {details.source}
+            {details.rate}
+            {details.unit}
+            {details.source}
           </span>
         </div>
         <IconButton icon="cross" label="Close" class="details-close" onClick={close} />
@@ -42,7 +44,7 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
       {portion && (
         <div class="portion">
           <span class="grow">
-            <span class="block strong">Import a minute</span>
+            <span class="block strong">Amount /min</span>
             <span class="block small soft tight">{portion.note}</span>
           </span>
           <AmountField text={portion.text} label="Import a minute" onType={portion.type} onCommit={portion.commit} />
@@ -158,13 +160,14 @@ function Recipes({ recipes }: { recipes: Recipe[] }) {
 }
 
 function RecipeOption({ recipe }: { recipe: Recipe }) {
+  const isInFold = recipe.isExtra && !recipe.isOn;
   return (
     <button type="button" class="option" onClick={recipe.pick} disabled={recipe.isStuck} aria-pressed={recipe.isOn}>
       <RadioDot isOn={recipe.isOn} />
       <span class="grow">
         <span class="recipe-title">
           <span class="strong">{recipe.name}</span>
-          {recipe.isLocked && <span class="soft recipe-tag">Not unlocked</span>}
+          {recipe.isLocked && <span class={isInFold ? 'only-said' : 'soft recipe-tag'}>Not unlocked</span>}
         </span>
         <span class={`clip small block ${recipe.isBetter ? 'good-text' : 'soft'}`}>{recipe.effect}</span>
         <span class="recipe-parts">
@@ -201,7 +204,7 @@ function Uses({ uses }: { uses: DetailsView['uses'] }) {
   return (
     <div class="rows">
       <div class="rows-header">
-        <h3>Where it goes</h3>
+        <h3>Used for</h3>
         <span class="lanes">{uses.total}</span>
       </div>
       {uses.rows.map((use) => (

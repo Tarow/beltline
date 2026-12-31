@@ -91,7 +91,7 @@ test('from a plan to the map and back, each factory that is selected is one step
 
 test('a factory on the map that is gone says so', async () => {
   start('#/map/gone');
-  expect(await screen.findByRole('heading', { name: "This isn't here" })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Not found' })).toBeTruthy();
 });
 
 test('back closes the details of a part, and then a dialog, before it leaves the view', async () => {
@@ -123,15 +123,15 @@ test('a dialog that was closed leaves no step behind', async () => {
 
 test('an address that is gone says so and leads on', async () => {
   start('#/plans/gone/list');
-  expect(await screen.findByRole('heading', { name: "This isn't here" })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Not found' })).toBeTruthy();
   await user.click(inNav('Plans'));
   await at('#/plans');
-  expect(screen.queryByRole('heading', { name: "This isn't here" })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Not found' })).toBeNull();
 });
 
 test('a group that this browser does not know is not here', async () => {
   start('#/shared/nobody/rods/list');
-  expect(await screen.findByRole('heading', { name: "This isn't here" })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Not found' })).toBeTruthy();
   expect(location.hash).toBe('#/shared/nobody/rods/list');
 });
 
@@ -211,12 +211,14 @@ describe('the main navigation', () => {
     await at('#/plans/rods/list');
   });
 
-  test('a plan is one level below the others', async () => {
+  test('a plan is one level below the others, which a small screen shows', async () => {
     start('#/plans');
     await user.click(screen.getByRole('button', { name: /^More rods/ }));
     await at('#/plans/more/flowchart');
     expect(await screen.findByRole('heading', { name: 'More rods', level: 1 })).toBeTruthy();
-    const up = within(screen.getByRole('navigation', { name: 'One level up' }));
+    expect(screen.queryByRole('navigation', { name: 'One level up' })).toBeNull();
+    planner.setState({ width: 400 });
+    const up = within(await screen.findByRole('navigation', { name: 'One level up' }));
     await user.click(up.getByRole('link', { name: 'Plans' }));
     await at('#/plans');
   });

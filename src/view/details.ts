@@ -10,7 +10,7 @@ import {
   RECIPES_BY_ITEM,
   sourceLabel,
 } from '../core/catalog';
-import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
+import { ceilHundredths, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
 import { isProduct } from '../plan/content';
 import { isMix, paceWith, swappedIn } from '../plan/recipesFor';
@@ -26,7 +26,6 @@ import {
   originText,
   ownRate,
   RATE_COLOR,
-  unitOf,
   type ViewContext,
 } from './context';
 import { generatorsFor } from './fuel';
@@ -53,10 +52,10 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
 
   const describeSource = () => {
     const supply = planner.network.supply(id);
-    if (isPart) return `a minute, and ${formatAmount(node.brought)} imported`;
-    if (supply) return `a minute, from ${supply.name}`;
-    if (made) return unitOf(id);
-    return isMainSource ? `a minute, ${originText(ctx, id).toLowerCase()}` : 'a minute, all from other steps';
+    if (isPart) return `, plus ${formatAmount(node.brought)} imported`;
+    if (supply) return ` from ${supply.name}`;
+    if (made) return '';
+    return `, ${isMainSource ? originText(ctx, id).toLowerCase() : 'by-product'}`;
   };
   const step = stepOf(node);
   const builtText = (step: Step) => {
@@ -70,10 +69,11 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
   return {
     ...label(id),
     rate: formatAmount(isMainSource ? own : node.want + node.spare),
+    unit: id === POWER ? ' MW' : '/min',
     source: describeSource(),
     supplier: canBring
       ? {
-          name: 'Import it',
+          name: 'Import',
           isOn: !!state.bring[id],
           toggle: () => planner.supply.toggle(id, node.rate),
         }
@@ -82,9 +82,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     portion: state.bring[id]
       ? {
           text: state.typing?.field === `bring:${id}` ? state.typing.text : formatAmount(state.partly[id] ?? need),
-          note: isPart
-            ? `The other ${formatAmount(node.rate)} are made here`
-            : 'All of it. Import less to make the rest here.',
+          note: `${formatAmount(isPart ? node.rate : 0)} made here`,
           type: (text: string) => planner.supply.typePortion(id, text),
           commit: () => planner.supply.commitPortion(id, need),
         }
@@ -92,8 +90,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     machines: buildMachines(ctx, node, recipes.length > 1),
     generators: generatorsFor(ctx, id),
     recipes,
-    recipeTitle:
-      id === POWER ? 'Fuel' : isRaw(id) ? `${recipes.length} ways to get it` : countOf(recipes.length, 'recipe'),
+    recipeTitle: id === POWER ? 'Fuel' : isRaw(id) ? 'Ways to get it' : 'Recipes',
     hasRecipes: recipes.length > 1 || !!made,
     byproducts: Object.entries(node.by).map(([k, rate]) => {
       const { spare = 0, want = 0 } = nodes[k] ?? {};
@@ -143,21 +140,17 @@ function buildCustomers({ planner, state }: ViewContext, id: ItemId) {
   const short = network.flows().shortage(state.planId, id);
   const isShort = short > NOTICEABLE;
   return {
-    title: 'Exported to',
+    title: 'Exports',
     rows: takers.map(({ factory, rate }) => ({
       icon: itemIcon(factory.products[0] ?? id),
       name: factory.name,
       amount: formatAmount(rate),
       open: () => visitFactory(planner, factory.id, id),
     })),
-    note: isShort
-      ? `${formatAmount(short)} a minute too few`
-      : -short < NOTICEABLE
-        ? 'All of it used'
-        : `${formatAmount(-short)} a minute left`,
+    note: isShort ? `${formatAmount(short)} short` : -short < NOTICEABLE ? 'All used' : `${formatAmount(-short)} left`,
     color: isShort ? RATE_COLOR.bad : RATE_COLOR.good,
     raise: isShort
-      ? { text: `Make ${formatAmount(ceilHundredths(short))} more a minute`, run: () => supply.makeMore(id, short) }
+      ? { text: `Make ${formatAmount(ceilHundredths(short))} more`, run: () => supply.makeMore(id, short) }
       : null,
   };
 }
@@ -187,7 +180,7 @@ function buildMachines({ planner, state, mining }: ViewContext, { id, made }: Pl
     icon: machineIcon(recipe.machine),
     title: machinesText(made),
     clock: `${isPlain(made) ? count : 'Each'} at ${percent(made.clock)}${shards ? `, ${shards} ${nounFor(shards, 'shard')}` : ''}`,
-    power: recipe.power ? `${formatAmount(power)} MW${count > 1 ? ' together' : ''}` : '',
+    power: recipe.power ? `${formatAmount(power)} MW` : '',
     count: { fewer: count > made.min ? setCount(count - 1) : null, more: setCount(count + 1) },
   };
 }
@@ -225,8 +218,8 @@ function buildRecipe(ctx: ViewContext, { id, made, rate }: PlanNode, recipe: Rec
 
   const describeEffect = () => {
     if (isOn) return 'In use';
-    if (isStuck) return 'Loops back on itself here';
-    if (needed) return `Needs the alternate recipe ${result.nodes[needed].made!.recipe.name}`;
+    if (isStuck) return 'Would loop';
+    if (needed) return `Needs ${result.nodes[needed].made!.recipe.name}`;
     const effects = [
       machines && compare(machines, nounFor(Math.abs(machines), 'machine'), 'fewer'),
       Math.abs(ore) >= 0.5 && compare(Math.round(ore), 'raw', 'less'),

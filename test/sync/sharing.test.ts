@@ -98,7 +98,7 @@ test('the list of plans says so when someone is cut off', async () => {
   const context = () => createContext(ben.planner, ben.planner.derive());
   const list = () => buildPlans(context());
   const invites = () => buildHeader(context()).share?.label;
-  expect(list()).toMatchObject({ text: expect.stringMatching(/^Everyone/) as string, isFailing: false });
+  expect(list()).toMatchObject({ text: '', isFailing: false });
   expect(invites()).toBe('Invite');
   await ada.sharing.renewInvite();
   await soon(() => expect(ben.sharing.open!.connection).toBe('refused'));

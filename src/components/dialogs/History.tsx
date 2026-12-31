@@ -23,7 +23,7 @@ export function History({ history }: { history: Part<'history'> }) {
                 Compare
               </button>
             </div>
-            {earlier ? (
+            {earlier && (
               <div class="earlier" role="status">
                 <p>{earlier.lead}</p>
                 <ul>
@@ -35,19 +35,15 @@ export function History({ history }: { history: Part<'history'> }) {
                 </ul>
                 {earlier.restore && (
                   <button type="button" class="primary wide-button" onClick={earlier.restore}>
-                    Bring it back
+                    Restore
                   </button>
                 )}
               </div>
-            ) : (
-              <p class="soft small">See first what would change. Nothing does until you bring it back.</p>
             )}
           </>
         ) : (
           <p class="soft small">
-            {versions
-              ? 'There is nothing to go back to yet. The server keeps how the plans were about once an hour.'
-              : isBusy && 'Asking the server'}
+            {versions ? 'Nothing to go back to yet. Saved about once an hour.' : isBusy && 'Asking the server'}
           </p>
         )}
         <Problem text={error} />

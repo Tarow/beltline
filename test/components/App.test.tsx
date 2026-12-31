@@ -150,7 +150,7 @@ describe('the app', () => {
     const input = await waitFor(() => screen.getByRole('dialog').querySelector<HTMLInputElement>('input[type=file]')!);
     input.focus();
     await user.upload(input, new File(['x'], 'my.sav'));
-    await screen.findByText(/couldn't be read/);
+    await screen.findByText(/Couldn't read this save/);
     // Browsers take the focus from a field that is disabled, and jsdom does not.
     input.blur();
     await expect.poll(() => screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
@@ -159,7 +159,7 @@ describe('the app', () => {
   test('shows a message when no product matches', async () => {
     await user.click(button('Add product'));
     await user.keyboard('xyz');
-    expect(dialog('Add a product').getByText(/Nothing called "xyz"/)).toBeTruthy();
+    expect(dialog('Add a product').getByText('Nothing matches "xyz"')).toBeTruthy();
   });
 
   test('opens the details of a card and closes them with Escape', async () => {
@@ -201,12 +201,12 @@ describe('the app', () => {
     await user.click(screen.getByRole('switch', { name: /Cast Screws/ }));
     expect(screen.getByRole('switch', { name: /Cast Screws/ })).toHaveProperty('ariaChecked', 'true');
     await user.click(button('Close'));
-    expect(button(/1 of \d+ unlocked/)).toBeTruthy();
+    expect(button(/^Alternate recipes ?1 of \d+$/)).toBeTruthy();
   });
 
   test('a click next to a dialog closes it, one inside does not', async () => {
     await user.click(button(/^Power,/));
-    await user.click(dialog('Power').getByText('Run machines at up to'));
+    await user.click(dialog('Power').getByText('Max clock speed'));
     expect(screen.getByRole('dialog')).toBeTruthy();
     await user.click(screen.getByRole('dialog').parentElement!);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -215,7 +215,7 @@ describe('the app', () => {
   test('letting go of selected text next to a dialog leaves it open', async () => {
     await user.click(inNav('Plans'));
     await user.click(button('Open a link or file'));
-    const field = screen.getByRole('textbox', { name: 'Plan link' });
+    const field = screen.getByRole('textbox', { name: 'Plan link or text' });
     const backdrop = screen.getByRole('dialog').parentElement!;
     await user.pointer([{ keys: '[MouseLeft>]', target: field }, { target: backdrop }]);
     // What a browser does after a press and a release on two elements: the one around both gets the click.
@@ -262,14 +262,14 @@ describe('the app', () => {
   test('a field that is waiting for a link has the focus', async () => {
     planner.openPage('plans');
     await user.click(await screen.findByRole('button', { name: 'Open a link or file' }));
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Plan link' }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Plan link or text' }));
   });
 
   test('says why a link can’t be opened', async () => {
     await user.click(inNav('Plans'));
     await user.click(button('Open a link or file'));
-    await user.type(screen.getByRole('textbox', { name: 'Plan link' }), 'not a link{Enter}');
-    expect((await screen.findByRole('alert')).textContent).toMatch(/isn't a complete plan link/);
+    await user.type(screen.getByRole('textbox', { name: 'Plan link or text' }), 'not a link{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Damaged or incomplete link/);
   });
 
   test('ticks a step off the build list and saves it', async () => {

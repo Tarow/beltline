@@ -94,14 +94,14 @@ export function buildLimits(ctx: ViewContext) {
 }
 
 function describe(result: ScaleResult | null) {
-  if (!result) return 'Fill in what you have. Anything left empty counts as plenty.';
+  if (!result) return '';
   const { to, by } = result;
   if (!to) return `There isn't enough ${by ? itemName(by) : 'raw material'} to make anything.`;
   const isPower = (g: Target) => g.id === POWER;
   const names = [...to.filter(isPower), ...to.filter((g) => !isPower(g))].map(
     (g) => `${exact(g.rate)} ${isPower(g) ? 'MW' : itemName(g.id)}`,
   );
-  return `Enough for ${joinNames(names)}${to.every(isPower) ? '' : ' a minute'}.${by ? ` ${itemName(by)} runs out first.` : ''}`;
+  return `Enough for ${joinNames(names)}${to.every(isPower) ? '' : ' /min'}.${by ? ` ${itemName(by)} runs out first.` : ''}`;
 }
 
 /** Amounts that came from nodes on the map are not kept as limits, only what was typed over them. */

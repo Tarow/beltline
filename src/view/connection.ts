@@ -5,9 +5,9 @@ export function describeConnection({ sharing }: Planner) {
   if (!sharing?.open) return null;
   switch (sharing.open.connection) {
     case 'online':
-      return { isBad: false, text: 'Shared. Everyone sees your changes right away.' };
+      return { isBad: false, text: 'Connected' };
     case 'connecting':
-      return { isBad: false, text: 'Not connected. Your changes are kept here and sent later.' };
+      return { isBad: false, text: 'Not connected. Changes are sent later.' };
     case 'refused':
       return {
         isBad: true,
@@ -18,7 +18,7 @@ export function describeConnection({ sharing }: Planner) {
     case 'full':
       return {
         isBad: true,
-        text: 'These plans have become too large for the server. Your latest changes only stay here. Remove something, or leave with a copy to keep them.',
+        text: 'Too large for the server. New changes only stay here. Remove something, or leave with a copy.',
       };
   }
 }

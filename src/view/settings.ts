@@ -15,11 +15,11 @@ export function buildCommonSettings({ planner, state }: ViewContext) {
   return {
     recipes: {
       name: 'Alternate recipes',
-      value: unlocked ? `${unlocked} of ${ALTERNATES.length} unlocked` : 'Add yours',
+      value: `${unlocked} of ${ALTERNATES.length}`,
       open: () => planner.openDialog('book'),
     },
     gear: {
-      name: 'What you can build',
+      name: 'Unlocked tiers',
       value: gearNames.join(', '),
       open: () => planner.openDialog('gear'),
     },
@@ -33,12 +33,8 @@ export function buildSettings(ctx: ViewContext) {
   const { recipes, gear } = buildCommonSettings(ctx);
   const group = sharing?.open;
   return {
-    gameAbout: group
-      ? `These count for every plan and everyone in ${group.name}. The miner is for new plans.`
-      : 'These count for every plan. The miner is for new ones.',
-    backupAbout: group
-      ? `One file with the plans of ${group.name} and the recipes. Your own plans aren't in it.`
-      : 'One file with your plans and your recipes.',
+    gameAbout: group ? `Shared with everyone in ${group.name}.` : '',
+    backupAbout: group ? `Only the plans of ${group.name}, not your own.` : '',
     game: [recipes, gear, { name: 'Import from a save', value: '', open: () => planner.saveImport.ask() }],
     themes: [
       { name: 'Light', isOn: !dark, pick: () => planner.setState({ dark: false }) },
@@ -47,8 +43,8 @@ export function buildSettings(ctx: ViewContext) {
     backup: BackupFile.isPossible ? describeBackup(backup, !!group, () => void planner.startBackup()) : null,
     // Downloads don't work inside another page, so there everything is copied as text.
     save: ownAddress()
-      ? { label: 'Save a backup', run: () => library.saveFile() }
-      : { label: 'Copy everything as text', run: () => void library.share(true) },
+      ? { label: 'Save', about: 'Save a backup', run: () => library.saveFile() }
+      : { label: 'Copy everything as text', about: undefined, run: () => void library.share(true) },
     restore: () => planner.openDialog('open', 'input'),
   };
 }
@@ -66,12 +62,12 @@ const describeBackup = (backup: BackupFile, isShared: boolean, turnOn: () => voi
     return {
       text: '',
       isFailing: false,
-      start: { label: 'Back up automatically', run: turnOn },
+      start: { label: 'Auto backup', run: turnOn },
     };
   const stop = () => backup.stop();
   if (state.is === 'on')
     return {
-      text: `Backed up to ${state.name} with every change${isShared ? ', without the shared plans' : ''}.`,
+      text: `Backing up to ${state.name}${isShared ? ', without the shared plans' : ''}`,
       isFailing: false,
       stop,
     };
