@@ -44,7 +44,7 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
       {panel.isLooking && panel.needs.length > 0 && <h3>What it needs a minute</h3>}
       <Needs panel={panel} />
       {panel.water && <p class="soft water">{panel.water}</p>}
-      {panel.findPlace && (
+      {!panel.isLooking && (
         <div class="acts">
           {nodeActions && (
             <>
@@ -69,11 +69,9 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
           <button type="button" class="filled" onClick={panel.findPlace}>
             Find another place
           </button>
-          {panel.clearPlace && (
-            <button type="button" class="filled" onClick={panel.clearPlace}>
-              Remove from the map
-            </button>
-          )}
+          <button type="button" class="filled" onClick={panel.clearPlace}>
+            Remove from the map
+          </button>
         </div>
       )}
       <MinerSettings miners={panel.miners} speeds={panel.speeds} />
@@ -175,7 +173,7 @@ function Trades({ panel }: { panel: MapView['panel'] }) {
           <span>
             {trade.name}
             <span class="soft">{trade.text}</span>
-            {trade.shortage && <span class="lack">{trade.shortage}</span>}
+            {trade.shortage && <span class="block small alert-text">{trade.shortage}</span>}
           </span>
           <b>{trade.distance}</b>
         </button>

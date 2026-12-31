@@ -4,12 +4,15 @@ import { ownAddress } from '../planner/address';
 import type { ViewContext } from './context';
 import { describeSave } from './game';
 
+/** The one of the plan on screen. On a page of its own, the one that new plans start with. */
+export const minerShown = ({ page, gear, miner }: ViewContext['state']) => (page ? gear.miner : miner);
+
 /** What every plan goes by. Plans link to these too. */
 export function buildCommonSettings({ planner, state }: ViewContext) {
   const { gear, owned } = state;
   const unlocked = ALTERNATES.filter((r) => owned[r.name]).length;
   const gearNames = [
-    `Miner Mk.${gear.miner}`,
+    `Miner Mk.${minerShown(state)}`,
     gear.belt && `belt Mk.${gear.belt}`,
     gear.pipe && `pipe Mk.${gear.pipe}`,
   ].filter(Boolean);
@@ -32,7 +35,14 @@ export function buildSettings(ctx: ViewContext) {
   const { planner, dark } = ctx;
   const { library, backup, sharing } = planner;
   const { recipes, gear } = buildCommonSettings(ctx);
+  const group = sharing?.open;
   return {
+    gameAbout: group
+      ? `These count for every plan and everyone in ${group.name}. The miner is for new plans.`
+      : 'These count for every plan. The miner is for new ones.',
+    backupAbout: group
+      ? `One file with the plans of ${group.name}, the save and the recipes. Your own plans aren't in it.`
+      : 'One file with your plans, your save and your recipes.',
     game: [
       { name: 'Your save', value: describeSave(ctx)?.text ?? 'Not uploaded', open: () => planner.saveImport.ask() },
       ...(ctx.state.game ? [{ name: 'Parts in your save', value: '', open: () => planner.openDialog('parts') }] : []),
@@ -50,7 +60,7 @@ export function buildSettings(ctx: ViewContext) {
       { name: 'Light', isOn: !dark, pick: () => planner.setState({ dark: false }) },
       { name: 'Dark', isOn: dark, pick: () => planner.setState({ dark: true }) },
     ],
-    backup: BackupFile.isPossible ? describeBackup(backup, !!sharing?.open, () => void planner.startBackup()) : null,
+    backup: BackupFile.isPossible ? describeBackup(backup, !!group, () => void planner.startBackup()) : null,
     // Downloads don't work inside another page, so there everything is copied as text.
     save: ownAddress()
       ? { label: 'Save a backup', run: () => library.saveFile() }

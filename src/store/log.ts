@@ -9,9 +9,8 @@ export interface LogEntry {
   by: string;
   /** Tells people apart who have the same name. */
   who: string;
-  /** The plan, or 'all' for what belongs to none. */
+  /** The plan, or `ALL` for what belongs to none. */
   id: string;
-  is: 'plan' | 'all';
   /** What the plan was called then. */
   name: string;
   what: 'added' | 'changed' | 'removed' | 'restored';
@@ -30,11 +29,16 @@ const LOOK_BACK = 20;
 /** What the history calls the parts of a plan. Everything else is about how something is made. Null isn't worth a line. */
 const PARTS: Record<string, string | null> = {
   name: 'name',
+  have: 'have',
+  goals: 'goals',
+  miner: 'miner',
+  minerSpeed: 'miner',
+  pace: 'speed',
+  speed: 'speed',
   site: 'at',
   nodes: 'at',
   built: 'built',
   bring: 'links',
-  split: 'links',
   partly: 'links',
   pos: null,
 };
@@ -43,7 +47,6 @@ export const nameOf = ({ name, goals }: Pick<SavedPlan, 'name' | 'goals'>) => na
 /** For what belongs to no plan. */
 export const forAll = (what: LogEntry['what'], fields: string[]): LoggedChange => ({
   id: ALL,
-  is: 'all',
   name: '',
   what,
   fields,
@@ -52,8 +55,8 @@ export const forAll = (what: LogEntry['what'], fields: string[]): LoggedChange =
 /** For plans that were made what they were at some time. */
 export const describeReturn = (at: number) => forAll('restored', [String(at)]);
 /** The time that the plans were brought back to, or null for any other line. */
-export const returnedTo = ({ is, what, fields }: LogEntry) =>
-  is === 'all' && what === 'restored' && Number(fields[0]) > 0 ? Number(fields[0]) : null;
+export const returnedTo = ({ id, what, fields }: LogEntry) =>
+  id === ALL && what === 'restored' && Number(fields[0]) > 0 ? Number(fields[0]) : null;
 
 /** What a change is about, for the history. */
 export function describeChanges(
@@ -71,7 +74,7 @@ export function describeChanges(
       return name in PARTS ? (PARTS[name] ?? []) : 'plan';
     });
     if (change.is === 'changed' && !parts.length) return [];
-    return [{ id, is: 'plan', name: nameOf(plan), what: change.is, fields: [...new Set(parts)].sort() }];
+    return [{ id, name: nameOf(plan), what: change.is, fields: [...new Set(parts)].sort() }];
   });
   const change = info.get(ALL);
   const isSave = change?.is === 'changed' && (change.set.has('game') || change.gone.includes('game'));
@@ -99,7 +102,7 @@ export function addToLog(
   const isSameWork =
     before?.who === entry.who &&
     entry.what === 'changed' &&
-    (before.what === 'changed' || (isStart && before.is !== 'all')) &&
+    (before.what === 'changed' || (isStart && before.id !== ALL)) &&
     age(before) >= 0 &&
     age(before) < SAME_WORK_MS;
   if (!isSameWork) return { replaces: null, entry };

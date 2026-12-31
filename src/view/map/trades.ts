@@ -8,14 +8,12 @@ export interface Link {
   item: ItemId;
   from: Factory;
   to: Factory;
-  rate: number;
 }
 /** The same, as the factory on screen sees it. */
 export interface Trade {
   item: ItemId;
   other: Factory;
   isIncoming: boolean;
-  rate: number;
 }
 
 /** Everything that travels between these factories. */
@@ -26,11 +24,11 @@ export function findLinks({ planner }: ViewContext, factories: Factory[]): Link[
     .all()
     .flatMap(({ item, from, to, rate }) => {
       const [giver, taker] = [byId.get(from), byId.get(to)];
-      return giver && taker && rate > TINY ? [{ item, from: giver, to: taker, rate }] : [];
+      return giver && taker && rate > TINY ? [{ item, from: giver, to: taker }] : [];
     });
 }
 
 export const tradesOf = (links: Link[], id: string): Trade[] =>
   links
     .filter((l) => l.from.id === id || l.to.id === id)
-    .map(({ item, from, to, rate }) => ({ item, rate, isIncoming: to.id === id, other: to.id === id ? from : to }));
+    .map(({ item, from, to }) => ({ item, isIncoming: to.id === id, other: to.id === id ? from : to }));

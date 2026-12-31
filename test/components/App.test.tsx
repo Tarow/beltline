@@ -5,6 +5,7 @@ import { App } from '../../src/components/App';
 import { CrashScreen } from '../../src/components/CrashScreen';
 import { Planner } from '../../src/planner/Planner';
 import { STORAGE_KEY } from '../../src/store/Store';
+import { keepBigPlan } from '../helpers';
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const inNav = (name: string) => within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name });
@@ -14,13 +15,14 @@ describe('the app', () => {
   let planner: Planner;
   let user: ReturnType<typeof userEvent.setup>;
   beforeEach(() => {
+    keepBigPlan();
     planner = new Planner();
     user = userEvent.setup();
     render(<App planner={planner} />);
   });
   afterEach(cleanup);
 
-  test('starts with the example and its three tabs', async () => {
+  test('starts with the plan that was open last and its three tabs', async () => {
     expect(button('Flowchart')).toHaveProperty('ariaPressed', 'true');
     expect(button(/^Heavy Modular Frame, 4 a minute/)).toBeTruthy();
     await user.click(button('Build list'));
@@ -256,6 +258,12 @@ describe('the app', () => {
     expect(button('More for Steel works')).toBeTruthy();
   });
 
+  test('a field that is waiting for a link has the focus', async () => {
+    planner.openPage('plans');
+    await user.click(await screen.findByRole('button', { name: 'Open a link or file' }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Plan link' }));
+  });
+
   test('says why a link can’t be opened', async () => {
     await user.click(inNav('Plans'));
     await user.click(button('Open a link or file'));
@@ -278,6 +286,20 @@ describe('the app', () => {
     await user.click(button('Dark'));
     expect(theme()).toBe('dark');
   });
+});
+
+test('a first visit asks what to make, and starts a plan with it', async () => {
+  const user = userEvent.setup();
+  const planner = new Planner();
+  render(<App planner={planner} />);
+  expect(screen.queryByRole('button', { name: 'New plan' }), 'it would ask the same').toBeNull();
+  await user.type(screen.getByRole('textbox', { name: 'Search products' }), '20 motors{Enter}');
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Motor a minute' }).value).toBe('20');
+  expect(planner.state.plans).toHaveLength(1);
+  await user.click(inNav('Plans'));
+  expect(button('New plan')).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: 'Search products' })).toBeNull();
+  cleanup();
 });
 
 test('a crash leaves a way to save the plans', async () => {

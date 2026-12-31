@@ -1,7 +1,9 @@
-import { itemIcon, itemName } from '../core/catalog';
-import { formatAmount, toRate } from '../core/format';
+import { DEFAULT_RECIPE, itemIcon, itemName } from '../core/catalog';
+import { countOf, formatAmount, nounFor, toRate } from '../core/format';
 import { solve } from '../core/solver';
 import type { Preset } from '../plan/content';
+import { paceWith } from '../plan/recipesFor';
+import type { Solution } from '../types';
 import type { Alert } from './alerts';
 import { generatorsFor } from './fuel';
 import { label, wholeAmount, type ViewContext } from './context';
@@ -25,12 +27,41 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
   const { recipes, gear } = buildCommonSettings(ctx);
   const limited = raws.filter((id) => limits[id] !== undefined).length;
 
-  const ways = WAYS.map(([way, name]) => ({
+  const paceOf = (way: Preset) => paceWith(recipesBy[way], recipesBy[preset], state.pace);
+  const totalOf = (way: Preset) =>
+    preset === way ? solution : solve(targets, recipesBy[way], ctx.imports, paceOf(way), state.speed);
+  const totals: Record<Preset, Solution> = {
+    standard: totalOf('standard'),
+    machines: totalOf('machines'),
+    ore: totalOf('ore'),
+    custom: totalOf('custom'),
+  };
+  const { standard, machines: fewest, ore: least } = totals;
+  const savesOre = least.ore < standard.ore;
+  const isLeastOfBoth = savesOre && least.machines <= fewest.machines && least.machines < standard.machines;
+  const isOwnMix = (way: Solution) =>
+    Object.values(way.nodes).every((n) => n.made?.recipe === totals.custom.nodes[n.id]?.made?.recipe);
+  const isInUse = (way: Solution) => preset === 'custom' && isOwnMix(way);
+  // Only what keeps its promise is offered, and nothing that another way does just as well.
+  const isWorthIt: Record<Preset, boolean> = {
+    standard: true,
+    machines: fewest.machines < standard.machines && !isLeastOfBoth && !isInUse(fewest),
+    ore: savesOre && !isInUse(least),
+    custom: hasOwnMix && ![standard, fewest, least].some(isOwnMix),
+  };
+  const ways = WAYS.filter(([way]) => isWorthIt[way] || way === preset).map(([way, name]) => ({
     way,
     name,
-    isAvailable: way !== 'custom' || hasOwnMix,
-    total: preset === way ? solution : solve(targets, recipesBy[way], ctx.imports, state.pace, state.speed),
+    total: totals[way],
   }));
+  const differ = ways.some((w) => w.total.machines !== standard.machines || w.total.ore !== standard.ore);
+  const isMixed =
+    preset === 'custom' && Object.values(nodes).some((n) => n.made && n.made.recipe !== DEFAULT_RECIPE[n.id]);
+  const showsMachines = ways.some((w) => w.total.machines !== standard.machines);
+  const amountOf = (way: Preset, { machines: count, ore }: Solution) => {
+    if (!showsMachines) return formatAmount(ore);
+    return way === 'ore' && !isLeastOfBoth ? `${formatAmount(ore)} raw` : formatAmount(count);
+  };
 
   return {
     isOpen: !narrow || state.setupOpen,
@@ -38,7 +69,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     summary: {
       icons: goals.slice(0, 3).map((g) => itemIcon(g.id)),
       text: targets.map((g) => `${formatAmount(g.rate)} ${itemName(g.id)}`).join(', '),
-      note: alerts[0]?.text ?? `${machines} machines, ${power} MW`,
+      note: alerts[0]?.text ?? `${countOf(solution.machines, 'machine')}, ${power} MW`,
       isAlert: !!alerts.length,
     },
     goals: goals.map((g, i) => {
@@ -75,24 +106,19 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
       planner.openDialog('picker');
       planner.setState({ picking: goals.length });
     },
-    // Always all of them, so the panel keeps its height when a first recipe is swapped.
-    ways: ways.map(({ way, name, isAvailable, total }) => {
+    waysUnit: showsMachines ? 'Machines' : 'Raw a minute',
+    /** None as long as they all come to the same, such as without alternate recipes. */
+    ways: (differ || isMixed ? ways : []).map(({ way, name, total }) => {
       const isOn = preset === way;
       return {
         name,
         isOn,
-        isAvailable,
-        machines: isAvailable ? formatAmount(total.machines) : '',
+        amount: amountOf(way, total),
         pick: () => {
-          if (!isOn) planner.change({ preset: way });
+          if (!isOn) planner.change({ preset: way, pace: paceOf(way) });
         },
       };
     }),
-    waysNote:
-      preset !== 'custom' &&
-      ways.every((w) => !w.isAvailable || (w.total.machines === solution.machines && w.total.ore === solution.ore))
-        ? 'All the same until you add alternate recipes.'
-        : '',
     settings: [
       recipes,
       {
@@ -108,6 +134,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     alerts: alerts.slice(0, maxAlerts),
     hiddenAlerts: Math.max(0, alerts.length - maxAlerts),
     machines,
+    machinesNoun: nounFor(solution.machines, 'machine'),
     power,
     ore: wholeAmount(solution.ore),
     openPower: () => planner.openDialog('power'),

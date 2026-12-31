@@ -32,6 +32,12 @@ export interface OpenGroup extends Group {
 /** What went wrong, in words that can be shown. */
 export class SharingError extends Error {}
 
+export const describeProblem = (problem: unknown) => {
+  if (problem instanceof SharingError) return problem.message;
+  console.error(problem);
+  return 'Something went wrong. Try again.';
+};
+
 /**
  * Plans that several people work on. The app only knows this much about them, so that it can be built without: all of
  * it lives in src/sync.
@@ -41,6 +47,8 @@ export interface Sharing {
   start: (planner: Planner) => SharedPlans | null;
   readonly groups: Group[];
   readonly open: OpenGroup | null;
+  /** The group that this browser shared and another tab has open, while this one shows the plans of this browser. */
+  readonly sharedElsewhere: Group | null;
   rename: (name: string) => void;
   /** What this person is called for the others. */
   readonly me: string;

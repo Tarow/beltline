@@ -23,15 +23,15 @@ export interface Target {
 
 /** Recipes chosen per item. Items without an entry use their default recipe. */
 export type RecipeChoice = Partial<Record<ItemId, Recipe | null>>;
-/** Parts that come from elsewhere: a plan's id, or `true` for somewhere outside the saved plans. */
-export type Imports = Record<ItemId, string | boolean>;
-/** What the solver knows of it. A number is all that comes in, and the rest is made here. */
-export type Incoming = Record<ItemId, string | boolean | number>;
 /** Where a part comes from, with how much a minute. Without an amount it is whatever is still needed. */
 export interface Source {
   from: string;
   rate?: number;
 }
+/** Parts that come from elsewhere: from these plans, or `true` for somewhere outside the saved plans. */
+export type Imports = Record<ItemId, Source[] | true>;
+/** What the solver knows of it. A number is all that comes in, and the rest is made here. */
+export type Incoming = Record<ItemId, number | true>;
 /** Clock speeds for the steps that were set by hand. 1 is 100%. */
 export type Pace = Record<ItemId, number>;
 /** Names of the alternate recipes the player has unlocked. */

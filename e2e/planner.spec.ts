@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { BIG_PLAN, keep } from './keep';
 
 /** Any error in the console fails the test. */
 const watchErrors = (page: Page) => {
@@ -21,9 +22,20 @@ const goTo = (page: Page, place: string) =>
 let errors: string[];
 test.beforeEach(async ({ page }) => {
   errors = watchErrors(page);
+  await keep(page, { plans: [BIG_PLAN] });
   await page.goto('/');
 });
 test.afterEach(() => expect(errors).toEqual([]));
+
+test('a first visit asks what to make, and the plan is there next time', async ({ browser }) => {
+  const visitor = await browser.newPage();
+  await visitor.goto('/');
+  await visitor.getByRole('button', { name: 'Computer', exact: true }).click();
+  await expect(visitor.getByRole('heading', { name: 'Computer', level: 1 })).toBeVisible();
+  await visitor.goto('/');
+  await expect(visitor.getByRole('heading', { name: 'Computer', level: 1 })).toBeVisible();
+  await visitor.close();
+});
 
 test('a plan is still there after loading the page again', async ({ page }) => {
   await openSetup(page);
@@ -55,6 +67,13 @@ test('a link opens the same plan somewhere else, and it is only kept when asked'
   await openSetup(friend);
   await expect(motor(friend)).toHaveValue('42');
   await friend.close();
+});
+
+test('the map is in sight after scrolling down another view', async ({ page }) => {
+  await page.getByRole('button', { name: 'Build list' }).click();
+  await page.locator('.fp').evaluate((app) => (app.scrollTop = app.scrollHeight));
+  await page.getByRole('button', { name: 'Location', exact: true }).click();
+  await expect(page.locator('.map')).toBeInViewport({ ratio: 0.5 });
 });
 
 test('all plans go into a file and come back from it', async ({ page, browser }) => {

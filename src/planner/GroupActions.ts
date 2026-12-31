@@ -1,9 +1,9 @@
 import { MAX_NAME } from '../plan/content';
 import type { Planner } from './Planner';
-import { SharingError, type Sharing } from './sharing';
+import { MAX_PERSON_NAME } from './presence';
+import { describeProblem, type Sharing } from './sharing';
 import { FRESH_SHARING_FORM, type SharingForm } from './state';
 
-const MAX_PERSON_NAME = 24;
 const COPIED = ' Its plans are among your own now.';
 
 /** The dialogs about sharing: what is typed there, and what the buttons do. */
@@ -29,8 +29,7 @@ export class GroupActions {
     try {
       await task(form);
     } catch (problem) {
-      if (!(problem instanceof SharingError)) console.error(problem);
-      error = problem instanceof SharingError ? problem.message : 'Something went wrong. Try again.';
+      error = describeProblem(problem);
     }
     this.isBusy = false;
     this.patch({ isBusy: false, error });
@@ -90,7 +89,7 @@ export class GroupActions {
       this.keepMe(me);
       await this.sharing.join(invite);
       this.planner.close();
-      this.planner.say(`You are in ${this.sharing.open?.name} now. Everyone there sees your changes.`);
+      this.planner.say(`You are in ${this.sharing.open?.name} now.`);
     });
 
   /** @param id null is for the plans of this browser */

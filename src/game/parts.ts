@@ -11,8 +11,6 @@ export interface PartShare {
   need: number;
   /** What is missing of that. */
   short: number;
-  /** Whether any factory is linked to give it what it needs. */
-  isLinked: boolean;
 }
 /** A part across all factories. */
 export interface PartTotal {
@@ -23,8 +21,6 @@ export interface PartTotal {
   free: number;
   /** Missing at factories that count on another one for it. */
   short: number;
-  /** Needed at factories where nobody has said where it comes from. */
-  unlinked: number;
   shares: PartShare[];
 }
 
@@ -35,23 +31,19 @@ export function addUpParts(flows: Flows, parties: Party[]): PartTotal[] {
     const { id, make, use, need, sources } = party;
     const items = new Set([make, use, need, sources].flatMap((record) => Object.keys(record)));
     items.forEach((item) => {
-      const total = totals.get(item) ?? { item, made: 0, used: 0, free: 0, short: 0, unlinked: 0, shares: [] };
-      const isLinked = !!sources[item]?.length;
+      const total = totals.get(item) ?? { item, made: 0, used: 0, free: 0, short: 0, shares: [] };
       const wanted = need[item] ?? 0;
-      const lack = flows.supply(id, item).short;
       const share = {
         id,
         made: make[item] ?? 0,
         free: flows.free(id, item),
         need: wanted,
-        short: isLinked ? lack : 0,
-        isLinked,
+        short: sources[item]?.length ? flows.supply(id, item).short : 0,
       };
       total.made += share.made;
       total.used += use[item] ?? 0;
       total.free += share.free;
       total.short += share.short;
-      total.unlinked += isLinked ? 0 : wanted;
       if (share.made > NOTICEABLE || wanted > NOTICEABLE || share.short) total.shares.push(share);
       totals.set(item, total);
     });

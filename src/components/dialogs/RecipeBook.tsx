@@ -9,7 +9,7 @@ export function RecipeBook({ book }: { book: Part<'book'> }) {
     <Dialog
       title="Alternate recipes"
       width={720}
-      intro={`${book.count}. Switch on the ones you have in the game. To choose from a hard drive, search for what it offers, with commas in between, and see what each would save your plans.`}
+      intro={`${book.count}. Switch on the ones you have in the game. To choose from a hard drive, search for what it offers, with commas in between, and see what each would save ${book.scope}.`}
     >
       <div class="book-tools">
         <SearchField
@@ -24,6 +24,11 @@ export function RecipeBook({ book }: { book: Part<'book'> }) {
         <button type="button" class="filled" onClick={book.allOff}>
           All off
         </button>
+        {book.undoAll && (
+          <button type="button" class="filled" onClick={book.undoAll}>
+            Undo
+          </button>
+        )}
       </div>
       <div class="dialog-list has-line">
         {book.groups.map((group) => (

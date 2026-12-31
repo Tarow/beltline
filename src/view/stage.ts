@@ -76,7 +76,21 @@ export function arrangeStage(ctx: ViewContext): Stage {
     const middle = stageHeight / 2;
     return { k, x: Math.max(edge - x1 * k, left - x0 * k), y: middle - ((middle - view.y) * k) / view.k };
   };
-  const view = state.view && state.view !== 'fit' ? state.view : makeRoom(fit());
+  const reveal = (view: Viewport, id: ItemId, rightEdge: number): Viewport | null => {
+    if (narrow) return null;
+    const x0 = view.x + cards[id].x * view.k;
+    const x1 = x0 + CARD_WIDTH * view.k;
+    const y0 = view.y + (cards[id].y - CARD_HEIGHT / 2) * view.k;
+    const y1 = y0 + CARD_HEIGHT * view.k;
+    const dx = x1 > rightEdge ? rightEdge - x1 : x0 < left ? left - x0 : 0;
+    const dy = y1 > stageHeight - 20 ? stageHeight - 20 - y1 : y0 < 16 ? 16 - y0 : 0;
+    return dx || dy ? { ...view, x: view.x + dx, y: view.y + dy } : null;
+  };
+  const arrange = () => {
+    const view = makeRoom(fit());
+    return (open && detailsBeside && reveal(view, open, freeRight - 20)) || view;
+  };
+  const view = state.view && state.view !== 'fit' ? state.view : arrange();
 
   planner.stage.frame = { view, cards, middle: { x: (left + freeRight - (width - right)) / 2, y: stageHeight / 2 } };
   return {
@@ -87,16 +101,7 @@ export function arrangeStage(ctx: ViewContext): Stage {
     height: stageHeight,
     centre: narrow ? '50%' : `${(300 + freeRight) / 2}px`,
     freeRight,
-    reveal: (id, rightEdge) => {
-      if (narrow) return null;
-      const x0 = view.x + cards[id].x * view.k;
-      const x1 = x0 + CARD_WIDTH * view.k;
-      const y0 = view.y + (cards[id].y - CARD_HEIGHT / 2) * view.k;
-      const y1 = y0 + CARD_HEIGHT * view.k;
-      const dx = x1 > rightEdge ? rightEdge - x1 : x0 < left ? left - x0 : 0;
-      const dy = y1 > stageHeight - 20 ? stageHeight - 20 - y1 : y0 < 16 ? 16 - y0 : 0;
-      return dx || dy ? { ...view, x: view.x + dx, y: view.y + dy } : null;
-    },
+    reveal: (id, rightEdge) => reveal(view, id, rightEdge),
   };
 }
 

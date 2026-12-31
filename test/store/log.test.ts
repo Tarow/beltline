@@ -22,7 +22,6 @@ const entry = (patch: Partial<LogEntry> = {}): LogEntry => ({
   by: 'Ada',
   who: 'ada',
   id: 'a',
-  is: 'plan',
   name: 'A',
   what: 'changed',
   fields: ['at'],
@@ -33,15 +32,16 @@ test('the history says who did what', () => {
   const doc = new GroupDoc(new Y.Doc(), () => ada);
   doc.write({ plans: [plan('a')], ...rest });
   change(doc, { plans: [plan('a'), plan('b')] });
-  change(doc, { plans: [plan('a', { site: { x: 1, y: 2, auto: true }, speed: 2 }), plan('b')] });
+  const changed = plan('a', { site: { x: 1, y: 2, auto: true }, speed: 2, have: { ironore: 100 } });
+  change(doc, { plans: [changed, plan('b')] });
   change(doc, { gear: { belt: 3, pipe: 0, miner: 2, overlap: 0 } });
   change(doc, { gear: { belt: 3, pipe: 0, miner: 2, overlap: 1 } });
   change(doc, { game: gameWith([]) });
-  change(doc, { plans: [plan('a', { site: { x: 1, y: 2, auto: true }, speed: 2 })] });
+  change(doc, { plans: [changed] });
   expect(doc.log.read().map((e) => [e.by, e.what, e.name, e.fields.join(' ')])).toEqual([
     ['Ada', 'added', '', ''],
     ['Ada', 'added', 'B', ''],
-    ['Ada', 'changed', 'A', 'at plan'],
+    ['Ada', 'changed', 'A', 'at have speed'],
     ['Ada', 'changed', '', 'gear overlap save'],
     ['Ada', 'removed', 'B', ''],
   ]);

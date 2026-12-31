@@ -2,6 +2,7 @@ import { useContext } from 'preact/hooks';
 import type { Item, Part } from '../../view';
 import { MAX_NAME } from '../../plan/content';
 import { PanelContext } from '../PanelContext';
+import { ProductList, ProductSearch } from '../Products';
 import { textOf } from '../ui/events';
 import { Icon } from '../ui/Icon';
 import { ItemIcon } from '../ui/ItemIcon';
@@ -10,15 +11,21 @@ import { Menu } from '../ui/Menu';
 type PlansView = Part<'plans'>;
 
 export function Plans({ plans }: { plans: PlansView }) {
-  const { note, deleted } = plans;
+  const { note, deleted, first } = plans;
   return (
     <div class="page">
-      <p class={plans.isFailing ? 'alert-text' : 'soft'}>{plans.saveNote}</p>
+      <p class={plans.isFailing ? 'alert-text' : 'soft'}>{plans.text}</p>
       <div class="page-actions">
-        <button type="button" class="primary" onClick={plans.startNew}>
-          <Icon name="plus" />
-          New plan
-        </button>
+        {first ? (
+          <div class="search-field">
+            <ProductSearch picker={first} />
+          </div>
+        ) : (
+          <button type="button" class="primary" onClick={plans.startNew}>
+            <Icon name="plus" />
+            New plan
+          </button>
+        )}
         <button type="button" class="filled" onClick={plans.openOther}>
           Open a link or file
         </button>
@@ -36,7 +43,11 @@ export function Plans({ plans }: { plans: PlansView }) {
           </button>
         </div>
       )}
-      {plans.emptyText && <p class="soft">{plans.emptyText}</p>}
+      {first && (
+        <div class="first-product float">
+          <ProductList picker={first} />
+        </div>
+      )}
       {plans.rows.length > 0 && (
         <ul class="plan-list float">
           {plans.rows.map((row) => (
@@ -59,7 +70,7 @@ function PlanRow({ row, plans }: { row: Item<PlansView['rows']>; plans: PlansVie
             ))}
           </span>
           <span class="grow">
-            <span class="clip block strong">{row.name}</span>
+            <span class="block strong">{row.name}</span>
             <span class="clip block small soft">{row.products}</span>
             {row.warning && <span class="clip block small alert-text">{row.warning}</span>}
           </span>

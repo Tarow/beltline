@@ -6,10 +6,14 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { createServer } from '../../server/createServer';
 import { Planner } from '../../src/planner/Planner';
+import type { Room } from '../../src/sync/Room';
 import { SyncSharing } from '../../src/sync/SyncSharing';
 import { MemoryStorage } from '../helpers';
 
 export const PASSWORD = 'correct horse';
+
+/** The connection of the open group, to look behind what the app shows. */
+export const roomOf = ({ sharing }: Person) => (sharing as unknown as { room: Room }).room;
 
 /** Someone with their own browser. */
 export class Person {
@@ -41,7 +45,7 @@ export class Person {
   /** Closes the page. */
   leave() {
     this.planner.flush();
-    (this.sharing as unknown as { room: { close: () => void } | null }).room?.close();
+    roomOf(this)?.close();
     everyone.delete(this);
   }
   async share(name: string, password = PASSWORD) {

@@ -6,7 +6,7 @@ import type { SavedGame } from '../../src/save/types';
 import { cleanGame } from '../../src/game/clean';
 import { runningRates } from '../../src/game/running';
 import { buildView } from '../../src/view';
-import { expectSaneView, MemoryStorage, newPlanner } from '../helpers';
+import { BIG_PLAN, expectSaneView, MemoryStorage, newPlanner } from '../helpers';
 import { busy, FakeSave, ref } from './fakeSave';
 
 const iron = NODES.find((n) => n.item === 'ironore' && !n.well)!;
@@ -160,9 +160,8 @@ test('odd objects in a save do no harm', () => {
 
 const file = (name = 'game.sav') => new File(['x'], name) as never;
 const uploading = () => {
-  const planner = newPlanner({}, new MemoryStorage());
+  const planner = newPlanner({ ...BIG_PLAN, tab: 'map' }, new MemoryStorage());
   planner.saveImport.read = () => Promise.resolve(smallGame());
-  planner.setState({ tab: 'map' });
   return planner;
 };
 

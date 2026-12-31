@@ -82,7 +82,7 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
           Whole map
         </button>
         <button type="button" class="ghost tool" onClick={map.showHome ?? undefined} disabled={!map.showHome}>
-          {map.homeName}
+          Factory
         </button>
       </div>
     </div>

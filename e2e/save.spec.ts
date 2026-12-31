@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ironWorks } from './ironWorks';
+import { BIG_PLAN, keep } from './keep';
 
 const upload = async (page: Page, file: ReturnType<typeof ironWorks>) =>
   page.locator('input[type=file]').setInputFiles(file);
@@ -9,6 +10,7 @@ test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await keep(page, { plans: [BIG_PLAN] });
   await page.goto('/');
   await page.getByRole('button', { name: 'Location', exact: true }).click();
   await page.getByRole('button', { name: 'Show my factories' }).click();

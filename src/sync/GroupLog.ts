@@ -9,7 +9,7 @@ const MAX_ENTRIES = 2000;
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isEntry = (e: Partial<LogEntry> | null): e is LogEntry =>
   Number.isFinite(e?.at) &&
-  [e?.by, e?.who, e?.id, e?.is, e?.name, e?.what].every(isText) &&
+  [e?.by, e?.who, e?.id, e?.name, e?.what].every(isText) &&
   Array.isArray(e?.fields) &&
   e.fields.every(isText);
 

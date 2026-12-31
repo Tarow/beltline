@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ALTERNATES } from '../../src/core/catalog';
 import { BackupFile, type HandleStore } from '../../src/planner/BackupFile';
 import { Planner } from '../../src/planner/Planner';
 import type { GroupContent } from '../../src/store/shared';
@@ -123,8 +124,17 @@ test('says whether a file could be restored', async () => {
   const planner = newPlanner();
   const plans = [{ id: 'a', name: 'Kept', goals: [goal('wire', 1)] }];
   expect(await planner.library.restoreFile(new File(['{'], 'my.json'))).toBe(false);
-  expect(await planner.library.restoreFile(new File([JSON.stringify({ v: 3, plans })], 'my.json'))).toBe(true);
+  expect(await planner.library.restoreFile(new File([JSON.stringify({ plans })], 'my.json'))).toBe(true);
   expect(planner.state.plans.map((p) => p.name)).toEqual(['Kept']);
+});
+
+test('brings back what was unlocked and set from a file that only holds a save', async () => {
+  const planner = newPlanner({}, new MemoryStorage());
+  const [{ name }] = ALTERNATES;
+  const gear = { belt: 3, pipe: 1, miner: 3, overlap: 0 };
+  const file = { plans: [], game: gameWith([standing('a', 'A')]), owned: { [name]: 1 }, gear };
+  expect(await planner.library.restoreFile(new File([JSON.stringify(file)], 'my.json'))).toBe(true);
+  expect(planner.state).toMatchObject({ owned: { [name]: 1 }, gear });
 });
 
 test('keeps the last plans in the file once all of them are shared', async () => {
@@ -142,14 +152,14 @@ test('keeps the last plans in the file once all of them are shared', async () =>
   expect(file.content).toBe('old');
 });
 
-test('the example counts as a plan once the backup starts', async () => {
+test('a browser without plans does not look like one that lost them once the backup starts', async () => {
   const storage = new MemoryStorage();
   const planner = newPlanner({}, storage);
   const { file, handle } = fakeFile('');
   pickFile(() => Promise.resolve(handle));
   planner.openPage('settings');
   await planner.startBackup();
-  expect((JSON.parse(file.content) as { plans: unknown[] }).plans).toHaveLength(1);
+  expect(JSON.parse(file.content)).toMatchObject({ plans: [] });
   expect(newPlanner({}, storage).store.isSound).toBe(true);
 });
 
@@ -173,7 +183,6 @@ test('does nothing yet when a file cannot be brought back right now', async () =
 test('what comes back from a held file includes what was unlocked, also next to new plans', async () => {
   const { file, handles } = fakeFile(
     JSON.stringify({
-      v: 3,
       plans: [{ id: 'a', name: 'Kept', goals: [goal('wire', 1)] }],
       owned: { 'Iron Wire': 1 },
       gear: { belt: 5, pipe: 2, miner: 3, overlap: 0 },
@@ -192,8 +201,7 @@ test('what comes back from a held file includes what was unlocked, also next to 
   expect(written).toMatchObject({ owned: { 'Iron Wire': 1, 'Cast Screws': 1 }, gear: { belt: 5, pipe: 2, miner: 3 } });
 });
 
-const precious = () =>
-  fakeFile(JSON.stringify({ v: 3, plans: [{ id: 'a', name: 'Precious', goals: [goal('wire', 1)] }] }));
+const precious = () => fakeFile(JSON.stringify({ plans: [{ id: 'a', name: 'Precious', goals: [goal('wire', 1)] }] }));
 /** Starts the app the way a page does. */
 const openPage = async (storage: MemoryStorage, handles: HandleStore) => {
   const planner = new Planner(() => {}, storage);
@@ -215,15 +223,14 @@ test.each(['', '#/plans', '#/settings'])(
   },
 );
 
-test('once all plans are shared, the example does not take their place in the file', async () => {
+test('once all plans are shared, the last ones stay in the file', async () => {
   const storage = new MemoryStorage();
-  storage.setItem('beltline', JSON.stringify({ v: 3, plans: [], game: null }));
+  storage.setItem('beltline', JSON.stringify({ plans: [], game: null }));
   const { file, handles } = precious();
   const planner = await openPage(storage, handles);
   await planner.router.visit({ at: 'settings' });
   await planner.router.visit({ at: 'plans', group: null });
   await vi.advanceTimersByTimeAsync(5000);
-  expect(planner.store.own().plans, 'the example is stored').toHaveLength(1);
   expect(file.content).toContain('Precious');
   planner.library.start('motor');
   await vi.advanceTimersByTimeAsync(5000);
@@ -245,7 +252,7 @@ test('what is unlocked is backed up before there is a plan', async () => {
 
 test('a backup that starts when all plans are shared goes on working', async () => {
   const storage = new MemoryStorage();
-  storage.setItem('beltline', JSON.stringify({ v: 3, plans: [], game: null }));
+  storage.setItem('beltline', JSON.stringify({ plans: [], game: null }));
   const { file, handle, handles } = fakeFile('');
   const planner = newPlanner({}, storage);
   Object.assign(planner.backup, { handles });
@@ -267,8 +274,8 @@ test('a backup that starts when all plans are shared goes on working', async () 
 
 test('a save in the file is kept as well once there is nothing of your own', async () => {
   const storage = new MemoryStorage();
-  storage.setItem('beltline', JSON.stringify({ v: 3, plans: [], game: null }));
-  const old = JSON.stringify({ v: 3, plans: [], game: gameWith([standing('a', 'A')]) });
+  storage.setItem('beltline', JSON.stringify({ plans: [], game: null }));
+  const old = JSON.stringify({ plans: [], game: gameWith([standing('a', 'A')]) });
   const { file, handles } = fakeFile(old);
   const planner = await openPage(storage, handles);
   expect(file.content).toBe(old);

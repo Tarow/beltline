@@ -1,7 +1,9 @@
+import { cleanUnlocked } from '../core/catalog';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
 import type { MinerTier, Unlocked } from '../types';
-import { cleanName, DEFAULT_MINER, type SavedPlan } from '../plan/content';
+import { cleanPlan, DEFAULT_MINER, type SavedPlan } from '../plan/content';
 import { cleanGame } from '../game/clean';
+import { mergeContent, mergeGear, mergeUnlocked } from './content';
 import type { Game } from '../game/types';
 import type { SharedPlans } from './shared';
 
@@ -19,17 +21,20 @@ export interface Gear {
   overlap: number;
 }
 export const NO_GEAR: Gear = { belt: 0, pipe: 0, miner: DEFAULT_MINER, overlap: 0 };
+/** What counts for all plans. */
+export type Settings = Pick<StoredData, 'owned' | 'gear' | 'dark'>;
 export interface StoredData {
-  v: 3;
-  /** The plan that was open last. */
-  cur?: string;
+  /** The plan that was open last. Null in a browser that never had one. */
+  cur: string | null;
   plans: SavedPlan[];
   /** What the last save said. Null until someone uploads one. */
   game: Game | null;
-  owned?: Unlocked;
-  dark?: boolean | null;
-  gear?: Gear;
+  owned: Unlocked;
+  /** Null follows the system. */
+  dark: boolean | null;
+  gear: Gear;
 }
+const NOTHING: StoredData = { cur: null, plans: [], game: null, owned: {}, dark: null, gear: NO_GEAR };
 
 export const cleanGear = (gear?: Partial<Gear>): Gear => ({
   belt: Number.isInteger(gear?.belt) && BELT_SPEEDS[gear!.belt! - 1] ? gear!.belt! : 0,
@@ -53,20 +58,39 @@ function parse(text: string): StoredData | null {
     if (!Array.isArray(data?.plans)) return null;
     const plans = data.plans
       .filter((p) => p && typeof p.id === 'string' && Array.isArray(p.goals))
-      .map((p) => ({ ...p, name: cleanName(p.name) }));
-    const { cur, owned, dark, gear } = data;
-    return { v: 3, cur, plans, game: cleanGame(data.game), owned, dark, gear };
+      .map((p) => cleanPlan(p.id, p));
+    return {
+      cur: typeof data.cur === 'string' ? data.cur : null,
+      plans,
+      game: cleanGame(data.game),
+      owned: cleanUnlocked(data.owned),
+      dark: typeof data.dark === 'boolean' ? data.dark : null,
+      gear: cleanGear(data.gear),
+    };
   } catch {
     return null;
   }
 }
+
+/** Puts the settings that changed between `before` and `after` into the other ones. */
+export const mergeSettings = (before: Settings, after: Settings, other: Settings): Settings => ({
+  owned: mergeUnlocked(before.owned, after.owned, other.owned),
+  gear: mergeGear(before.gear, after.gear, other.gear),
+  dark: after.dark === before.dark ? other.dark : after.dark,
+});
+/** Puts what changed between `before` and `after` into the other one. */
+export const mergeStored = (before: StoredData, after: StoredData, other: StoredData): StoredData => ({
+  ...after,
+  ...mergeContent(before, after, other),
+  ...mergeSettings(before, after, other),
+});
 
 /**
  * All plans and the last save, kept in the browser's local storage. Reads it again every time, because another tab may have
  * changed it. What it returns is never changed in place.
  */
 export class Store {
-  /** What could not be written. As long as this is set, it counts instead of what is in storage. */
+  /** What could not be written. As long as this is set, it counts together with what another tab has stored since. */
   private unsaved: StoredData | null = null;
   /** The text that was read last and what it says, because checking a whole save takes a while. */
   private known: { text: string; data: StoredData | null } | null = null;
@@ -92,13 +116,17 @@ export class Store {
   }
   /** Without what is shared. */
   own(): StoredData {
-    if (this.unsaved) return this.unsaved;
     const text = this.read(STORAGE_KEY);
-    if (text && this.known?.text !== text) this.known = { text, data: parse(text) };
+    const before = this.known?.data ?? NOTHING;
+    if (text && this.known?.text !== text) {
+      this.known = { text, data: parse(text) };
+      if (this.unsaved && this.known.data) this.unsaved = mergeStored(before, this.unsaved, this.known.data);
+    }
+    if (this.unsaved) return this.unsaved;
     // Without a text, someone has cleared the browser under this page, which still knows what was there.
     const data = this.known?.data ?? null;
     if (text && !data) this.setAside(text);
-    return data ?? { v: 3, plans: [], game: null };
+    return data ?? NOTHING;
   }
 
   save(data: StoredData) {
@@ -106,7 +134,7 @@ export class Store {
       this.saveOwn(data);
       return;
     }
-    const { plans, game, owned = {}, gear = NO_GEAR } = data;
+    const { plans, game, owned, gear } = data;
     this.shared.write({ plans, game, owned, gear });
     const own = this.own();
     this.saveOwn({ ...data, plans: own.plans, game: own.game, owned: own.owned, gear: own.gear });

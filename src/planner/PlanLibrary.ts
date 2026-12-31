@@ -1,6 +1,5 @@
-import { ALTERNATES, DEFAULT_RECIPE } from '../core/catalog';
 import { countOf, joinNames } from '../core/format';
-import type { ItemId, Unlocked } from '../types';
+import type { ItemId } from '../types';
 import {
   emptyPlan,
   firstGoal,
@@ -11,15 +10,15 @@ import {
   type StoredPlan,
   suppliersIn,
 } from '../plan/content';
-import { isUntouched, mergePlans } from '../plan/mergePlans';
-import { decodePlans, encodeBackup, encodePlan, LINK_TOKEN } from '../plan/shareCode';
-import { clearLink, ownAddress } from './address';
+import { mergePlans } from '../plan/mergePlans';
+import { swappedIn } from '../plan/recipesFor';
+import { decode, encodeBackup, encodePlan, LINK_TOKEN } from '../plan/shareCode';
+import { ownAddress, showLink } from './address';
 import { downloadText } from './download';
 import { checkBackup, readBackup, writeBackup, type Backup } from '../store/backup';
 import { mergeGear } from '../store/content';
-import { cleanGear, NO_GEAR, type Gear } from '../store/Store';
+import { NO_GEAR } from '../store/Store';
 import type { Planner } from './Planner';
-import { examplePlan, freshExample } from './state';
 
 /** A file is larger than the same plans in the browser, which stops at about 5 MB. */
 const MAX_FILE_BYTES = 20e6;
@@ -31,28 +30,18 @@ export class PlanLibrary {
 
   constructor(private readonly planner: Planner) {}
 
-  /** Shows all plans. The one on screen is one of them from now on, also if nobody has changed it yet. */
-  open() {
-    const { planner } = this;
-    planner.flush();
-    const { shared, planId } = planner.state;
-    const isKept = planner.store.load().plans.some((p) => p.id === planId);
-    // In a group, others would get an example that nobody asked for. So would someone who has deleted all plans.
-    if (!shared && !isKept && !planner.store.shared && !planner.isEmptied) planner.save();
-    planner.openPage('plans');
-  }
-
-  start(item: ItemId) {
+  start(item: ItemId, amount?: number) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
     const content = {
-      ...emptyPlan([firstGoal(item)]),
+      ...emptyPlan([firstGoal(item, amount)]),
       miner: planner.state.gear.miner,
     };
     const plan: SavedPlan = { id: newId(), name: '', ...packPlan(content) };
     planner.write({ ...data, plans: [...data.plans, plan] });
     planner.show(plan);
+    planner.setState({ deleted: null });
     // On a small screen the amount is folded away, and that is what comes next.
     planner.setState({ setupOpen: true });
   }
@@ -83,16 +72,21 @@ export class PlanLibrary {
     this.planner.focus.rescue(`[data-plan=${JSON.stringify(renaming.id)}] button`);
   }
 
-  /** Puts a copy right after the plan. It doesn't get a place on the map, because two factories can't share one. */
+  /** Puts a copy right after the plan. It is another factory, so it has no place on the map and nothing of it is built. */
   copy(id: string, name: string) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
     const index = data.plans.findIndex((p) => p.id === id);
     const original: StoredPlan = data.plans[index] ?? packPlan(planner.state);
-    const copy: SavedPlan = { ...structuredClone(original), id: newId(), name: `${name} copy`.slice(0, MAX_NAME) };
-    delete copy.site;
-    delete copy.nodes;
+    const copy: SavedPlan = {
+      ...structuredClone(original),
+      id: newId(),
+      name: `${name} copy`.slice(0, MAX_NAME),
+      site: null,
+      nodes: [],
+      built: {},
+    };
     planner.write({ ...data, plans: insertAt(data.plans, index < 0 ? data.plans.length : index + 1, copy) });
     planner.setState({ deleted: null });
   }
@@ -105,13 +99,13 @@ export class PlanLibrary {
     if (index < 0) return;
     const customers = planner.network
       .factories()
-      .filter((f) => f.id !== id && suppliersIn(f.plan ?? {}).some((s) => s.from === id))
+      .filter((f) => f.id !== id && f.plan && suppliersIn(f.plan).some((s) => s.from === id))
       .map((f) => f.name);
     const plans = data.plans.filter((p) => p.id !== id);
-    planner.write({ ...data, plans, cur: data.cur ?? id });
+    planner.write({ ...data, plans });
     if (id === planner.state.planId) {
       const { page } = planner.state;
-      planner.show(plans[Math.min(index, plans.length - 1)] ?? freshExample());
+      planner.show(plans[Math.min(index, plans.length - 1)]);
       planner.setState({ page });
     }
     const label = `Deleted ${name}.` + (customers.length ? ` ${joinNames(customers)} took parts from it.` : '');
@@ -124,8 +118,8 @@ export class PlanLibrary {
     if (!deleted) return;
     planner.flush();
     const data = planner.store.load();
-    const plans = data.plans.filter((p) => p.id !== deleted.plan.id);
-    planner.write({ ...data, plans: insertAt(plans, deleted.index, deleted.plan) });
+    if (!data.plans.some((p) => p.id === deleted.plan.id))
+      planner.write({ ...data, plans: insertAt(data.plans, deleted.index, deleted.plan) });
     planner.setState({ deleted: null });
     planner.focus.rescue('.page-name');
   }
@@ -134,30 +128,21 @@ export class PlanLibrary {
    * The plan on screen as someone else should see it. The recipes in use are written out, because the automatic choices
    * depend on what each person has unlocked.
    */
-  portable(): StoredPlan & { name: string } {
+  portable() {
     const { state } = this.planner;
     const { recipes, solution } = this.planner.derive();
     const inPlan = <T>(record: Record<ItemId, T>) =>
       Object.fromEntries(Object.entries(record).filter(([id]) => solution.nodes[id]));
     const isStandard = state.preset === 'standard';
-    const swapped = Object.entries(recipes).filter(([id, r]) => r && r !== DEFAULT_RECIPE[id]);
     return {
       ...packPlan({
         ...state,
         preset: isStandard ? 'standard' : 'custom',
-        rec: isStandard ? {} : inPlan(Object.fromEntries(swapped)),
+        rec: isStandard ? {} : inPlan(swappedIn(recipes)),
         pos: inPlan(state.pos),
         pace: inPlan(state.pace),
-        // Which of your other plans a part comes from means nothing to someone else.
-        bring: Object.fromEntries(
-          Object.entries(inPlan(state.bring))
-            .filter(([, from]) => from)
-            .map(([id]) => [id, true]),
-        ),
-        split: {},
+        bring: inPlan(state.bring),
         partly: inPlan(state.partly),
-        have: {},
-        built: {},
       }),
       name: state.title,
     };
@@ -179,58 +164,41 @@ export class PlanLibrary {
   }
 
   /**
-   * Puts plans from a file or a copied text next to the ones that are here.
+   * Puts plans from a backup next to the ones that are here.
    *
    * @param factories the ids of factories in the game that they may take parts from
-   * @param gear what the player could build where they come from
    */
-  add(plans: Parameters<typeof mergePlans>[1], owned: unknown, factories?: ReadonlySet<unknown>, gear?: Gear | null) {
+  add(plans: Parameters<typeof mergePlans>[1], factories?: ReadonlySet<unknown>) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
-    const example = isUntouched(data.plans, packPlan(examplePlan()));
-    const isFirst = !data.plans.length || example;
-    const merged = mergePlans(example ? [] : data.plans, plans, factories);
-    // On a browser with no plans yet this is a move, so what the player has unlocked comes along too.
-    const unlocked = isFirst ? readUnlocked(owned) : null;
-    // What a save has set here already counts more.
-    const moved = {
-      ...(unlocked ? { owned: { ...data.owned, ...unlocked } } : {}),
-      ...(isFirst && gear ? { gear: mergeGear(NO_GEAR, cleanGear(data.gear), gear) } : {}),
-    };
-    planner.setState(moved);
-    planner.write({ ...data, plans: merged.plans, ...moved });
+    const merged = mergePlans(data.plans, plans, factories);
+    planner.write({ ...data, plans: merged.plans });
 
     const { shared, planId } = planner.state;
-    if (isFirst && merged.added.length) {
-      planner.show(merged.added[0]);
-      clearLink();
-    } else if (!shared && merged.updated.has(planId)) planner.show(merged.plans.find((p) => p.id === planId)!);
+    if (!shared && merged.updated.has(planId)) planner.show(merged.plans.find((p) => p.id === planId));
 
     const { added, skipped } = merged;
     const note = [
       added.length ? `Added ${countOf(added.length, 'plan')}.` : '',
       skipped ? `${countOf(skipped, 'plan')} ${skipped === 1 ? 'was' : 'were'} already here.` : '',
     ];
-    this.open();
+    planner.openPage('plans');
     planner.setState({ note: note.filter(Boolean).join(' ') });
   }
 
-  /** Opens a link or copied text. A single plan is only shown, several are added. */
+  /** Opens a link or copied text. A plan is only shown, a backup is added. */
   async openText(text: string) {
     if (this.planner.sharing?.isInvite(text)) {
       this.planner.group?.invited(text);
       return;
     }
     try {
-      const { plans, owned, backup } = await decodePlans(text);
-      if (backup) this.restoreBackup(checkBackup(backup));
-      else if (!plans.length) throw new Error('No plans in this text');
-      else if (plans.length === 1 && !owned) this.planner.visit(plans[0]);
-      else {
-        const keyed = plans.map(({ key, ...plan }) => ({ ...plan, id: key }));
-        this.add(keyed, owned);
-      }
+      const shared = await decode(text);
+      if ('plan' in shared) {
+        showLink(text);
+        this.planner.visit(shared.plan);
+      } else this.restoreBackup(checkBackup(shared.backup));
     } catch {
       this.planner.setState({ openError: "That isn't a complete plan link. Copy the whole link and try again." });
     }
@@ -254,8 +222,7 @@ export class PlanLibrary {
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error('Too big');
       const backup = readBackup(await file.text());
-      this.restoreBackup(backup);
-      if (isReturning) this.takeSettings(backup);
+      this.restoreBackup(backup, isReturning);
       return true;
     } catch {
       return false;
@@ -263,17 +230,20 @@ export class PlanLibrary {
   }
 
   /** Adds what is in a file to what is here. The newer save of the two counts. */
-  private restoreBackup({ plans, game, owned, gear }: Backup) {
+  private restoreBackup(backup: Backup, isReturning = false) {
+    const { plans, game } = backup;
     const { planner } = this;
     planner.flush();
-    const { game: here } = planner.store.load();
+    const { game: here, plans: plansHere } = planner.store.load();
     // A file never takes the place of a save that belongs to others too.
     const isNewer = !!game && !planner.store.shared && (!here || (game.savedAt ?? 0) > (here.savedAt ?? 0));
     if (isNewer) planner.setGame(game);
     const factories = planner.state.game?.factories.map((f) => f.id);
-    if (plans.length) this.add(plans, owned, new Set(factories), gear);
+    // On a browser with no plans yet this is a move, so what the player has unlocked comes along too.
+    if (isReturning || !plansHere.length) this.takeSettings(backup);
+    if (plans.length) this.add(plans, new Set(factories));
     else {
-      this.open();
+      planner.openPage('plans');
       const kept = planner.store.shared
         ? 'The save in this file was left out, because everyone here shares one.'
         : 'You already have a newer save here.';
@@ -285,11 +255,7 @@ export class PlanLibrary {
   private takeSettings({ owned, gear }: Backup) {
     const { planner } = this;
     const { state } = planner;
-    planner.setGame(
-      state.game,
-      { ...state.owned, ...readUnlocked(owned) },
-      gear ? mergeGear(NO_GEAR, state.gear, gear) : state.gear,
-    );
+    planner.setGame(state.game, { ...state.owned, ...owned }, mergeGear(NO_GEAR, state.gear, gear));
   }
 
   /** Everything there is, for another browser or for safekeeping. */
@@ -302,10 +268,5 @@ export class PlanLibrary {
     downloadText(`factory-plans-${date}.json`, writeBackup(this.planner.store.load()));
   }
 }
-
-const readUnlocked = (names: unknown): Unlocked | null => {
-  if (!Array.isArray(names)) return null;
-  return Object.fromEntries(ALTERNATES.filter((r) => names.includes(r.name)).map((r) => [r.name, 1]));
-};
 
 const insertAt = <T>(list: T[], index: number, item: T) => [...list.slice(0, index), item, ...list.slice(index)];

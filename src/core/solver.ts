@@ -32,7 +32,7 @@ function production(recipe: Recipe, need: number, pace: number | undefined, maxC
 }
 
 /** Whether all of a part comes from outside. */
-export const isBroughtIn = (imports: Incoming, id: ItemId) => !!imports[id] && typeof imports[id] !== 'number';
+export const isBroughtIn = (imports: Incoming, id: ItemId) => imports[id] === true;
 
 /** Which recipe makes each item the goals lead to, and the items in the order they are made. */
 function trace(goal: Rates, recipes: RecipeChoice, imports: Incoming) {

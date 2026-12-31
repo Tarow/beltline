@@ -1,5 +1,6 @@
 import { DEFAULT_RECIPE, hasKey, itemName } from '../core/catalog';
 import { ceilHundredths, floorHundredths, formatAmount, MAX_RATE, parseAmount } from '../core/format';
+import { solve } from '../core/solver';
 import { NOTICEABLE } from '../game/flows';
 import type { ItemId, Source } from '../types';
 import { distance } from '../map/terrain';
@@ -12,6 +13,7 @@ import {
   withMore,
   withSources,
   type Goal,
+  type PlanContent,
   type SavedPlan,
   withPortion,
 } from '../plan/content';
@@ -67,8 +69,7 @@ export class SupplyActions {
     const now = sources.map((s) => this.sourceOf(item, s.from));
     if (now.some((s) => s.from === from)) {
       const left = now.filter((s) => s.from !== from);
-      // One that is alone gives whatever is needed, also when that changes.
-      this.setSources(item, left.length === 1 ? [{ from: left[0].from }] : left.length ? left : true);
+      this.setSources(item, left);
       return;
     }
     const others = this.portions(item);
@@ -167,7 +168,7 @@ export class SupplyActions {
     return chosen.map(({ from, free }, i) => (i < count - 1 ? { from, rate: free } : { from }));
   }
 
-  /** Starts a plan that makes just what is missing, already linked. What is on screen stays open. */
+  /** Starts a plan that makes just what is missing, in the same way and already linked. What is on screen stays open. */
   startFactory(item: ItemId, amount: number) {
     const { planner } = this;
     if (planner.state.shared) return;
@@ -176,8 +177,16 @@ export class SupplyActions {
     const names = planner.network.factories().map((f) => f.name);
     let name = itemName(item);
     for (let i = 2; names.includes(name); i++) name = `${itemName(item)} ${i}`;
-    const { miner } = planner.state.gear;
-    const content = { ...emptyPlan([{ id: item, text: String(ceilHundredths(amount)) }]), miner };
+    const { gear, speed, preset } = planner.state;
+    const { nodes } = solve([{ id: item, rate: amount }], planner.state.rec);
+    const rec = Object.fromEntries(Object.entries(planner.state.rec).filter(([id]) => nodes[id]));
+    const content: PlanContent = {
+      ...emptyPlan([{ id: item, text: String(ceilHundredths(amount)) }]),
+      miner: gear.miner,
+      speed,
+      preset: preset === 'custom' && !Object.keys(rec).length ? 'standard' : preset,
+      rec,
+    };
     const plan: SavedPlan = { id: newId(), name, ...packPlan(content) };
     const sources = [...this.portions(item), { from: plan.id }];
     planner.write({ ...data, plans: [...data.plans, plan] });
@@ -192,6 +201,11 @@ export class SupplyActions {
     return !!plan && hasKey(DEFAULT_RECIPE, item) && !targets.some((g) => g.id === item && g.rate >= MAX_RATE);
   }
 
+  /** What a plan has left of a part. It would use that up before it makes more. */
+  private spareOf(planId: string, item: ItemId) {
+    const plan = this.planner.network.find(planId);
+    return (plan && this.planner.network.solve(plan).nodes[item]?.spare) ?? 0;
+  }
   /** Has another plan make more of a part, without leaving this one. */
   orderMore(planId: string, item: ItemId, amount: number) {
     const { planner } = this;
@@ -199,7 +213,7 @@ export class SupplyActions {
     const data = planner.store.load();
     const supplier = data.plans.find((p) => p.id === planId);
     if (!supplier) return;
-    const goals = withMore(supplier.goals, item, amount);
+    const goals = withMore(supplier.goals, item, amount + this.spareOf(planId, item));
     planner.write({ ...data, plans: data.plans.map((p) => (p === supplier ? { ...p, goals } : p)) });
     const also: SideEffect = {
       kind: 'goal',
@@ -214,8 +228,9 @@ export class SupplyActions {
 
   /** Has this plan make more of a part that others take from it. */
   makeMore(item: ItemId, amount: number) {
-    this.planner.change({ goals: withMore(this.planner.state.goals, item, amount) });
-    this.planner.settle();
+    const { planner, taker } = this;
+    planner.change({ goals: withMore(planner.state.goals, item, amount + this.spareOf(taker, item)) });
+    planner.settle();
   }
 
   /**

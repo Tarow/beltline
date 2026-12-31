@@ -2,15 +2,14 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/preac
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { App } from '../../src/components/App';
-import { emptyPlan } from '../../src/plan/content';
+import { emptyPlan, packPlan } from '../../src/plan/content';
 import { encodePlan } from '../../src/plan/shareCode';
 import { Planner } from '../../src/planner/Planner';
 import { STORAGE_KEY } from '../../src/store/Store';
 import { buildView } from '../../src/view';
 
-const plan = (id: string, name: string) => ({ id, name, ...emptyPlan([{ id: 'ironrod', text: '60' }]) });
+const plan = (id: string, name: string) => ({ id, name, ...packPlan(emptyPlan([{ id: 'ironrod', text: '60' }])) });
 const saved = {
-  v: 3,
   cur: 'rods',
   plans: [plan('rods', 'Rods'), plan('more', 'More rods')],
   game: null,
@@ -111,17 +110,22 @@ test('a group that this browser does not know is not here', async () => {
   expect(location.hash).toBe('#/shared/nobody/rods/list');
 });
 
-test('the example can be loaded again before anything is saved', async () => {
+test('without plans the bare address opens the list, and looking around stores no plan', async () => {
   localStorage.clear();
-  start('#/plans/another/list');
-  await waitFor(() => expect(planner.state.tab).toBe('list'));
-  expect(planner.state.page).toBeNull();
+  start();
+  await at('#/plans');
+  await user.click(inNav('Settings'));
+  await at('#/settings');
+  await user.click(screen.getByRole('button', { name: 'Dark' }));
+  back();
+  await at('#/plans');
+  planner.flush();
+  expect(planner.store.load()).toMatchObject({ plans: [], dark: true });
 });
 
 test('an address with a part that nobody makes opens the plan without it', async () => {
-  localStorage.clear();
-  start('#/plans/another/flowchart?part=constructor');
-  await waitFor(() => expect(screen.getByRole('button', { name: /^Heavy Modular Frame, / })).toBeTruthy());
+  start('#/plans/rods/flowchart?part=constructor');
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Iron Rod, / })).toBeTruthy());
   expect(planner.state.open).toBeNull();
   // Someone in a group can say that they look at anything.
   planner.setState({ open: 'constructor' });
@@ -129,8 +133,7 @@ test('an address with a part that nobody makes opens the plan without it', async
 });
 
 test('a plan link keeps its address until the plan is kept, and going back opens it again', async () => {
-  const goals = [{ id: 'ironrod', text: '60' }];
-  const link = `#plan=${await encodePlan({ name: 'From a friend', goals })}`;
+  const link = `#plan=${await encodePlan(plan('friend', 'From a friend'))}`;
   start(link);
   await waitFor(() => expect(planner.state.shared).toBe(true));
   expect(location.hash).toBe(link);
@@ -140,6 +143,32 @@ test('a plan link keeps its address until the plan is kept, and going back opens
   await waitFor(() => expect(planner.state.shared).toBe(true));
   await user.click(screen.getByRole('button', { name: 'Keep a copy' }));
   await at(`#/plans/${planner.state.planId}/flowchart`);
+});
+
+test('going back from a plan link without own plans leads to the list', async () => {
+  localStorage.clear();
+  start();
+  await at('#/plans');
+  location.hash = `#plan=${await encodePlan(plan('friend', 'From a friend'))}`;
+  await waitFor(() => expect(planner.state.shared).toBe(true));
+  back();
+  await waitFor(() => expect(planner.state.shared).toBe(false));
+  expect(planner.state).toMatchObject({ page: 'plans', plans: [] });
+});
+
+test('going back from a plan link that was pasted leads to the list of plans', async () => {
+  start('#/settings');
+  await user.click(inNav('Plans'));
+  await at('#/plans');
+  const link = `#plan=${await encodePlan(plan('friend', 'From a friend'))}`;
+  planner.openDialog('open');
+  await waitFor(() => expect((history.state as { entry: { hasTask: boolean } }).entry.hasTask).toBe(true));
+  await planner.library.openText(`http://localhost/${link}`);
+  await at(link);
+  expect(planner.state.shared).toBe(true);
+  back();
+  await at('#/plans');
+  expect(planner.state).toMatchObject({ page: 'plans', dialog: null });
 });
 
 describe('the main navigation', () => {

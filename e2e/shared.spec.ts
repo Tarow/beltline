@@ -6,8 +6,12 @@ const PASSWORD = 'only for tests';
 const up = (page: Page) => page.getByRole('navigation', { name: 'One level up' }).getByRole('link').click();
 /** Starts a plan under this name, and goes back to the list. */
 const addPlan = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'New plan' }).click();
-  await page.getByRole('textbox', { name: 'Search products' }).fill('cable');
+  // The first one is picked right in the list.
+  const more = page.getByRole('button', { name: 'New plan' });
+  const search = page.getByRole('textbox', { name: 'Search products' });
+  await expect(more.or(search)).toBeVisible();
+  if (await more.isVisible()) await more.click();
+  await search.fill('cable');
   await page.keyboard.press('Enter');
   await up(page);
   await page

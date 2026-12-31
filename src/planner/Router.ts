@@ -114,7 +114,12 @@ export class Router {
 
     if (base !== entry.base) {
       const before = readRoute(entry.base);
-      const isKept = before ? planner.has(before) && !this.isOtherTab(before, route) : planner.isLink(entry.base);
+      // A tab that nobody picked comes from the window, which became wider or narrower.
+      const isKept = !before
+        ? planner.isLink(entry.base)
+        : this.isSamePlan(before, route)
+          ? !!planner.state.tab
+          : planner.has(before);
       put(isKept && !entry.hasTask && !isArriving ? 'pushState' : 'replaceState', depth);
     } else if (depth > entry.depth) put('pushState', entry.floor);
     else if (depth < entry.depth) {
@@ -124,10 +129,8 @@ export class Router {
     } else if (address !== location.hash) put('replaceState', entry.floor);
     this.shown = address;
   }
-  /** The window became wider or narrower, and nobody has picked a tab. */
-  private isOtherTab(before: Route, now: Route | null) {
-    const isSame = !!now && 'id' in now && 'id' in before && now.at === before.at && now.id === before.id;
-    return isSame && !this.planner.state.tab;
+  private isSamePlan(before: Route, now: Route | null) {
+    return !!now && 'id' in now && 'id' in before && now.id === before.id && now.group === before.group;
   }
 
   private goBack(steps: number) {

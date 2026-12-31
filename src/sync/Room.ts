@@ -17,11 +17,11 @@ const COPY_PATIENCE_MS = 5000;
 /** How long changes can be on their way before it no longer counts as connected. */
 const SLOW_MS = 4000;
 /** Between two tries to get in, when the server can be reached but has a problem. */
-const RETRY_MS = 3000;
+export const RETRY_MS = 3000;
 /** Longest pause between two tries to reach the server. */
 const MAX_PAUSE_MS = 10_000;
 /** Between two looks whether someone else has made room in a group that is full. */
-const FULL_PAUSE_MS = 60_000;
+export const FULL_PAUSE_MS = 60_000;
 
 const REASONS: Partial<Record<Connection, string>> = {
   refused: 'This invite link no longer works. Ask your friends for a new one.',
@@ -164,7 +164,7 @@ export class Room {
     this.notify();
   }
 
-  /** The server won't let this browser in, however often it tries. */
+  /** The server has turned this browser away. Only a full group is tried again, after a while. */
   get isShutOut() {
     return this.state === 'refused' || this.state === 'outdated' || this.state === 'full';
   }

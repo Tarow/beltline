@@ -1,7 +1,7 @@
-import { DEFAULT_RECIPE, isRaw, isUnpackaging, RECIPES_BY_ITEM } from './catalog';
+import { DEFAULT_RECIPE, isRaw, isUnpackaging, lockedIn, RECIPES_BY_ITEM } from './catalog';
 import { MAX_RATE } from './format';
-import { solve } from './solver';
-import type { Incoming, ItemId, Objective, PlanNode, Rates, RecipeChoice, Solution, Target, Unlocked } from '../types';
+import { isBroughtIn, solve } from './solver';
+import type { Incoming, ItemId, Objective, PlanNode, Rates, RecipeChoice, Target, Unlocked } from '../types';
 
 const MAX_PASSES = 8;
 
@@ -19,12 +19,7 @@ export function findBestRecipes(
   const recipes: RecipeChoice = {};
   let current = solve(goals, recipes, imports, {}, maxClock);
   // A few parts only have an alternate recipe. Never start using one that isn't unlocked.
-  const lockedIn = (t: Solution) =>
-    t.order.filter((id) => {
-      const recipe = t.nodes[id].made?.recipe;
-      return recipe?.alt && !owned[recipe.name];
-    });
-  const unavoidable = lockedIn(current);
+  const unavoidable = lockedIn(current, owned);
   for (let improved = true, pass = 0; improved && pass < MAX_PASSES; pass++) {
     improved = false;
     current.order
@@ -41,7 +36,7 @@ export function findBestRecipes(
           if (
             !next.loops &&
             next[objective] < current[objective] - 1e-6 &&
-            lockedIn(next).every((k) => unavoidable.includes(k))
+            lockedIn(next, owned).every((k) => unavoidable.includes(k))
           ) {
             current = next;
             improved = true;
@@ -87,7 +82,7 @@ export function scaleToSupply({
   adaptive,
 }: ScaleOptions): ScaleResult | null {
   type Nodes = Record<ItemId, PlanNode>;
-  const run = (g: Target[], recipes: RecipeChoice) => solve(g, recipes, imports, {}, maxClock).nodes;
+  const run = (g: Target[], recipes: RecipeChoice, from = imports) => solve(g, recipes, from, {}, maxClock).nodes;
   const known = new Map<string, RecipeChoice>();
   const recipesAt = (g: Target[]) => {
     const key = g.map((x) => x.rate).join();
@@ -96,48 +91,52 @@ export function scaleToSupply({
     return recipes;
   };
   const limits = Object.keys(have);
-  const usedLimits = (nodes: Nodes) => limits.filter((id) => nodes[id] && !nodes[id].made && nodes[id].rate > 1e-9);
-  /** How much of each limited material is used, the scarcest first. 1 is all of it. */
-  const load = (nodes: Nodes) =>
-    usedLimits(nodes)
-      .map((id): [ItemId, number] => [id, nodes[id].rate / have[id]])
-      .sort((a, b) => b[1] - a[1]);
+  const use = (nodes: Nodes, id: ItemId) => (nodes[id]?.made || isBroughtIn(imports, id) ? 0 : (nodes[id]?.rate ?? 0));
+  const usedLimits = (nodes: Nodes) => limits.filter((id) => use(nodes, id) > 1e-9);
+  /** How much more of a limited material is used than there is. Negative if some of each is left. */
+  const excess = (nodes: Nodes) =>
+    Math.max(...limits.filter((id) => have[id] || use(nodes, id)).map((id) => use(nodes, id) - have[id]));
+  const scarcest = (nodes: Nodes) =>
+    usedLimits(nodes).reduce<ItemId | null>(
+      (most, id) => (most && use(nodes, most) / have[most] >= use(nodes, id) / have[id] ? most : id),
+      null,
+    );
   const fits = (g: Target[]) => {
     const nodes = run(g, recipesAt(g));
     return usedLimits(nodes).every((id) => nodes[id].rate <= have[id] + 0.005);
   };
 
   const first = recipesAt(goals);
-  const scaled = goals.filter((g) => usedLimits(run([g], first)).length);
+  // What only partly comes in could cover each product alone, but not all of them.
+  const whole: Incoming = {};
+  Object.keys(imports).forEach((id) => isBroughtIn(imports, id) && (whole[id] = true));
+  const scaled = goals.filter((g) => usedLimits(run([g], first, whole)).length);
   if (!scaled.length) return null;
   const cap = Math.min(...scaled.map((g) => MAX_RATE / g.rate));
   const at = (factor: number) => goals.map((g) => (scaled.includes(g) ? { ...g, rate: g.rate * factor } : g));
 
   const deadline = Date.now() + SEARCH_MS;
   let top = 0;
-  let scarcest: ItemId | null = null;
   const found: number[] = [];
   // The best recipes change with the amount, so every amount is tried again with the recipes it would really use.
   const look = (start: number) => {
     if (Date.now() > deadline + (top ? 0 : FIRST_LOOK_MS) || start > cap * 1.0001) return false;
     const recipes = recipesAt(at(start));
-    let factor = start;
-    for (let i = 0; i < 12; i++) {
-      const heaviest = load(run(at(factor), recipes))[0];
-      if (!heaviest) {
-        factor = cap;
-        break;
-      }
-      const [id, share] = heaviest;
-      if (!Number.isFinite(share)) {
-        factor = 0;
-        scarcest ??= id;
-        break;
-      }
-      if (Math.abs(share - 1) < 1e-10) break;
-      factor = Math.min(cap, factor / share);
+    const excessAt = (factor: number) => excess(run(at(factor), recipes));
+    // Mostly, what is used grows along straight lines, so each step goes to where the current one would reach the limit.
+    // Halving is for where that leads astray, such as when a by-product sets in.
+    let factor = cap;
+    let [low, high] = [0, cap];
+    for (let i = 0; i < 40; i++) {
+      const over = excessAt(factor);
+      if (Math.abs(over) < 1e-9 || (over < 0 && factor === cap)) break;
+      if (over > 0) high = factor;
+      else low = factor;
+      const slope = (over - excessAt(factor * 0.999)) / (factor * 0.001);
+      const next = factor - over / slope;
+      factor = next >= low && next <= high ? next : (low + high) / 2;
     }
-    const better = [factor, factor * 0.99, factor * 0.96, factor * 0.9, start].find(
+    const better = [factor, low, factor * 0.99, factor * 0.96, factor * 0.9, start].find(
       (f) => f > top && f <= cap && fits(at(f)),
     );
     if (!better) return false;
@@ -161,6 +160,6 @@ export function scaleToSupply({
     .slice(0, 4)
     .flatMap((f) => [cut(f, 2), cut(f * 0.99, 2), cut(f * 0.97, 2), cut(f, 3), cut(f, 5)]);
   const to = candidates.find((g) => g.every((x) => x.rate > 0) && fits(g)) ?? null;
-  if (to) scarcest = top >= cap ? null : (load(run(to, recipesAt(to)))[0]?.[0] ?? null);
-  return { to, by: scarcest };
+  const last = to ?? goals;
+  return { to, by: to && top >= cap ? null : scarcest(run(last, recipesAt(last))) };
 }

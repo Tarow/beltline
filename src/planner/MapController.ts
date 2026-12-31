@@ -1,9 +1,10 @@
 import type { ItemId, Point, Rates, Solution, Target, Viewport } from '../types';
 import { NODES } from '../data/world';
+import { isMiner, type Machines } from '../map/mining';
 import { paintTerrain } from '../map/paintTerrain';
 import { covers, freeAt, nodeNeeds, pickNodes, type NodeClaims } from '../map/siting';
 import { distance, isAtSea, keepOnMap, nearestLand } from '../map/terrain';
-import { incomingOf, type PlanContent } from '../plan/content';
+import { incomingOf, minedNodes, type PlanContent } from '../plan/content';
 import type { NodeUse, Planner } from './Planner';
 import { DRAG_THRESHOLD, keepUnscrolled } from './StageController';
 import { pinch, pointerIn, wheelFactor, zoomAround } from './viewport';
@@ -122,9 +123,10 @@ export class MapController {
       if (this.received.key === key && this.received.nodes.length) return this.received.nodes;
     }
     if (!site.auto) return nodes;
+    const built = minedNodes(this.planner.state);
     return this.planner.cache.get(
-      ['nodes', needs, site, claims, miner, minerSpeed],
-      () => pickNodes(needs, site, claims, miner, minerSpeed).nodes,
+      ['nodes', needs, site, claims, miner, minerSpeed, built],
+      () => pickNodes(needs, site, claims, miner, minerSpeed, built).nodes,
     );
   }
 
@@ -132,9 +134,28 @@ export class MapController {
 
   place(at: Point) {
     const { x, y } = keepOnMap(at);
+    const isFirst = !this.planner.state.site;
     this.planner.change({ site: { x, y, auto: true }, nodes: [], finding: false, spot: null, tip: null, ore: null });
+    if (isFirst) this.placeBuilt();
     this.showFactory();
     this.focusOn(MY_PIN);
+  }
+
+  /** Miners that were ticked before the plan had a place are taken to stand on the first nodes it gets. */
+  private placeBuilt() {
+    const { planner } = this;
+    const built = { ...planner.state.built };
+    planner.derive().mining.items.forEach(({ id, machines }) => {
+      if (!built[id]) return;
+      const place = (m: Machines) => {
+        const nodes = machines.find(
+          (x) => x.machine === m.machine || (isMiner(x.machine) && isMiner(m.machine)),
+        )?.nodes;
+        return m.nodes || !nodes ? m : { ...m, nodes: nodes.slice(0, m.count) };
+      };
+      built[id] = { ...built[id], machines: built[id].machines.map(place) };
+    });
+    planner.setState({ built });
   }
 
   /** Next to a node, not on top of it. */
@@ -305,8 +326,7 @@ export class MapController {
   }
   /** Opens the map of the plan from elsewhere. */
   show() {
-    this.planner.setState({ tab: 'map', open: null, hover: null, setupOpen: false });
-    if (this.planner.isNarrow) setTimeout(() => this.scrollIntoView(), 60);
+    this.planner.showTab('map');
   }
   /** On a small screen, the map can be scrolled away. */
   scrollIntoView() {

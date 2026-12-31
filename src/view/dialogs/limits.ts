@@ -104,6 +104,10 @@ function describe(result: ScaleResult | null) {
 /** Amounts that came from nodes on the map are not kept as limits, only what was typed over them. */
 function limitsToKeep({ state: { trial, have }, raws, limits }: ViewContext): Rates {
   if (!trial) return limits;
-  const typedOver = raws.filter((id) => limits[id] !== undefined && limits[id] !== trial.offered[id]);
-  return { ...have, ...Object.fromEntries(typedOver.map((id) => [id, limits[id]])) };
+  const kept = { ...have };
+  raws.forEach((id) => {
+    if (limits[id] === undefined) delete kept[id];
+    else if (limits[id] !== trial.offered[id]) kept[id] = limits[id];
+  });
+  return kept;
 }

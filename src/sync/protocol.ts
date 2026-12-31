@@ -1,12 +1,12 @@
 /** What the app and its server have to agree on. */
 
 /** Goes up when an older version of the app could no longer read shared plans, or would lose something in it. */
-export const FORMAT = 1;
+export const FORMAT = 2;
 
 /** Why the server doesn't let someone in. Anything else is a problem that can pass. */
 export const REFUSED = 'refused';
 export const OUTDATED = 'outdated';
-/** Why the server ends a connection for good: a change would make the group larger than it keeps. */
+/** Why the server ends a connection: a change would make the group larger than it keeps. That can pass too. */
 export const FULL = 'full';
 
 /** Sent every few seconds, so that a page in the background shows that it is still there. */

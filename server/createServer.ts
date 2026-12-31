@@ -23,7 +23,7 @@ const MAX_UNKNOWN_MS = 10_000;
 /** Far more than a group of friends needs. */
 const MAX_CONNECTIONS = 200;
 /** Changes are written down after a short pause, or at the latest after a longer while of steady work. */
-const STORE_DELAY_MS = 2000;
+export const STORE_DELAY_MS = 2000;
 const STORE_LATEST_MS = 10_000;
 
 /** Browsers slow down the timers of a page in the background, but not its messages. */

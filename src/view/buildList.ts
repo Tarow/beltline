@@ -2,21 +2,13 @@ import { itemIcon, itemName } from '../core/catalog';
 import { countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { ItemId, Rates } from '../types';
-import type { MinedItem, MiningMachines } from '../map/mining';
+import type { MinedItem, Machines } from '../map/mining';
 import { BUILD_COSTS, STACK_SIZES } from '../data/buildCosts';
 import type { PlannerState } from '../planner/state';
-import { label, lanesText, originText, shortageText, type ViewContext } from './context';
-import {
-  isMiningBuilt,
-  nodeLacks,
-  miningMachinesText,
-  miningStepText,
-  remainingMining,
-  shardsOf,
-  toggleMiningBuilt,
-} from './mining';
+import { label, lanesText, originText, pacedText, overLimit, shortageText, type ViewContext } from './context';
+import { minedText, nodeLacks } from './mining';
 import { readersOf, saidOf } from './people';
-import { isBuilt, remaining, stepText, toggleBuilt } from './progress';
+import { isBuilt, remaining, shardsOf, stepOf, stepText, toggleBuilt, type Step } from './progress';
 
 const SHARD = 'powershard';
 
@@ -27,53 +19,60 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
   const inOrder = solution.order
     .slice()
     .sort((a, b) => layout.column[a] - layout.column[b] || Number(!!nodes[a].made) - Number(!!nodes[b].made));
-  const steps = inOrder.filter((id) => nodes[id].made);
+  const steps = inOrder.flatMap((id) => stepOf(nodes[id]) ?? []);
   const sources = inOrder.filter((id) => (!nodes[id].made && nodes[id].rate > TINY) || nodes[id].brought > TINY);
   const minedBy = new Map(mining.items.map((m) => [m.id, m]));
   const mined = sources.flatMap((id) => minedBy.get(id) ?? []);
-  const done = [...steps.map((id) => isBuilt(ctx, nodes[id])), ...mined.map((m) => isMiningBuilt(ctx, m))].filter(
-    Boolean,
-  ).length;
-  const total = steps.length + mined.length;
+  const all = [...mined, ...steps];
+  const done = all.filter((step) => isBuilt(ctx, step)).length;
+  const total = all.length;
 
   /** Raw materials can be dug up here and come in as well. */
   const extra = (id: ItemId) => (isBroughtIn(ctx.imports, id) ? 0 : nodes[id].brought);
   return {
     doneText: `${done} of ${total} built`,
     donePercent: total ? Math.round((done / total) * 100) : 0,
-    carry: buildCarryList(ctx, mined, steps),
+    carry: buildCarryList(ctx, mined, all),
     sourcesTitle: sources.some((id) => state.bring[id]) ? 'Mine or bring in first' : 'Mine first',
     sources: sources.map((id) => {
       const machines = minedBy.get(id);
+      const over = overLimit(ctx, id);
       return {
         ...label(id),
         rate: `${formatAmount(nodes[id].made ? nodes[id].brought : nodes[id].rate + extra(id))}/min`,
-        what: machines ? miningStepText(ctx, machines) : '',
-        shortage: shortageText(ctx, id) || nodeShortageText(ctx, id),
-        isBuilt: !!machines && isMiningBuilt(ctx, machines),
+        what: machines ? stepText(ctx, machines, minedText(machines)) : originText(ctx, id),
+        shortage: over
+          ? `${formatAmount(over)} more than you have`
+          : shortageText(ctx, id) || nodeShortageText(ctx, id),
+        isBuilt: !!machines && isBuilt(ctx, machines),
         readers: readersOf(ctx, id),
         saidReaders: saidOf(readersOf(ctx, id)),
-        toggle: machines ? () => toggleMiningBuilt(ctx, machines) : null,
+        toggle: machines ? () => toggleBuilt(ctx, machines) : null,
         open: () => selectPart(id),
       };
     }),
-    steps: steps.map((id) => ({
-      ...label(id),
-      rate: `${formatAmount(nodes[id].rate)}${narrow ? '/min' : ' a minute'}`,
-      what: stepText(ctx, nodes[id]) || originText(ctx, id),
-      isBuilt: isBuilt(ctx, nodes[id]),
-      isOpen: open === id,
-      readers: readersOf(ctx, id),
-      saidReaders: saidOf(readersOf(ctx, id)),
-      toggle: () => toggleBuilt(ctx, id),
-      open: () => selectPart(id),
-      needs: Object.entries(nodes[id].ins).map(([k, rate]) => ({
-        icon: itemIcon(k),
-        label: `${formatAmount(rate)} ${itemName(k)}`,
-        amount: formatAmount(rate),
-        lanes: lanesText(ctx, k, rate),
-      })),
-    })),
+    steps: steps.map((step) => {
+      const { id } = step;
+      const made = nodes[id].made!;
+      const shards = made.shards ? `, ${countOf(made.shards, 'shard')} each` : '';
+      return {
+        ...label(id),
+        rate: `${formatAmount(nodes[id].rate)}${narrow ? '/min' : ' a minute'}`,
+        what: stepText(ctx, step, pacedText(made) + shards),
+        isBuilt: isBuilt(ctx, step),
+        isOpen: open === id,
+        readers: readersOf(ctx, id),
+        saidReaders: saidOf(readersOf(ctx, id)),
+        toggle: () => toggleBuilt(ctx, step),
+        open: () => selectPart(id),
+        needs: Object.entries(nodes[id].ins).map(([k, rate]) => ({
+          icon: itemIcon(k),
+          label: `${formatAmount(rate)} ${itemName(k)}`,
+          amount: formatAmount(rate),
+          lanes: lanesText(ctx, k, rate),
+        })),
+      };
+    }),
   };
 }
 
@@ -90,47 +89,12 @@ const addTo = (total: Rates, item: ItemId, amount: number) => {
   if (amount) total[item] = (total[item] ?? 0) + amount;
 };
 
-/** One line of the checklist: what it takes in all, and what is still missing. */
-interface Job {
-  isDone: boolean;
-  all: Omit<MiningMachines, 'shards'>[];
-  allShards: number;
-  left: Omit<MiningMachines, 'shards'>[];
-  leftShards: number;
-  /** "For 3 Constructors making Screws." */
-  purpose: string;
-}
-const miningJob = (ctx: ViewContext, mined: MinedItem): Job => {
-  const { machines, shards } = remainingMining(ctx, mined);
-  const missing = machines.map(miningMachinesText).join(' and ');
-  return {
-    isDone: isMiningBuilt(ctx, mined),
-    all: mined.machines,
-    allShards: shardsOf(mined),
-    left: machines,
-    leftShards: shards,
-    purpose: missing
-      ? `For ${missing} on ${itemName(mined.id)}.`
-      : `For the machines on ${itemName(mined.id)} that already stand.`,
-  };
+const purposeOf = ({ id, recipe, machines: all }: Step, left: Omit<Machines, 'shards'>[]) => {
+  const part = `${recipe ? 'making' : 'on'} ${itemName(id)}`;
+  if (left.length) return `For ${left.map((m) => countOf(m.count, m.machine)).join(' and ')} ${part}.`;
+  return `For the ${recipe ? nounFor(all[0].count, all[0].machine) : 'machines'} ${part} that already stand.`;
 };
-const stepJob = (ctx: ViewContext, id: ItemId): Job => {
-  const { nodes } = ctx;
-  const { machines, shards } = remaining(ctx, nodes[id]);
-  const { count, shards: shardsEach, recipe } = nodes[id].made!;
-  const { machine } = recipe;
-  return {
-    isDone: isBuilt(ctx, nodes[id]),
-    all: [{ machine, count }],
-    allShards: count * shardsEach,
-    left: [{ machine, count: machines }],
-    leftShards: shards,
-    purpose: machines
-      ? `For ${countOf(machines, machine)} making ${itemName(id)}.`
-      : `For the ${nounFor(count, machine)} making ${itemName(id)} that already stand.`,
-  };
-};
-const partsFor = (jobs: { machines: Omit<MiningMachines, 'shards'>[]; shards: number }[]) => {
+const partsFor = (jobs: { machines: Omit<Machines, 'shards'>[]; shards: number }[]) => {
   const total: Rates = {};
   jobs.forEach(({ machines, shards }) => {
     machines.forEach(({ machine, count }) =>
@@ -142,24 +106,25 @@ const partsFor = (jobs: { machines: Omit<MiningMachines, 'shards'>[]; shards: nu
 };
 
 /** Parts to carry for the machines that still have to be built. */
-function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: ItemId[]) {
+function buildCarryList(ctx: ViewContext, mined: MinedItem[], steps: Step[]) {
   const { planner, state } = ctx;
   const onlyNext = state.carryView === 'next';
-  const jobs = [...mined.map((m) => miningJob(ctx, m)), ...steps.map((id) => stepJob(ctx, id))];
-  const left = jobs.filter((job) => !job.isDone);
-  const need = partsFor((onlyNext ? left.slice(0, 1) : left).map((j) => ({ machines: j.left, shards: j.leftShards })));
+  const left = steps
+    .map((step) => ({ step, ...remaining(ctx, step) }))
+    .filter(({ machines, shards }) => machines.length || shards);
+  const need = partsFor(onlyNext ? left.slice(0, 1) : left);
   // Ordered by what the whole plan takes, and finished parts stay listed, so ticking a step moves nothing.
-  const whole = partsFor(jobs.map((j) => ({ machines: j.all, shards: j.allShards })));
+  const whole = partsFor(steps.map((step) => ({ machines: step.machines, shards: shardsOf(step) })));
   const items = Object.keys(whole)
     .filter((k) => !onlyNext || need[k])
     .sort((a, b) => whole[b] / STACK_SIZES[b] - whole[a] / STACK_SIZES[a]);
   const slots = items.reduce((sum, k) => sum + Math.ceil((need[k] ?? 0) / STACK_SIZES[k]), 0);
 
   const explain = () => {
-    if (!left.length) return 'Everything here is built.';
+    if (!left.length) return 'Everything for this plan is in place.';
     const extra = 'Belts, pipes and power poles are extra.';
-    if (onlyNext) return `${left[0].purpose} ${extra}`;
-    const isGuess = mined.some((m) => m.isEstimate && !isMiningBuilt(ctx, m));
+    if (onlyNext) return `${purposeOf(left[0].step, left[0].machines)} ${extra}`;
+    const isGuess = mined.some((m) => m.isEstimate && !isBuilt(ctx, m));
     if (!isGuess) return extra;
     return state.site
       ? `Where no node is selected, miners are counted for normal ones. ${extra}`

@@ -53,6 +53,9 @@
   flex: 1 0 auto;
   justify-content: flex-end;
 }
+.where {
+  position: relative;
+}
 .where nav {
   flex: none;
 }
@@ -222,9 +225,17 @@
   display: flex;
   flex-direction: column;
 }
+.menu-list.is-up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+/* Below the whole title, so that it never sticks out on the left. */
+.where .menu {
+  position: static;
+}
 .where .menu-list {
   right: auto;
-  left: -120px;
+  left: 0;
 }
 .menu-list button {
   flex: none;
@@ -273,16 +284,37 @@
 .page-actions .primary {
   font-weight: 600;
 }
+.page-actions .search-field {
+  flex: 1 1 280px;
+  background: var(--panel);
+}
+.first-product {
+  border-radius: 16px;
+}
+.first-product .list-heading {
+  position: static;
+}
 .page-note {
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--panel);
 }
 .page-note.has-action {
+  /* The list can be scrolled far down. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: var(--lift);
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 4px 4px 4px 14px;
+}
+/* Below the header, where that stays. */
+@media (min-height: 600px) {
+  .is-narrow .page-note.has-action {
+    top: 60px;
+  }
 }
 .page-note button {
   flex: none;

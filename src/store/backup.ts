@@ -1,5 +1,6 @@
 import { cleanGame } from '../game/clean';
 import type { Game } from '../game/types';
+import { cleanUnlocked } from '../core/catalog';
 import { isUsablePlan, type UncheckedPlan } from '../plan/content';
 import type { Unlocked } from '../types';
 import { cleanGear, type Gear, type StoredData } from './Store';
@@ -8,17 +9,12 @@ import { cleanGear, type Gear, type StoredData } from './Store';
 export interface Backup {
   plans: UncheckedPlan[];
   game: Game | null;
-  owned: string[];
-  /** Null in files that were written without it. */
-  gear: Gear | null;
+  owned: Unlocked;
+  gear: Gear;
 }
 
 export const writeBackup = ({ plans, game, owned, gear }: StoredData, indent = 1): string =>
-  JSON.stringify(
-    { v: 3, plans, ...(game ? { game } : {}), owned: owned ?? {}, ...(gear ? { gear } : {}) },
-    null,
-    indent,
-  );
+  JSON.stringify({ plans, game, owned, gear }, null, indent);
 
 /** Throws on anything that isn't a file of this app, or holds nothing. */
 export function readBackup(text: string): Backup {
@@ -29,7 +25,5 @@ export function checkBackup(content: unknown): Backup {
   const plans = (Array.isArray(data?.plans) ? data.plans : []).filter(isUsablePlan);
   const game = cleanGame(data?.game);
   if (!plans.length && !game) throw new Error('Nothing in this file');
-  const owned = data?.owned ?? {};
-  const gear = data?.gear ? cleanGear(data.gear) : null;
-  return { plans, game, owned: Object.keys(owned).filter((name) => owned[name]), gear };
+  return { plans, game, owned: cleanUnlocked(data?.owned), gear: cleanGear(data?.gear) };
 }

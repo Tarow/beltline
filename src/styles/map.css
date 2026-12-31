@@ -236,18 +236,6 @@
   border: solid currentColor;
   border-width: 0 1.5px 1.5px;
 }
-.side {
-  position: absolute;
-  left: 12px;
-  top: 12px;
-  width: 288px;
-  max-height: calc(100% - 24px);
-  overflow-y: auto;
-  box-sizing: border-box;
-  border-radius: 16px;
-  padding: 18px 16px;
-  z-index: 4;
-}
 .side.low {
   position: relative;
   left: 0;
@@ -331,6 +319,7 @@
   display: block;
   height: 100%;
   border-radius: 3px;
+  transition: width 0.2s;
 }
 .side .water,
 .side .fine {
@@ -392,25 +381,6 @@
 .side .link > span:nth-child(2) {
   flex: 1;
 }
-.side .seg {
-  display: flex;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--fill);
-}
-.side .seg button {
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--soft);
-}
-.side .seg button[aria-pressed='true'] {
-  background: var(--top);
-  color: var(--ink);
-  box-shadow: var(--lift);
-}
 .side .ore {
   white-space: nowrap;
 }
@@ -441,11 +411,11 @@
   margin: -8px 0 18px;
 }
 /* Four choices next to their name. */
-.side .seg.is-tight button {
+.side .is-tight button {
   padding: 0 7px;
   font-size: 13px;
 }
-.side.low .seg button {
+.side.low .choice-group button {
   height: 40px;
 }
 .side .miner {
@@ -453,9 +423,6 @@
 }
 .side .need b {
   white-space: nowrap;
-}
-.side .bar i {
-  transition: width 0.2s;
 }
 @media (max-width: 819px) {
   .tool {
@@ -466,12 +433,6 @@
     width: 70px;
   }
 }
-.side .link .lack {
-  display: block;
-  font-size: 14px;
-  color: var(--accentInk);
-}
-
 .side h2 {
   letter-spacing: -0.02em;
 }

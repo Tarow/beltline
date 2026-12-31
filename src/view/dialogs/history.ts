@@ -1,4 +1,5 @@
 import { countOf, formatDay, formatMoment, formatTime, joinNames } from '../../core/format';
+import { ALL } from '../../store/content';
 import { changesBetween } from '../../store/fields';
 import { nameOf, returnedTo, type LogEntry } from '../../store/log';
 import type { SavedPlan } from '../../plan/content';
@@ -7,6 +8,10 @@ import type { ViewContext } from '../context';
 /** What the parts of a plan are called in the middle of a sentence. */
 const PARTS: Record<string, string> = {
   plan: 'the recipes',
+  goals: 'the products',
+  have: 'the raw materials',
+  miner: 'the miners',
+  speed: 'the speed',
   at: 'the place',
   name: 'the name',
   built: 'the progress',
@@ -20,11 +25,11 @@ const SHOWN = 200;
 
 /** What someone did, to go after their name. */
 export function describeEntry(entry: LogEntry): string {
-  const { is, what, name, fields } = entry;
+  const { id, what, name, fields } = entry;
   const returned = returnedTo(entry);
   if (returned) return `brought back how the plans were: ${formatMoment(returned)}`;
   const parts = joinNames(fields.flatMap((f) => PARTS[f] ?? []));
-  if (is === 'all') {
+  if (id === ALL) {
     if (what === 'added') return 'shared these plans';
     if (fields.includes('save')) return 'uploaded a save';
     if (fields.includes('noSave')) return 'removed the save';

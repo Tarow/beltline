@@ -7,7 +7,7 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
     <div class="page">
       <section class="page-card float" aria-label="Your game">
         <h2>Your game</h2>
-        <p class="soft">These count for every plan.</p>
+        <p class="soft">{settings.gameAbout}</p>
         {game.map((setting) => (
           <button key={setting.name} type="button" class="ghost setting" onClick={setting.open}>
             <span>{setting.name}</span>
@@ -35,7 +35,7 @@ export function Settings({ settings }: { settings: Part<'settings'> }) {
       </section>
       <section class="page-card float" aria-label="Backup">
         <h2>Backup</h2>
-        <p class="soft">One file with your plans, your save and your recipes.</p>
+        <p class="soft">{settings.backupAbout}</p>
         <div class="page-actions">
           <button type="button" class="filled" onClick={save.run}>
             {save.label}

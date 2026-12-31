@@ -57,20 +57,23 @@ function SetupContent({ setup }: { setup: SetupView }) {
         Add product
       </button>
 
-      <div class="ways-header soft small">
-        <h3>How to make it</h3>
-        <span>Machines</span>
-      </div>
-      <div role="group" aria-label="How to make it" class="choice-group ways">
-        {setup.ways.map((way) => (
-          <button key={way.name} type="button" aria-pressed={way.isOn} onClick={way.pick} disabled={!way.isAvailable}>
-            <RadioDot isOn={way.isOn} isSmall />
-            <span class="grow">{way.name}</span>
-            <span class="strong">{way.machines}</span>
-          </button>
-        ))}
-      </div>
-      {setup.waysNote && <p class="soft small ways-note">{setup.waysNote}</p>}
+      {setup.ways.length > 0 && (
+        <>
+          <div class="ways-header soft small">
+            <h3>How to make it</h3>
+            <span>{setup.waysUnit}</span>
+          </div>
+          <div role="group" aria-label="How to make it" class="choice-group ways">
+            {setup.ways.map((way) => (
+              <button key={way.name} type="button" aria-pressed={way.isOn} onClick={way.pick}>
+                <RadioDot isOn={way.isOn} isSmall />
+                <span class="grow">{way.name}</span>
+                <span class="strong">{way.amount}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div class="settings">
         {setup.settings.map((setting) => (
           <button key={setting.name} type="button" class="ghost setting" onClick={setting.open}>
@@ -90,7 +93,7 @@ function SetupContent({ setup }: { setup: SetupView }) {
               <span class="strong">{spare.amount}</span>
             </button>
           ))}
-          <p class="soft small">Store, sink or use these, or their machines will stop.</p>
+          <p class="soft small">Store or use these, or their machines will stop.</p>
         </div>
       )}
       <Totals setup={setup} />
@@ -148,7 +151,7 @@ function Totals({ setup }: { setup: SetupView }) {
               <ItemIcon at={alert.icon} size={32} />
               <span class="grow">
                 <span class="block strong alert-text">{alert.text}</span>
-                <span class="block small soft clip">{alert.note}</span>
+                {alert.note && <span class="block small soft clip">{alert.note}</span>}
               </span>
             </button>
           ))}
@@ -158,7 +161,7 @@ function Totals({ setup }: { setup: SetupView }) {
       <div aria-live="polite" class="total-row">
         <span>
           <span class="total">{setup.machines}</span>
-          <span class="soft small nowrap">machines</span>
+          <span class="soft small nowrap">{setup.machinesNoun}</span>
         </span>
         <button
           type="button"

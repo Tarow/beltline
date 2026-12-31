@@ -46,21 +46,23 @@ export function buildSuppliers({ planner, state }: ViewContext, item: ItemId, ne
       const own = chosen.find((s) => s.id === id);
       const isEnough = own ? !own.short : free >= need - NOTICEABLE;
       const amount = `${formatAmount(free)} free`;
+      const left = own && !own.short ? `${formatAmount(free - own.rate)} left` : '';
       const field = `take:${item}:${id}`;
       return {
         id,
         name,
         about: describe(factory),
-        note: free <= NOTICEABLE ? 'Nothing free' : isEnough ? amount : `Only ${amount}`,
+        note: left || (free <= NOTICEABLE ? 'Nothing free' : isEnough ? amount : `Only ${amount}`),
         color: isEnough ? RATE_COLOR.good : RATE_COLOR.bad,
         isOn: !!own,
         pick: () => supply.toggleSource(item, id, need),
-        /** How much of it comes from here. */
-        take: own && {
-          text: state.typing?.field === field ? state.typing.text : formatAmount(own.rate),
-          type: (text: string) => supply.typeRate(item, id, text),
-          commit: () => supply.commitRate(item, id),
-        },
+        /** How much of it comes from here. One that is alone gives whatever is needed. */
+        take: own &&
+          chosen.length > 1 && {
+            text: state.typing?.field === field ? state.typing.text : formatAmount(own.rate),
+            type: (text: string) => supply.typeRate(item, id, text),
+            commit: () => supply.commitRate(item, id),
+          },
       };
     });
   const isAlone = !rows.length && !chosen.length;

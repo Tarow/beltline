@@ -60,7 +60,7 @@ function Amount({ label, amount, class: className = '' }: { label: string; amoun
   return (
     <span class={`part-total-amount ${className}`}>
       {amount || <span class="soft">0</span>}
-      <span class="hidden-text"> {label}</span>
+      <span class="only-said"> {label}</span>
     </span>
   );
 }

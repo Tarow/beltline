@@ -27,8 +27,12 @@ export interface NodeClaim {
   names: string[];
   /** A minute, all of them together. */
   used: number;
-  /** What the miner that stands there gives a minute. 0 without one. */
+  /** The best miner that stands or is planned there. */
+  miner: MinerTier;
+  /** The most that one of them gives a minute. */
   most: number;
+  /** Whether one stands there already. */
+  isMined: boolean;
 }
 /** By the place of the node in `NODES`. */
 export type NodeClaims = Record<number, NodeClaim>;
@@ -37,8 +41,12 @@ export type NodeClaims = Record<number, NodeClaim>;
 const WORTHWHILE = 0.1;
 /** Sharing a node means work at someone else's miner, so a whole one may be this much further away, in metres. */
 const SHARING_DETOUR = 500;
+/** A resource well takes a pressurizer, which comes late in the game and is expensive. */
+const WELL_DETOUR = 2000;
+/** A miner that stands already is worth a belt that is this much longer. */
+const BUILT_BONUS = 1000;
 
-/** What a node still has to give a minute, with the miner that stands there or with a better one. */
+/** What a node still has to give a minute, with the best miner that anyone has or plans there. */
 export function freeAt(node: ResourceNode, claims: NodeClaims, miner: MinerTier, speed = 1) {
   const output = nodeOutput(node, miner, speed);
   const claim = claims[node.index];
@@ -47,6 +55,10 @@ export function freeAt(node: ResourceNode, claims: NodeClaims, miner: MinerTier,
   const free = most - claim.used;
   return free < most * WORTHWHILE ? 0 : free;
 }
+
+/** A node holds one miner, so everyone who shares it uses the best one. */
+export const minerAt = (node: ResourceNode, claims: NodeClaims, miner: MinerTier) =>
+  Math.max(miner, claims[node.index]?.miner ?? 1) as MinerTier;
 
 /** The raw materials this plan takes from nodes, the largest amount first. */
 export const nodeNeeds = ({ nodes, order }: Solution, imports: Incoming): Target[] =>
@@ -76,12 +88,26 @@ export interface PickedNodes {
   all: Candidate[];
 }
 
-/** The nearest free nodes that cover every need, without any that turn out not to be needed. */
-export function pickNodes(needs: Target[], at: Point, claims: NodeClaims, miner: MinerTier, speed = 1): PickedNodes {
+/**
+ * The nearest free nodes that cover every need, without any that turn out not to be needed.
+ *
+ * @param built nodes with a miner of this factory, which it keeps unless they are too far away
+ */
+export function pickNodes(
+  needs: Target[],
+  at: Point,
+  claims: NodeClaims,
+  miner: MinerTier,
+  speed = 1,
+  built: number[] = [],
+): PickedNodes {
   const all: Candidate[] = [];
   let short = 0;
   needs.forEach(({ id, rate }) => {
-    const effort = (c: Candidate) => c.distance + (c.node.index in claims ? SHARING_DETOUR : 0);
+    const effort = ({ node, distance }: Candidate) =>
+      built.includes(node.index)
+        ? distance - BUILT_BONUS
+        : distance + (node.index in claims ? SHARING_DETOUR : 0) + (node.well ? WELL_DETOUR : 0);
     const nearest = NODES.filter((n) => n.item === id)
       .map((node) => ({ node, distance: distance(node, at), output: freeAt(node, claims, miner, speed) }))
       .filter((c) => c.output > 0)
@@ -97,7 +123,7 @@ export function pickNodes(needs: Target[], at: Point, claims: NodeClaims, miner:
       .slice()
       .sort((a, b) => effort(b) - effort(a))
       .forEach((candidate) => {
-        if (!covers(sum - candidate.output, rate)) return;
+        if (built.includes(candidate.node.index) || !covers(sum - candidate.output, rate)) return;
         sum -= candidate.output;
         picked.splice(picked.indexOf(candidate), 1);
       });
@@ -113,7 +139,7 @@ export function pickNodes(needs: Target[], at: Point, claims: NodeClaims, miner:
 }
 
 const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / (values.length || 1);
-const siteCost = (p: PickedNodes) => average(p.all.map((c) => c.distance)) + p.reach;
+const siteCost = (p: PickedNodes) => average(p.all.map((c) => c.distance + (c.node.well ? WELL_DETOUR : 0))) + p.reach;
 const standsOnNode = (p: PickedNodes) => p.all.some((c) => c.distance < NODE_CLEARANCE);
 
 export interface Suggestion {

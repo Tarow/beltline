@@ -1,11 +1,13 @@
-/** The most a product or raw material can be set to. */
+/** The most a product can be set to. */
 export const MAX_RATE = 100_000;
+/** The most someone can have of a raw material. */
+export const MAX_SUPPLY = 1_000_000;
 
 /** "Foundries", or "Foundry" for one. */
 export const nounFor = (n: number, noun: string) => {
   if (n === 1) return noun;
   if (/(Foundry|Refinery|factory)$/.test(noun)) return noun.replace(/y$/, 'ies');
-  return `${noun}s`;
+  return noun.replace(/( Mk\.\d)?$/, 's$1');
 };
 /** "1,200 Foundries". */
 export const countOf = (n: number, noun: string) => `${n.toLocaleString('en-US')} ${nounFor(n, noun)}`;
@@ -14,11 +16,11 @@ export const countOf = (n: number, noun: string) => `${n.toLocaleString('en-US')
 export const formatAmount = (n: number) =>
   (Math.abs(n) < 1 ? Math.round(n * 100) / 100 : Math.round(n * 10) / 10).toLocaleString('en-US');
 
-/** Reads what a person typed: 1,200 is twelve hundred, 1,5 is one and a half. */
+/** Reads what a person typed: 1,200 and 1'200 are twelve hundred, 1,5 is one and a half. */
 export const parseAmount = (input: string | number) => {
   let text = String(input)
     .trim()
-    .replace(/([\d.,])\s+(?=[\d.,])/g, '$1');
+    .replace(/([\d.,])[\s'’]+(?=[\d.,])/g, '$1');
   const comma = text.lastIndexOf(',');
   const dot = text.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) text = comma > dot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');

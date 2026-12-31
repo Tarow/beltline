@@ -1,6 +1,6 @@
 import type { ItemId, PlanNode, Point } from '../types';
 
-export const CARD_WIDTH = 138;
+export const CARD_WIDTH = 144;
 export const CARD_HEIGHT = 124;
 /** Space between two columns of cards. */
 export const GAP = 72;

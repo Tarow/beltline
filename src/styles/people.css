@@ -79,18 +79,11 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.link .faces {
-  flex: none;
-}
 .person {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-}
-.person .grow {
-  flex: 1;
-  min-width: 0;
 }
 .go-there {
   min-height: 36px;
@@ -137,11 +130,6 @@
 .history-day h3 {
   margin: 20px 0 6px;
 }
-.history-day ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .history-entry {
   width: calc(100% + 16px);
   box-sizing: border-box;
@@ -179,8 +167,6 @@
 }
 .earlier ul {
   margin: 8px 0 14px;
-  padding: 0;
-  list-style: none;
 }
 .earlier li {
   padding: 4px 0;

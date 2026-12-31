@@ -39,7 +39,7 @@ export function Suppliers({ suppliers }: { suppliers: SuppliersView }) {
         </div>
       ))}
       {total && (
-        <p class="covered strong" role="status" style={{ color: total.color }}>
+        <p class="strong" role="status" style={{ color: total.color }}>
           {total.text}
         </p>
       )}

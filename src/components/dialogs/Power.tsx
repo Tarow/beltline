@@ -8,19 +8,7 @@ export function Power({ power }: { power: Part<'power'> }) {
     // On small screens the summary can take two lines, so it always has room for them and nothing jumps.
     <Dialog title="Power" width={560} intro={<span class="power-summary">{power.summary}</span>}>
       <div class="speeds">
-        <h3>Run machines at up to</h3>
-        <ChoiceGroup label="Run machines at up to" class="is-tall" choices={power.speeds}>
-          {(speed) => (
-            <>
-              <span class="soft">{speed.machines}</span>
-              <span class="soft">{speed.power}</span>
-            </>
-          )}
-        </ChoiceGroup>
-        <p class="soft small">
-          Above 100%, each machine needs 1 to 3 power shards. To speed up a single step, pick it below and take machines
-          away.
-        </p>
+        {power.speeds.length > 0 && <Speeds speeds={power.speeds} />}
         {power.note && <p class="soft small">{power.note}</p>}
         {power.byHand && (
           <p class="by-hand">
@@ -47,5 +35,25 @@ export function Power({ power }: { power: Part<'power'> }) {
         ))}
       </div>
     </Dialog>
+  );
+}
+
+function Speeds({ speeds }: { speeds: Part<'power'>['speeds'] }) {
+  return (
+    <>
+      <h3>Run machines at up to</h3>
+      <ChoiceGroup label="Run machines at up to" class="is-tall" choices={speeds}>
+        {(speed) => (
+          <>
+            <span class="soft">{speed.machines}</span>
+            <span class="soft">{speed.power}</span>
+          </>
+        )}
+      </ChoiceGroup>
+      <p class="soft small">
+        Above 100%, each machine needs 1 to 3 power shards. To speed up a single step, pick it below and take machines
+        away.
+      </p>
+    </>
   );
 }

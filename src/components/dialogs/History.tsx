@@ -1,5 +1,6 @@
 import type { Part } from '../../view';
 import { Dialog } from '../ui/Dialog';
+import { Problem } from '../ui/Problem';
 
 /** Who did what in a group, and the way back to an earlier day. */
 export function History({ history }: { history: Part<'history'> }) {
@@ -45,15 +46,11 @@ export function History({ history }: { history: Part<'history'> }) {
         ) : (
           <p class="soft small">
             {versions
-              ? 'There is nothing to go back to yet. The server starts keeping how it was once the plans are changed again.'
+              ? 'There is nothing to go back to yet. The server keeps how the plans were about once an hour.'
               : isBusy && 'Asking the server'}
           </p>
         )}
-        {error && (
-          <p role="alert" class="open-error">
-            {error}
-          </p>
-        )}
+        <Problem text={error} />
         {days.map(({ day, entries }) => (
           <section key={day} class="history-day">
             <h3>{day}</h3>

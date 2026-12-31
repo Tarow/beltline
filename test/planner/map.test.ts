@@ -1,7 +1,8 @@
 import { buildView } from '../../src/view';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { ItemId } from '../../src/types';
 import { NODES } from '../../src/data/world';
+import type { MinedItem } from '../../src/map/mining';
 import { nodeOutput } from '../../src/map/siting';
 import { STORAGE_KEY } from '../../src/store/Store';
 import {
@@ -44,6 +45,77 @@ test('the nodes follow the plan, and keep off those of other plans', () => {
   expect(planner.state.nodes.filter((i) => others.includes(i))).toEqual([]);
 });
 
+test('a plan that takes the rest of a node leaves the other one what it needs', () => {
+  const node = NODES[17];
+  const planner = plannerWith(
+    { id: 'a', name: 'First', goals: [goal('cateriumingot', 56)] },
+    { id: 'b', name: 'Second', goals: [goal('cateriumingot', 96)] },
+  );
+  const [a, b] = planner.state.plans.map((p) => p.id);
+  const placeAtNode = (id: string) => {
+    planner.openPlan(id);
+    planner.map.placeNear(node);
+    expect(planner.derive().nodeUse.lacks).toEqual([]);
+    planner.flush();
+    return planner.state.nodes;
+  };
+  expect(placeAtNode(a)).toEqual([17]);
+  expect(placeAtNode(b)).toContain(17);
+  planner.openPlan(a);
+  expect(planner.derive().nodeUse.lacks).toEqual([]);
+  expect(planner.state.nodes).toEqual([17]);
+});
+
+test('three plans that fit on the same nodes are not short of anything', () => {
+  // These give 120, 240 and 120.
+  const share = (id: string, rate: number, nodes: number[]) => ({
+    id,
+    name: id,
+    goals: [goal('ironingot', rate)],
+    site: at(0, 0, false),
+    nodes,
+  });
+  const planner = plannerWith(share('a', 42, [209]), share('b', 91, [209, 210]), share('c', 287, [205, 209, 210]));
+  planner.state.plans.forEach(({ id }) => {
+    planner.openPlan(id);
+    expect(planner.derive().nodeUse.lacks).toEqual([]);
+  });
+});
+
+describe('a miner that two plans share', () => {
+  /** What the listed miners give on normal nodes. */
+  const dugUp = ({ machines, clock }: MinedItem) =>
+    machines.reduce((sum, { machine, count }) => sum + count * 60 * 2 ** (Number(machine.at(-1)) - 1) * clock, 0);
+  const clocks = (...plans: { rate: number; nodes: number[]; miner?: number; minerSpeed?: number }[]) => {
+    const planner = plannerWith(
+      ...plans.map(({ rate, ...rest }) => ({ goals: [goal('ironingot', rate)], site: at(0, 0, false), ...rest })),
+    );
+    return planner.state.plans.map(({ id }) => {
+      planner.openPlan(id);
+      const { nodeUse, mining } = planner.derive();
+      expect(nodeUse.lacks).toEqual([]);
+      expect(dugUp(mining.items[0])).toBeGreaterThanOrEqual(nodeUse.needs[0].rate - 1e-6);
+      return Math.round(mining.items[0].clock * 1000) / 10;
+    });
+  };
+
+  test('gives an old plan enough where a new one has a better miner', () => {
+    const old = { rate: 200, nodes: [209], miner: 1 };
+    expect(clocks(old, { rate: 30, nodes: [209], miner: 3 })[0]).toBe(95.8);
+    expect(clocks({ ...old, nodes: [210] }, { rate: 30, nodes: [209, 210], miner: 3 })[0]).toBe(83.3);
+  });
+  test('runs as fast as both need', () => {
+    expect(clocks({ rate: 56, nodes: [209] }, { rate: 30, nodes: [209] })).toEqual([71.7, 71.7]);
+  });
+  test('is never too slow when one of them has more nodes, which it uses up first', () => {
+    expect(clocks({ rate: 125, nodes: [209, 210] }, { rate: 100, nodes: [210] })).toEqual([100, 87.5]);
+  });
+  test('is the better one of them, which both plans list', () => {
+    expect(clocks({ rate: 50, nodes: [209] }, { rate: 180, nodes: [209], miner: 3 })).toEqual([95.8, 95.8]);
+    expect(clocks({ rate: 50, nodes: [209] }, { rate: 170, nodes: [209], minerSpeed: 2 })).toEqual([183.3, 183.3]);
+  });
+});
+
 test('new plans start with the best miner, whatever the open plan uses', () => {
   const planner = newPlanner({ miner: 1, minerSpeed: 2.5 });
   planner.setState({ gear: { ...planner.state.gear, miner: 3 } });
@@ -63,18 +135,23 @@ test('the miner belongs to the plan and can be undone', () => {
 test('nodes that were picked automatically are stored, so other plans keep off them', () => {
   const plan = (id: string) => ({ id, name: id, goals: [goal('ironingot', 600)], site: at(-681, -1326), nodes: [] });
   const storage = new MemoryStorage();
-  storage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, cur: 'a', plans: [plan('a'), plan('b')] }));
+  storage.setItem(STORAGE_KEY, JSON.stringify({ cur: 'a', plans: [plan('a'), plan('b')] }));
   const planner = newPlanner({}, storage);
   buildView(planner);
   planner.openPlan('b');
   buildView(planner);
   planner.flush();
-  const [a, b] = planner.store.load().plans.map((p) => p.nodes!);
+  const [a, b] = planner.store.load().plans.map((p) => p.nodes);
   expect([a.length > 0, b.length > 0]).toEqual([true, true]);
   expect(a.filter((i) => b.includes(i))).toEqual([]);
 });
 
-const FRAMES = { id: 'x', name: 'Frames', goals: [goal('reinforcedironplate', 10)], bring: { ironplate: 'y' } };
+const FRAMES = {
+  id: 'x',
+  name: 'Frames',
+  goals: [goal('reinforcedironplate', 10)],
+  bring: { ironplate: [{ from: 'y' }] },
+};
 const PLATES = { id: 'y', name: 'Plates', goals: [goal('ironplate', 50)], site: at(1000, 0) };
 
 test('connected factories show their distance and what is short, on both ends', () => {
@@ -91,11 +168,15 @@ test('connected factories show their distance and what is short, on both ends', 
 });
 
 test('a deleted supplier leaves a note', () => {
-  const planner = plannerWith({ ...FRAMES, bring: { ironplate: 'y', screws: 'z' }, site: at(0, 0) }, PLATES, {
-    id: 'z',
-    name: 'Screws',
-    goals: [goal('screws', 500)],
-  });
+  const planner = plannerWith(
+    { ...FRAMES, bring: { ironplate: [{ from: 'y' }], screws: [{ from: 'z' }] }, site: at(0, 0) },
+    PLATES,
+    {
+      id: 'z',
+      name: 'Screws',
+      goals: [goal('screws', 500)],
+    },
+  );
   const data = planner.store.load();
   planner.write({ ...data, plans: data.plans.slice(0, 2) });
   expect(mapOf(planner).panel.trades.map((t) => t.text)).toEqual(['from Plates', 'from one that is gone']);
@@ -150,6 +231,18 @@ test('too few nodes chosen by hand are named on the flowchart, with a way to the
   expect(planner.state.tab).toBe('map');
 });
 
+test('the name of the factory never hides behind its own nodes, also when the map is drawn again', () => {
+  const [near, ...rest] = nodesOf('ironore', 40);
+  const plans = [near, ...rest].map(({ x, y }) =>
+    newPlanner({ goals: [goal('ironingot', 600)], site: at(x, y), width: 1440, height: 900 }),
+  );
+  plans.forEach((planner) => {
+    const mine = () => mapOf(planner).pins.find((p) => p.isMine)!.isBare;
+    const first = mine();
+    expect([mine(), mine()]).toEqual([first, first]);
+  });
+});
+
 test('a run of arrow keys moves the factory in one step to undo', () => {
   const planner = newPlanner({ goals: [goal('ironingot', 60)], site: at(1500, -400), width: 1440, height: 900 });
   // In sight at half size, near the right edge.
@@ -187,6 +280,27 @@ test('faster miners give more per node, need fewer nodes, and can be undone', ()
   planner.undo();
   mapOf(planner);
   expect([planner.state.minerSpeed, planner.state.nodes.length]).toEqual([1, length]);
+});
+
+test('"Make the most" is done once the plan makes as much as rounding allows', () => {
+  const planner = withNodes(60, 1);
+  const makeMost = () => mapOf(planner).panel.nodeActions!.makeMost;
+  planner.change({ goals: [goal('motor', 1)] });
+  planner.change({
+    goals: [goal('motor', 1)],
+    nodes: ['ironore', 'copperore', 'coal'].map((id) => nodesOf(id, 1)[0].index),
+  });
+  makeMost()!();
+  buildView(planner).limits!.apply();
+  expect(makeMost()).toBeNull();
+});
+
+test('"Make the most" is done once the smallest product is rounded, whatever the others could still give', () => {
+  const planner = withNodes(60, 1);
+  planner.change({ goals: [goal('screws', 300), goal('ironrod', 100)], nodes: [209], minerSpeed: 2.5 });
+  mapOf(planner).panel.nodeActions!.makeMost!();
+  buildView(planner).limits!.apply();
+  expect(mapOf(planner).panel.nodeActions!.makeMost).toBeNull();
 });
 
 test('"Make the most" counts what faster miners give', () => {

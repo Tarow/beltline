@@ -1,11 +1,10 @@
 // @vitest-environment node
-import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { Doc } from 'yjs';
 import { whereDragged } from '../../src/view/people';
 import { expect, test, vi } from 'vitest';
 import { People, readColleague } from '../../src/sync/People';
-import { person, soon, startServer, server, together } from './people';
+import { person, roomOf, soon, startServer, server, together } from './people';
 
 test('everyone sees who is here, and where', async () => {
   const { ada, ben, id } = await together();
@@ -43,7 +42,7 @@ test('someone with two tabs is one person, and nobody is a friend of their own',
   tab.planner.openPlan(id);
   await soon(() => expect(tab.sharing.open?.connection).toBe('online'));
   await soon(() => expect(ada.sharing.people).toHaveLength(1));
-  expect(ben.sharing.people).toHaveLength(1);
+  await soon(() => expect(ben.sharing.people).toHaveLength(1));
 });
 test('everyone has another color', async () => {
   const { ada, ben } = await together();
@@ -75,8 +74,7 @@ test('whoever deleted something is named', async () => {
 test('someone who was only gone themselves sees the others at once', async () => {
   const { ada, ben } = await together();
   await soon(() => [ada, ben].forEach((p) => expect(p.sharing.people).toHaveLength(1)));
-  const { room } = ben.sharing as unknown as { room: { provider: HocuspocusProvider } };
-  const socket = room.provider.configuration.websocketProvider;
+  const socket = roomOf(ben)['provider'].configuration.websocketProvider;
   socket.disconnect();
   await soon(() => [ada, ben].forEach((p) => expect(p.sharing.people).toEqual([])));
   await socket.connect();
@@ -91,10 +89,12 @@ test('a dropped factory stays where it is for the others', async () => {
   ada.addPlan('Other');
   await soon(() => expect(ada.planner.network.find(id)?.at?.x).toBe(1000));
   const seen: number[] = [];
-  const watch = setInterval(() => {
+  const look = () => {
     const [shown] = whereDragged(ada.planner, [ada.planner.network.find(id)!]);
     if (shown.at && seen.at(-1) !== shown.at.x) seen.push(shown.at.x);
-  }, 5);
+  };
+  look();
+  const watch = setInterval(look, 5);
   const finish = ben.planner.beginDrag();
   Object.assign(ben.planner.map, { isDragging: true, cancelDrag: () => {} });
   ben.planner.setState({ site: { x: 900, y: 1900, auto: true } });
@@ -111,9 +111,8 @@ test('a dropped factory stays where it is for the others', async () => {
 test('a page in the background is reminded to say that it is still there', async () => {
   const { ada, ben } = await together();
   await soon(() => expect(ada.sharing.people).toHaveLength(1));
-  const { room } = ada.sharing as unknown as { room: { provider: HocuspocusProvider } };
   const heard = vi.fn();
-  room.provider.awareness!.on('update', heard);
+  roomOf(ada)['provider'].awareness!.on('update', heard);
   await server.close();
   await startServer(100);
   await soon(() => expect(ada.sharing.people).toHaveLength(1));

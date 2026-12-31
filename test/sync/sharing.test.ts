@@ -1,13 +1,16 @@
 // @vitest-environment node
 import { expect, test, vi } from 'vitest';
-import { STORAGE_KEY, type StoredData } from '../../src/store/Store';
+import { type Gear, STORAGE_KEY, type StoredData } from '../../src/store/Store';
 import { createContext } from '../../src/view/context';
+import { describeConnection } from '../../src/view/connection';
+import { buildHeader } from '../../src/view/navigation';
+import { buildCompany } from '../../src/view/people';
+import { buildPlans } from '../../src/view/plans';
 import { buildGroup } from '../../src/view/dialogs/group';
-import { gameWith, minerOn, nodesFor, planById, standing } from '../helpers';
-import type { Room } from '../../src/sync/Room';
-import { type Person, person, server, soon, startServer, together } from './people';
-
-const roomOf = (someone: Person) => (someone.sharing as unknown as { room: Room }).room;
+import { NODES } from '../../src/data/world';
+import { gameWith, goal, minerOn, nodesFor, planById, standing } from '../helpers';
+import { FULL_PAUSE_MS, RETRY_MS } from '../../src/sync/Room';
+import { person, roomOf, server, soon, startServer, together } from './people';
 
 test('a friend with the link sees the plans, and both see what the other adds', async () => {
   const { ada, ben } = await together();
@@ -105,6 +108,20 @@ test('sharing moves your plans to the server', async () => {
   expect(stored).toMatchObject({ plans: [], game: null });
 });
 
+test('the list of plans says so when someone is cut off', async () => {
+  const { ada, ben } = await together();
+  ben.planner.setState({ dark: false });
+  const context = () => createContext(ben.planner, ben.planner.derive());
+  const list = () => buildPlans(context());
+  const invites = () => buildHeader(context()).share?.label;
+  expect(list()).toMatchObject({ text: expect.stringMatching(/^Everyone/) as string, isFailing: false });
+  expect(invites()).toBe('Invite');
+  await ada.sharing.renewInvite();
+  await soon(() => expect(ben.sharing.open!.connection).toBe('refused'));
+  expect(list()).toMatchObject({ text: describeConnection(ben.planner)!.text, isFailing: true });
+  expect(invites()).toBeUndefined();
+});
+
 test('a new link locks out whoever only has the old one', async () => {
   const { ada, ben } = await together();
   const { invite } = ada.sharing.open!;
@@ -136,9 +153,12 @@ test('a copy goes next to your own plans', async () => {
   const { ben } = await together();
   await ben.sharing.switchTo(null);
   ben.addPlan('Secret base');
+  const gear: Gear = { belt: 5, pipe: 2, miner: 3, overlap: 1 };
+  ben.planner.setGame(null, {}, gear);
   await ben.sharing.switchTo(ben.sharing.groups[0].id);
   ben.sharing.leave(true);
   expect(ben.plans).toEqual(['Secret base', 'Smelter']);
+  expect(ben.planner.state.gear, 'your own settings stay').toEqual(gear);
 });
 
 test('a plan that a friend deletes while it is open can come back', async () => {
@@ -153,6 +173,63 @@ test('a plan that a friend deletes while it is open can come back', async () => 
   await soon(() => expect(ada.plans).toEqual(['Other', 'Smelter']));
 });
 
+test('a setting changed where all plans are deleted does not bring a plan to everyone', async () => {
+  const { ada, ben, id } = await together();
+  ada.remove(id);
+  await soon(() => expect(ben.plans).toEqual([]));
+  ben.planner.openPage('settings');
+  ben.planner.setState({ gear: { ...ben.planner.state.gear, belt: 3 } });
+  ben.planner.flush();
+  await soon(() => expect(ada.planner.state.gear.belt).toBe(3));
+  expect(ada.plans).toEqual([]);
+});
+
+test('another tab says where the plans are once they are shared', async () => {
+  const ada = await person('Ada');
+  const id = ada.addPlan('Smelter');
+  const tab = await ada.openTab();
+  const atList = await ada.openTab();
+  const atLink = await ada.openTab();
+  tab.planner.openPlan(id);
+  atList.planner.openPage('plans');
+  atLink.planner.visit({ name: 'From a link', goals: [goal('motor', 1)] });
+  await ada.share('Our server');
+  for (const { planner } of [tab, atList]) {
+    planner.followStore();
+    expect(planner.state.toast?.text).toBe('Your plans are shared now, as Our server.');
+  }
+  atLink.planner.followStore();
+  atLink.planner.leave();
+  expect(atLink.planner.state.toast?.text, 'once the link is closed').toBe('Your plans are shared now, as Our server.');
+});
+
+test('a plan that is deleted while another tab is in the group of a friend was not shared', async () => {
+  const { ben } = await together();
+  const group = ben.sharing.groups[0].id;
+  await ben.sharing.switchTo(null);
+  const id = ben.addPlan('Private');
+  const [one, two] = [await ben.openTab(), await ben.openTab()];
+  await ben.sharing.switchTo(group);
+  one.remove(id);
+  two.planner.followStore();
+  expect(two.planner.state.toast?.text).toBe('Private was deleted in another tab.');
+});
+
+test('when a group can’t be deleted, only the copy goes again', async () => {
+  const { ada } = await together();
+  const tab = await ada.openTab();
+  await tab.sharing.switchTo(null);
+  tab.addPlan('Before');
+  await server.close();
+  const deleting = ada.sharing.destroy(true);
+  tab.planner.followStore();
+  tab.addPlan('Meanwhile');
+  await expect(deleting).rejects.toThrow();
+  tab.planner.followStore();
+  expect(tab.plans).toEqual(['Before', 'Meanwhile']);
+  await startServer();
+});
+
 test('a wrong password says so, and leaves everything as it is', async () => {
   const ada = await person('Ada');
   ada.addPlan('Smelter');
@@ -163,7 +240,7 @@ test('a wrong password says so, and leaves everything as it is', async () => {
 
 test('a backup file only adds to the shared plans', async () => {
   const { ada, ben } = await together();
-  const file = JSON.stringify({ v: 3, plans: [{ id: 'x', name: 'Old', goals: [{ id: 'motor', text: '5' }] }] });
+  const file = JSON.stringify({ plans: [{ id: 'x', name: 'Old', goals: [{ id: 'motor', text: '5' }] }] });
   await ben.planner.library.openFile(new File([file], 'plans.json'));
   await soon(() => expect(ada.plans).toEqual(['Old', 'Smelter']));
 });
@@ -189,6 +266,29 @@ test('undo leaves the recipes alone that someone else unlocked', async () => {
   await unlock('Iron Wire');
   undoImport();
   expect(ada.planner.store.load().owned).toEqual({ 'Cast Screws': 1, 'Iron Wire': 1 });
+});
+
+test('undo still works after a look at the list when a friend made room for nearer nodes', async () => {
+  const { ada, ben, id } = await together();
+  const { x, y } = NODES[nodesFor('copperore', 1)[0]];
+  const site = { x, y, auto: true };
+  ada.planner.openPlan(id);
+  const first = ben.addPlan('First');
+  ben.planner.change({ goals: [goal('cable', 3000)], site });
+  ben.planner.derive();
+  ben.planner.flush();
+  await soon(() => expect(planById(ada.planner, first)?.site).toBeTruthy());
+  ada.planner.change({ site, goals: [goal('cable', 100)] });
+  ada.planner.derive();
+  ada.planner.flush();
+  const { nodes } = ada.planner.state;
+  ben.remove(first);
+  await soon(() => expect(ada.plans).toEqual(['Smelter']));
+  ada.planner.derive();
+  expect(ada.planner.state.nodes).not.toEqual(nodes);
+  ada.planner.openPage('plans');
+  ada.planner.openPlan(id);
+  expect(ada.planner.canUndo).toBe(true);
 });
 
 test('a backup file keeps the plans it had when they are shared, and the dialog says that it stops there', async () => {
@@ -227,7 +327,7 @@ test('a backup file goes back to your own plans, and not to a group', async () =
   const { ada, ben } = await together();
   const plans = [{ id: 'own', name: 'Private', goals: [{ id: 'wire', text: '1' }] }];
   const { restore } = ben.planner.backup as unknown as { restore: (file: File) => Promise<boolean | null> };
-  expect(await restore(new File([JSON.stringify({ v: 3, plans })], 'my.json'))).toBe(true);
+  expect(await restore(new File([JSON.stringify({ plans })], 'my.json'))).toBe(true);
   expect(ben.sharing.open).toBeNull();
   expect(ben.plans).toEqual(['Private']);
   expect(ada.plans).toEqual(['Smelter']);
@@ -270,19 +370,19 @@ test('a new link ends the wait for room, so it does not break the new connection
   const reconnect = vi.spyOn(roomOf(ada), 'reconnect');
   roomOf(ada).reconnect();
   await soon(() => expect(ada.sharing.open?.connection).toBe('online'));
-  await new Promise((resolve) => setTimeout(resolve, 3500));
+  await new Promise((resolve) => setTimeout(resolve, RETRY_MS + 500));
   expect(reconnect).toHaveBeenCalledTimes(1);
 }, 15_000);
 
 test('whoever did not fit goes on after someone else has made room', async () => {
   const wait = setTimeout;
   vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) =>
-    wait(run, ms === 60_000 ? 500 : ms)) as typeof setTimeout);
+    wait(run, ms === FULL_PAUSE_MS ? 500 : ms)) as typeof setTimeout);
   await server.close();
-  await startServer(undefined, 30_000);
+  await startServer(undefined, 45_000);
   const { ada, ben } = await together();
   const large = (length: number) => gameWith([standing('a', 'A')], { tracks: [Array.from({ length }, (_, i) => i)] });
-  ada.planner.setGame(large(3000));
+  ada.planner.setGame(large(6000));
   await soon(() => expect(ben.planner.state.game).not.toBeNull());
   for (let i = 0; i < 60; i++) ben.addPlan(`Plan ${i}`);
   await soon(() => expect(ben.sharing.open?.connection).toBe('full'));
@@ -291,3 +391,19 @@ test('whoever did not fit goes on after someone else has made room', async () =>
   await vi.waitFor(() => expect(ben.plans).toContain('Refinery'), { timeout: 9000 });
   await soon(() => expect(ada.plans).toHaveLength(62));
 }, 15_000);
+
+test('at the list of plans, "Invite" is enough as long as nobody else is there', async () => {
+  const ada = await person('Ada');
+  const id = ada.addPlan('Smelter');
+  await ada.share('Our server');
+  ada.planner.setState({ dark: false });
+  const hasButton = () => buildCompany(createContext(ada.planner, ada.planner.derive()))!.hasButton;
+  ada.planner.openPage('plans');
+  expect(hasButton()).toBe(false);
+  ada.planner.openPlan(id);
+  expect(hasButton()).toBe(true);
+  ada.planner.openPage('plans');
+  const ben = await person('Ben');
+  await ben.join(ada.sharing.open!.invite);
+  await soon(() => expect(hasButton()).toBe(true));
+});

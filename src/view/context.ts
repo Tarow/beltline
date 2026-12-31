@@ -95,7 +95,17 @@ export const shortageText = (ctx: ViewContext, id: ItemId) => {
   const short = ctx.supplies[id]?.short || overLimit(ctx, id);
   return short ? `${formatAmount(short)} short` : '';
 };
-export const originText = (ctx: ViewContext, id: ItemId) => sourceLabel(id, ctx.imports);
+/** "From Steel works", or where else it comes from. */
+export const originText = (ctx: ViewContext, id: ItemId) => {
+  const node = ctx.nodes[id];
+  if (ctx.supplies[id]) return `From ${ctx.supplies[id].name}`;
+  return sourceLabel(id, node.brought > TINY && (!!node.made || !isPartlyIn(ctx, node)));
+};
+/** How much is made or mined here, or comes in if nothing is. By-products from other steps aren't part of it. */
+export const ownRate = (node: PlanNode) => (node.rate > TINY ? node.rate : node.brought);
+/** Whether some of it comes in, and the rest is made or mined here. */
+export const isPartlyIn = ({ imports }: ViewContext, node: PlanNode) =>
+  node.brought > TINY && node.rate > TINY && !isBroughtIn(imports, node.id);
 
 /** How many belts or pipes of the best kind the player has it takes, if one isn't enough. */
 export const lanesText = ({ state: { gear } }: Pick<ViewContext, 'state'>, id: ItemId, rate: number) => {

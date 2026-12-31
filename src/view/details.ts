@@ -1,14 +1,35 @@
 import { beltColor } from '../chart/colors';
-import { DEFAULT_RECIPE, isRaw, itemIcon, machineIcon, RECIPES_BY_ITEM, sourceLabel } from '../core/catalog';
-import { ceilHundredths, formatAmount, nounFor } from '../core/format';
+import {
+  DEFAULT_RECIPE,
+  isLocked,
+  isRaw,
+  itemIcon,
+  lockedIn,
+  machineIcon,
+  RECIPES_BY_ITEM,
+  sourceLabel,
+} from '../core/catalog';
+import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
+import { paceWith, swappedIn } from '../plan/recipesFor';
 import type { ItemId, PlanNode, Rates, Recipe } from '../types';
 import { NOTICEABLE } from '../game/flows';
-import { isPlain, label, lanesText, machinesText, percent, RATE_COLOR, type ViewContext } from './context';
+import {
+  isPartlyIn,
+  isPlain,
+  label,
+  lanesText,
+  machinesText,
+  percent,
+  originText,
+  ownRate,
+  RATE_COLOR,
+  type ViewContext,
+} from './context';
 import { generatorsFor } from './fuel';
 import { minedText } from './mining';
 import { buildSuppliers, visitFactory } from './suppliers';
-import { isBuilt, standing, stepText, toggleBuilt } from './progress';
+import { isBuilt, stepOf, stepText, toggleBuilt, type Step } from './progress';
 
 const barWidth = (part: number, whole: number) => Math.max(3, Math.round((part / whole) * 100));
 
@@ -17,8 +38,10 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
   const { planner, state, nodes } = ctx;
   const node = nodes[id];
   const { made } = node;
-  const isMainSource = node.rate > TINY;
-  const total = node.want + node.spare;
+  const own = ownRate(node);
+  const isMainSource = own > TINY;
+  const isPart = isPartlyIn(ctx, node);
+  const need = Math.max(0, node.want - node.from.reduce((sum, { q }) => sum + q, 0));
   const goTo = (item: ItemId) => () => {
     planner.setState({ open: item, hover: null });
     planner.focus.rescue();
@@ -26,14 +49,16 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
 
   const describeSource = () => {
     const supply = planner.network.supply(id);
-    if (node.made && node.brought > TINY) return `a minute, and ${formatAmount(node.brought)} brought in`;
+    if (isPart) return `a minute, and ${formatAmount(node.brought)} brought in`;
     if (supply) return `a minute, from ${supply.name}`;
     if (made) return 'a minute';
-    return isMainSource ? `a minute, ${sourceLabel(id, ctx.imports).toLowerCase()}` : 'a minute, all from other steps';
+    return isMainSource ? `a minute, ${originText(ctx, id).toLowerCase()}` : 'a minute, all from other steps';
   };
-  const builtText = () => {
-    if (isBuilt(ctx, node)) return 'Built';
-    return standing(ctx, node).machines ? `${stepText(ctx, node)}, mark as done` : 'Mark as built';
+  const step = stepOf(node);
+  const builtText = (step: Step) => {
+    if (isBuilt(ctx, step)) return 'Built';
+    const left = stepText(ctx, step, '');
+    return left ? `${left}, mark as done` : 'Mark as built';
   };
   // Raw materials are dug up for the plan itself, unless a factory in the save has some to spare.
   const canCome = isRaw(id) ? planner.supply.candidates(id).some((f) => f.running) : !!RECIPES_BY_ITEM[id];
@@ -42,7 +67,7 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
 
   return {
     ...label(id),
-    rate: formatAmount(isMainSource ? node.rate : total),
+    rate: formatAmount(isMainSource ? own : node.want + node.spare),
     source: describeSource(),
     supplier: canBring
       ? {
@@ -54,19 +79,18 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     suppliers: state.bring[id] ? buildSuppliers(ctx, id, node.brought) : null,
     portion: state.bring[id]
       ? {
-          text: state.typing?.field === `bring:${id}` ? state.typing.text : formatAmount(state.partly[id] ?? node.want),
-          note: made
+          text: state.typing?.field === `bring:${id}` ? state.typing.text : formatAmount(state.partly[id] ?? need),
+          note: isPart
             ? `The other ${formatAmount(node.rate)} are made here`
             : 'All of it. Bring in less to make the rest here.',
           type: (text: string) => planner.supply.typePortion(id, text),
-          commit: () => planner.supply.commitPortion(id, node.want),
+          commit: () => planner.supply.commitPortion(id, need),
         }
       : null,
     machines: buildMachines(ctx, node, recipes.length > 1),
     generators: generatorsFor(ctx, id),
     recipes,
-    recipeTitle:
-      recipes.length > 1 ? `${recipes.length} ${isRaw(id) ? 'ways to get it' : 'recipes'}` : 'Only one recipe exists',
+    recipeTitle: isRaw(id) ? `${recipes.length} ways to get it` : countOf(recipes.length, 'recipe'),
     hasRecipes: recipes.length > 1 || !!made,
     byproducts: Object.entries(node.by).map(([k, rate]) => {
       const { spare = 0, want = 0 } = nodes[k] ?? {};
@@ -76,7 +100,11 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
     makers: node.from.map((m) => ({ ...label(m.id), amount: formatAmount(m.q), open: goTo(m.id) })),
     uses: buildUses(ctx, node, goTo),
     customers: buildCustomers(ctx, id),
-    built: made ? { text: builtText(), isOn: isBuilt(ctx, node), toggle: () => toggleBuilt(ctx, id) } : null,
+    built: step && {
+      text: builtText(step),
+      isOn: isBuilt(ctx, step),
+      toggle: () => toggleBuilt(ctx, step),
+    },
   };
 }
 
@@ -92,18 +120,14 @@ function buildUses(ctx: ViewContext, node: PlanNode, goTo: (id: ItemId) => () =>
     share: barWidth(u.rate, want + spare),
     open: goTo(u.id),
   }));
-  if (spare) {
-    const share = barWidth(spare, want + spare);
-    const leftOver = {
-      icon: itemIcon(id),
-      name: 'Left over',
-      amount: formatAmount(spare),
-      lanes: '',
-      color: 'var(--accent)',
-    };
-    rows.push({ ...leftOver, share, open: () => {} });
-  }
   const sum = uses.reduce((a, u) => a + u.rate, 0);
+  const addRest = (name: string, rate: number, color: string) => {
+    if (rate <= NOTICEABLE) return;
+    const share = barWidth(rate, want + spare);
+    rows.push({ icon: itemIcon(id), name, amount: formatAmount(rate), lanes: '', color, share, open: () => {} });
+  };
+  if (rows.length || spare) addRest('Product of this plan', want - sum, beltColor(id));
+  addRest('Left over', spare, 'var(--accent)');
   const lanes = uses.length > 1 && lanesText(ctx, id, sum);
   return { rows, total: lanes ? `${lanes} in total` : '' };
 }
@@ -111,10 +135,9 @@ function buildUses(ctx: ViewContext, node: PlanNode, goTo: (id: ItemId) => () =>
 /** The other plans that take this part from here. */
 function buildCustomers({ planner, state }: ViewContext, id: ItemId) {
   const { network, supply } = planner;
-  const here = state.shared ? undefined : network.find(state.planId);
-  const takers = here ? network.takers(id, here.id) : [];
-  if (!here || !takers.length) return null;
-  const short = network.shortage(here, id);
+  const takers = network.takers(id, state.planId);
+  if (!takers.length) return null;
+  const short = network.flows().shortage(state.planId, id);
   const isShort = short > NOTICEABLE;
   return {
     title: 'Sent to other plans',
@@ -143,7 +166,7 @@ function buildMachines({ planner, state, mining }: ViewContext, { id, made }: Pl
     const mined = mining.items.find((m) => m.id === id);
     return {
       icon: itemIcon(id),
-      title: sourceLabel(id, {}),
+      title: sourceLabel(id),
       clock: mined ? minedText(mined) : 'Nothing to build',
       power: mined && !mined.isEstimate ? `${formatAmount(mined.power)} MW` : '',
       count: null,
@@ -185,19 +208,22 @@ const compare = (difference: number, unit: string, less: string) =>
 function buildRecipe(ctx: ViewContext, { id, made, rate }: PlanNode, recipe: Recipe | null) {
   const { planner, state, targets, recipes, solution } = ctx;
   const isOn = recipe === (made?.recipe ?? null);
-  const pace = { ...state.pace };
-  delete pace[id];
-  const result = isOn ? solution : solve(targets, { ...recipes, [id]: recipe }, ctx.imports, pace, state.speed);
+  const others = { ...recipes, [id]: recipe };
+  const pace = paceWith(others, recipes, state.pace);
+  const result = isOn ? solution : solve(targets, others, ctx.imports, pace, state.speed);
   const machines = result.machines - solution.machines;
   const ore = result.ore - solution.ore;
   const isStuck = result.loops;
-  const isLocked = !!recipe?.alt && !state.owned[recipe.name];
+  const isUnknown = isLocked(recipe, state.owned);
+  const before = lockedIn(solution, state.owned);
+  const needed = lockedIn(result, state.owned).find((k) => k !== id && !before.includes(k));
   // Some parts only have an alternate recipe, and that is used either way.
-  const isExtra = isLocked && recipe !== DEFAULT_RECIPE[id];
+  const isExtra = isUnknown && recipe !== DEFAULT_RECIPE[id];
 
   const describeEffect = () => {
     if (isOn) return 'In use';
     if (isStuck) return 'Loops back on itself here';
+    if (needed) return `Needs the alternate recipe ${result.nodes[needed].made!.recipe.name}`;
     const effects = [
       machines && compare(machines, nounFor(Math.abs(machines), 'machine'), 'fewer'),
       Math.abs(ore) >= 0.5 && compare(Math.round(ore), 'raw', 'less'),
@@ -208,24 +234,23 @@ function buildRecipe(ctx: ViewContext, { id, made, rate }: PlanNode, recipe: Rec
     Object.entries(parts).map(([k, q]) => ({ ...label(k), amount: formatAmount((q * rate) / recipe!.out) }));
 
   return {
-    name: recipe?.name ?? sourceLabel(id, {}),
+    name: recipe?.name ?? sourceLabel(id),
     machine: recipe?.machine ?? '',
     isOn,
     isStuck,
-    isLocked,
+    isLocked: isUnknown,
     isExtra,
-    isBetter: !isOn && !isStuck && machines < 0,
+    isBetter: !isOn && !isStuck && !needed && machines < 0,
     effect: describeEffect(),
     inputs: recipe ? partsOf(recipe.ins) : [],
     byproducts: recipe ? partsOf(recipe.by) : [],
     pick: () => {
       if (isOn || isStuck) return;
-      const rec = { ...recipes, [id]: recipe };
-      if (!recipe) delete rec[id];
-      planner.change({ rec, preset: 'custom', pace });
+      const rec = swappedIn(others);
+      planner.change({ rec, preset: Object.keys(rec).length ? 'custom' : 'standard', pace });
     },
     unlock:
-      isOn && isLocked && !state.shared
+      isOn && recipe && isUnknown && !state.shared
         ? () => {
             planner.change({ owned: { ...state.owned, [recipe.name]: 1 } });
             planner.focus.rescue();

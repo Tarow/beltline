@@ -1,5 +1,5 @@
 import type { Awareness } from 'y-protocols/awareness';
-import type { Colleague, Presence } from '../planner/presence';
+import { MAX_PERSON_NAME, type Colleague, type Presence } from '../planner/presence';
 import type { Point } from '../types';
 import type { Me } from './GroupList';
 
@@ -26,7 +26,7 @@ export function readColleague(state: unknown): Colleague | null {
   if (!isId(s.id)) return null;
   return {
     id: s.id,
-    name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 24) : 'Someone',
+    name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, MAX_PERSON_NAME) : 'Someone',
     color: Number.isInteger(s.color) ? Math.abs(s.color as number) % COLORS : 0,
     isAway: !!s.isAway,
     onMap: !!s.onMap,

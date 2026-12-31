@@ -1,8 +1,10 @@
-import type { ComponentChildren } from 'preact';
 import { useContext, useRef } from 'preact/hooks';
+import { MAX_NAME } from '../../plan/content';
+import { MAX_PERSON_NAME } from '../../planner/presence';
 import type { Part } from '../../view';
 import { PanelContext } from '../PanelContext';
 import { Dialog } from '../ui/Dialog';
+import { Problem } from '../ui/Problem';
 import { Faces } from '../ui/Faces';
 import { onKey, textOf } from '../ui/events';
 
@@ -31,11 +33,11 @@ export function Group({ group }: { group: GroupView }) {
           field={group.me}
           takesFocus
           onEnter={submit}
-          maxLength={24}
+          maxLength={MAX_PERSON_NAME}
         />
         {share && (
           <>
-            <Field label="Name of the group" field={share.name} onEnter={submit} maxLength={60} />
+            <Field label="Name of the group" field={share.name} onEnter={submit} maxLength={MAX_NAME} />
             <Field
               label="Password of the server"
               hint="Only for sharing plans. Whoever runs the server has it."
@@ -102,8 +104,8 @@ function ManageGroup({ manage, group }: { manage: Manage; group: GroupView }) {
             ))}
           </>
         )}
-        <Field label="Your name" field={group.me} maxLength={24} />
-        <Field label="Name of the group" field={manage.name} maxLength={60} />
+        <Field label="Your name" field={group.me} maxLength={MAX_PERSON_NAME} />
+        <Field label="Name of the group" field={manage.name} maxLength={MAX_NAME} />
         <Problem text={group.error} />
         <div class="dialog-acts">
           {manage.renew && (
@@ -151,13 +153,6 @@ function Question({ question, group }: { question: NonNullable<GroupView['questi
     </Dialog>
   );
 }
-
-const Problem = ({ text }: { text: string }): ComponentChildren =>
-  text && (
-    <p role="alert" class="open-error">
-      {text}
-    </p>
-  );
 
 interface FieldProps {
   label: string;

@@ -2,7 +2,7 @@ import { formatMoment } from '../core/format';
 import { mergeContent } from '../store/content';
 import type { GroupContent } from '../store/shared';
 import type { Planner } from './Planner';
-import { SharingError, type Sharing } from './sharing';
+import { describeProblem, type Sharing } from './sharing';
 import type { HistoryView } from './state';
 
 /** What everyone in a group did, and the way back to how the plans were. */
@@ -29,8 +29,7 @@ export class GroupHistory {
       this.patch({ isBusy: false });
       use(answer);
     } catch (problem) {
-      if (!(problem instanceof SharingError)) console.error(problem);
-      const error = problem instanceof SharingError ? problem.message : 'Something went wrong. Try again.';
+      const error = describeProblem(problem);
       if (isWanted()) this.patch({ isBusy: false, error });
     }
   }
@@ -52,16 +51,16 @@ export class GroupHistory {
     );
   }
 
-  /** Makes the plans what they were. Everyone keeps what they have unlocked. */
+  /** Makes the plans what they were. The save and what is unlocked stay as they are. */
   restore() {
     const { planner } = this;
     const { earlier } = planner.state.history;
     if (!earlier) return;
     planner.flush();
     const before = planner.store.load();
-    const put = ({ plans, game }: Pick<GroupContent, 'plans' | 'game'>) => {
+    const put = ({ plans }: Pick<GroupContent, 'plans'>) => {
       planner.flush();
-      planner.store.save({ ...planner.store.load(), plans, game });
+      planner.store.save({ ...planner.store.load(), plans });
       planner.followStore();
     };
     this.sharing.returnTo(earlier.at, () => put(earlier.content));

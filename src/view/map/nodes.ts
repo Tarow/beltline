@@ -4,7 +4,7 @@ import { formatAmount, joinNames } from '../../core/format';
 import type { ItemId } from '../../types';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../../data/buildCosts';
 import { NODES, type ResourceNode } from '../../data/world';
-import { freeAt, nodeOutput } from '../../map/siting';
+import { freeAt, minerAt, nodeOutput } from '../../map/siting';
 import { distance, formatDistance } from '../../map/terrain';
 import type { MapFrame } from '../../planner/MapController';
 import type { ViewContext } from '../context';
@@ -50,7 +50,7 @@ function describeClaim({ state: { miner, minerSpeed }, nodeUse: { claims } }: Vi
   const free = freeAt(n, claims, miner, minerSpeed);
   const names = claim.names.length > 2 ? `${claim.names.length} others` : joinNames(claim.names);
   const left = free ? `${amount(free)} of ${amount(free + claim.used)} a minute left` : 'nothing left';
-  return `${claim.most ? 'mined' : 'planned'} by ${names}, ${left}`;
+  return `${claim.isMined ? 'mined' : 'planned'} by ${names}, ${left}`;
 }
 
 /** The nodes in or near the part that is in sight. */
@@ -98,7 +98,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
         if (!isWanted) return 0.45;
         return isPreview ? 0.4 : 1;
       };
-      const use = claim && (claim.most ? 'mined' : 'planned');
+      const use = claim && (claim.isMined ? 'mined' : 'planned');
       const isInSight = x > (narrow ? 0 : 330) && x < width && y > 0 && y < height;
       return {
         index: n.index,
@@ -132,13 +132,13 @@ export function selectNode({ planner, state, nodeUse }: ViewContext, index: numb
 }
 
 /** A miner has one way out, so a slow belt holds back what it gives. */
-const beltNote = ({ state, mining }: ViewContext, n: ResourceNode) => {
+const beltNote = ({ state, mining, nodeUse }: ViewContext, n: ResourceNode) => {
   const { gear, miner, minerSpeed, nodes } = state;
   const speeds = isFluid(n.item) ? PIPE_SPEEDS : BELT_SPEEDS;
   const have = isFluid(n.item) ? gear.pipe : gear.belt;
-  // A node in use only gives what the plan takes.
+  // A node in use gives what its miner is set to.
   const clock = nodes.includes(n.index) ? mining.items.find((m) => m.id === n.item)?.clock : undefined;
-  const output = nodeOutput(n, miner, clock ?? minerSpeed) - 1e-6;
+  const output = nodeOutput(n, minerAt(n, nodeUse.claims, miner), clock ?? minerSpeed) - 1e-6;
   if (!have || output <= speeds[have - 1]) return '';
   return `, needs a Mk.${speeds.findIndex((s) => s >= output) + 1} ${isFluid(n.item) ? 'pipe' : 'belt'}`;
 };

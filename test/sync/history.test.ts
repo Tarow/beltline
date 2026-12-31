@@ -3,10 +3,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
+import { STORE_DELAY_MS } from '../../server/createServer';
 import { GroupDatabase } from '../../server/GroupDatabase';
 import { formatDay } from '../../src/core/format';
 import { buildHistory, describeEntry } from '../../src/view/dialogs/history';
+import { ALL } from '../../src/store/content';
 import type { LogEntry } from '../../src/store/log';
+import { gameWith } from '../helpers';
 import { createContext } from '../../src/view/context';
 import { soon, together } from './people';
 
@@ -37,12 +40,16 @@ test('the server keeps how the plans were before each hour of work, and fewer of
 });
 
 test('an earlier day can be compared, brought back and undone', async () => {
+  // An hour later has to be the same day.
+  const now = new Date().setHours(12, 0, 0, 0);
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
   const { ada, ben, id } = await together();
   ada.sharing.setMe('Ada');
-  const now = Date.now();
-  await new Promise((resolve) => setTimeout(resolve, 2300));
+  await new Promise((resolve) => setTimeout(resolve, STORE_DELAY_MS + 300));
   // The server only looks at the hour, and this is the next one.
   vi.spyOn(Date, 'now').mockImplementation(() => now + HOUR);
+  ben.planner.flush();
+  ben.planner.write({ ...ben.planner.store.load(), game: gameWith([]) });
   ben.addPlan('Later');
   ben.remove(id);
   await soon(() => expect(ada.plans).toEqual(['Later']));
@@ -66,13 +73,13 @@ test('an earlier day can be compared, brought back and undone', async () => {
   ben.planner.openPage('plans');
   history.restore();
   await soon(() => expect(ben.plans).toEqual(['Smelter']));
+  expect(ben.planner.store.load().game, 'the save stays').toEqual(gameWith([]));
   expect(describeEntry(ben.sharing.log.at(-1)!)).toMatch(/^brought back how the plans were: today, /);
   await soon(() => expect(ben.planner.state.toast?.text).toMatch(/^Ada brought back how the plans were/));
   ben.addPlan('Just now');
   await soon(() => expect(ada.plans).toEqual(['Just now', 'Smelter']));
   ada.planner.state.toast!.action!.run();
   await soon(() => expect(ben.plans, 'without what was done since').toEqual(['Just now', 'Later']));
-  vi.restoreAllMocks();
 }, 20_000);
 
 test('an answer about another day than the one picked is dropped', async () => {
@@ -89,7 +96,6 @@ test('an answer about another day than the one picked is dropped', async () => {
   answer();
   await looking;
   expect(ada.planner.state.history).toMatchObject({ picked: 1000, earlier: null, isBusy: false });
-  vi.restoreAllMocks();
 });
 
 test('only members can see how it was', async () => {
@@ -106,7 +112,6 @@ test('what everyone did, in words', () => {
     by: 'Ada',
     who: 'ada',
     id: 'a',
-    is: 'plan',
     name: 'Smelter',
     what: 'changed',
     fields: [],
@@ -118,11 +123,13 @@ test('what everyone did, in words', () => {
     [{ what: 'restored' }, 'brought Smelter back'],
     [{ fields: ['at'] }, 'moved Smelter'],
     [{ fields: ['name', 'plan'] }, 'changed the name and the recipes of Smelter'],
+    [{ fields: ['goals', 'miner', 'speed'] }, 'changed the products, the miners and the speed of Smelter'],
+    [{ fields: ['have'] }, 'changed the raw materials of Smelter'],
     [{ fields: ['somethingNew'] }, 'changed Smelter'],
-    [{ is: 'all', what: 'added' }, 'shared these plans'],
-    [{ is: 'all', fields: ['save'] }, 'uploaded a save'],
-    [{ is: 'all', fields: ['noSave'] }, 'removed the save'],
-    [{ is: 'all', fields: ['gear', 'recipes'] }, 'changed the best miner, belt and pipe and the unlocked recipes'],
+    [{ id: ALL, what: 'added' }, 'shared these plans'],
+    [{ id: ALL, fields: ['save'] }, 'uploaded a save'],
+    [{ id: ALL, fields: ['noSave'] }, 'removed the save'],
+    [{ id: ALL, fields: ['gear', 'recipes'] }, 'changed the best miner, belt and pipe and the unlocked recipes'],
   ];
   cases.forEach(([patch, text]) => expect(describeEntry(entry(patch))).toBe(text));
   const noon = new Date(2026, 5, 10, 12).getTime();

@@ -1,8 +1,8 @@
 import { buildView } from '../../src/view';
 import { describe, expect, test } from 'vitest';
 import { RECIPE_BY_NAME } from '../../src/core/catalog';
-import { decodePlans, encodePlan } from '../../src/plan/shareCode';
-import { detailsOf, gameWith, goal, newPlanner, plannerWith, shareWithOther, standing } from '../helpers';
+import { decode, encodePlan } from '../../src/plan/shareCode';
+import { decodePlan, detailsOf, gameWith, goal, newPlanner, plannerWith, shareWithOther, standing } from '../helpers';
 
 /** Packs anything the way a link does, also what the planner itself would never write. */
 const pack = async (data: unknown) => {
@@ -55,20 +55,19 @@ describe('a shared plan', () => {
         id: 'x',
         name: 'Frames',
         goals: [goal('reinforcedironplate', 10)],
-        bring: { ironplate: 'y' },
+        bring: { ironplate: [{ from: 'y' }] },
         speed: 2,
         have: { ironore: 90 },
       },
       { id: 'y', name: 'Plates', goals: [goal('ironplate', 50)] },
     );
-    const [alone] = (await decodePlans(await encodePlan(sender.library.portable()))).plans;
+    const alone = await decodePlan(await encodePlan(sender.library.portable()));
     expect(alone).toMatchObject({ bring: { ironplate: true }, speed: 2 });
     expect(alone.have).toBeUndefined();
   });
 
   test('fits in a chat message, even a very large one', async () => {
     const sender = newPlanner({ goals: [goal('ballisticwarpdrive', 1)], preset: 'machines' });
-    buildView(sender).picker?.pickFirst();
     sender.openDialog('book');
     buildView(sender).book!.allOn();
     const { order } = sender.derive().solution;
@@ -81,31 +80,31 @@ describe('damaged and hostile links', () => {
   test.each(['', 'plan=', 'hello there', 'plan=AAAAAAAAAAAA', 'https://example.test/#plan=%%%', 'x'.repeat(70000)])(
     'refuses text %#',
     async (text) => {
-      await expect(decodePlans(text)).rejects.toThrow();
+      await expect(decode(text)).rejects.toThrow();
     },
   );
 
   test('refuses what is packed well but holds no plans', async () => {
-    await expect(decodePlans(await pack('['.repeat(3e6)))).rejects.toThrow();
-    await expect(decodePlans(await pack({ p: 'no' }))).rejects.toThrow();
+    await expect(decode(await pack('['.repeat(3e6)))).rejects.toThrow();
+    await expect(decode(await pack({ p: 'no' }))).rejects.toThrow();
   });
 
   test('stops at a text that unpacks to far too much', async () => {
-    await expect(decodePlans(await pack(`{"p":[${' '.repeat(3e7)}]}`))).rejects.toThrow();
+    await expect(decode(await pack(`{"p":${' '.repeat(3e7)}{}}`))).rejects.toThrow();
   });
 
   test.each([[[['constructor', 5]]], [[['__proto__', 5]]], [[['motor', -1]]], [[[{}, 1]]], [[null]], ['x']])(
-    'drops a plan without a real product: %j',
+    'refuses a plan without a real product: %j',
     async (g) => {
-      expect((await decodePlans(await pack({ v: 1, p: [{ g }] }))).plans).toEqual([]);
+      await expect(decode(await pack({ p: { g } }))).rejects.toThrow();
     },
   );
 
   test('drops every part that makes no sense', async () => {
     const odd =
-      '{"v":1,"p":[{"n":{"a":1},"g":[["motor",1e99],["motor",3]],"r":{"motor":"Concrete","constructor":"x","__proto__":"y","wire":7},"b":["toString",3],"e":{"motor":"9","wire":1e300},"x":{"wire":["a",2],"motor":null},"d":5}]}';
+      '{"p":{"n":{"a":1},"g":[["motor",1e99],["motor",3]],"r":{"motor":"Concrete","constructor":"x","__proto__":"y","wire":7},"b":["toString",3],"e":{"motor":"9","wire":1e300},"x":{"wire":["a",2],"motor":null}}}';
     const planner = newPlanner();
-    planner.visit((await decodePlans(await pack(odd))).plans[0]);
+    planner.visit(await decodePlan(await pack(odd)));
     buildView(planner);
     expect(planner.state).toMatchObject({ goals: [goal('motor', 100000)], title: '' });
     const { rec, bring, pace, pos } = planner.state;

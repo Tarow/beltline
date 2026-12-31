@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { App } from '../../src/components/App';
 import { Planner } from '../../src/planner/Planner';
+import { keepBigPlan } from '../helpers';
 
 let planner: Planner;
 let user: ReturnType<typeof userEvent.setup>;
 beforeEach(() => {
+  keepBigPlan();
   planner = new Planner();
   user = userEvent.setup();
   render(<App planner={planner} />);
@@ -36,6 +38,17 @@ test('the best belt marks links that need more than one', async () => {
   expect(within(screen.getByRole('complementary')).getAllByText(/\d+ belts/).length).toBeGreaterThan(0);
 });
 
+test('the miner picked in a plan counts for that plan too', async () => {
+  await user.click(button(/^What you can build/));
+  const miners = within(screen.getByRole('group', { name: /^Miners/ }));
+  await user.click(miners.getByRole('button', { name: /Mk\.3/ }));
+  expect(miners.getByRole('button', { name: /Mk\.3/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(planner.state).toMatchObject({ miner: 3, gear: { miner: 3 } });
+  await user.click(button('Close'));
+  planner.undo();
+  await expect.poll(() => button(/^What you can build/).textContent).toContain('Miner Mk.2');
+});
+
 test('searching the alternate recipes says what each would save', async () => {
   await user.click(button(/^Alternate recipes/));
   const recipe = (name: RegExp) => screen.getByRole('switch', { name });
@@ -46,11 +59,36 @@ test('searching the alternate recipes says what each would save', async () => {
   );
   expect(screen.getAllByRole('switch')).toHaveLength(2);
   await expect.poll(() => recipe(/^Steel Screws/).textContent).toMatch(/Up to .* fewer machines/);
-  await expect.poll(() => recipe(/^Fused Quickwire/).textContent).toContain('No help for your plans yet');
+  await expect.poll(() => recipe(/^Fused Quickwire/).textContent).toContain('No help for this plan yet');
   await user.click(recipe(/^Steel Screws/));
   expect(planner.state.owned).toHaveProperty('Steel Screws');
   expect(recipe(/^Steel Screws/).textContent).toBe('Steel ScrewsMakes Screws');
-  await expect.poll(() => recipe(/^Fused Quickwire/).textContent).toContain('No help for your plans yet');
+  await expect.poll(() => recipe(/^Fused Quickwire/).textContent).toContain('No help for this plan yet');
+});
+
+test('all on and all off go by the search, and can be taken back', async () => {
+  const [steel, fused, iron] = ['Steel Screws', 'Fused Quickwire', 'Pure Iron Ingot'];
+  planner.setState({ owned: { [steel]: 1, [iron]: 1 } });
+  await user.click(button(/^Alternate recipes/));
+  await user.type(screen.getByRole('textbox', { name: 'Search alternate recipes' }), `${steel}, ${fused}`);
+  const unlocked = () => Object.keys(planner.state.owned).filter((name) => planner.state.owned[name]);
+
+  await user.click(button('All off'));
+  expect(unlocked()).toEqual([iron]);
+  await user.click(button('All on'));
+  expect(unlocked().sort()).toEqual([fused, iron, steel].sort());
+  const dialog = within(screen.getByRole('dialog'));
+  await user.click(dialog.getByRole('button', { name: 'Undo' }));
+  expect(unlocked()).toEqual([iron]);
+  expect(dialog.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+  await user.click(button('All off'));
+  planner.flush();
+  planner.write({ ...planner.store.load(), owned: { ...planner.state.owned, [fused]: 1 } });
+  await user.click(dialog.getByRole('button', { name: 'Undo' }));
+  expect(unlocked().sort(), 'with what someone else has unlocked since').toEqual([fused, iron].sort());
+  planner.undo();
+  expect(unlocked().sort(), 'undo goes to the step before').toEqual([fused, iron, steel].sort());
 });
 
 test('a recipe can be tried without unlocking it for other plans', async () => {

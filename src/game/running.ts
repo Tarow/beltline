@@ -13,7 +13,7 @@ export const addRates = (total: Rates, rates: Rates, factor = 1) => {
   return total;
 };
 
-const minerTier = (machine: string) => (Number(/Mk\.([123])$/.exec(machine)?.[1]) || 1) as MinerTier;
+export const minerTier = (machine: string) => (Number(/Mk\.([123])$/.exec(machine)?.[1]) || 1) as MinerTier;
 export const canBeMined = (item: ItemId, machine: string) =>
   item === 'water' ? /^(Water|Resource Well)/.test(machine) : isFluid(item) !== /^Miner/.test(machine);
 

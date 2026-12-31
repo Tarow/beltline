@@ -14,7 +14,7 @@ export const linePath = (a: Point, b: Point) =>
   `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
 
 /** The lines from the nodes in use to their factories. The ones of factory `own` stand out. */
-export const buildOreLines = ({ view }: MapFrame, factories: Factory[], own: string | null, faint = 0.5) => {
+export const buildOreLines = ({ view }: MapFrame, factories: Factory[], own: string | null, faint: number) => {
   const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
   return factories.flatMap(({ id, at, nodes }) =>
     at
@@ -29,7 +29,7 @@ export const buildOreLines = ({ view }: MapFrame, factories: Factory[], own: str
 };
 
 /** The lines between factories that trade parts. The ones of factory `own` stand out. */
-export function buildRoads({ view, isClear }: MapFrame, links: Link[], own: string | null) {
+export function buildRoads({ view, isClear }: MapFrame, links: Link[], own: string) {
   const toMap = (p: Point) => ({ x: p.x * view.k, y: p.y * view.k });
   return links.flatMap(({ from, to, item }) => {
     if (!from.at || !to.at) return [];

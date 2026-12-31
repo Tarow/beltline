@@ -1,4 +1,5 @@
 import { hasKey, RECIPE_BY_NAME } from '../core/catalog';
+import { isPlain, type Plain } from '../core/plain';
 import { MAX_CLOCK } from '../core/solver';
 import { MINING_POWER } from '../data/buildCosts';
 import { GENERATORS } from '../data/generators';
@@ -17,9 +18,7 @@ const MAX_POINTS = 1000;
 const ENDS: unknown[] = ['sink', 'elevator', 'depot', 'storage'] satisfies End[];
 const MARK = /^-?\d{1,5},-?\d{1,5},-?\d{1,5}$/;
 
-type Unchecked = Record<string, unknown>;
-const isRecord = (v: unknown): v is Unchecked => !!v && typeof v === 'object' && !Array.isArray(v);
-const listOf = (v: unknown): Unchecked[] => (Array.isArray(v) ? v.slice(0, MAX_LIST).filter(isRecord) : []);
+const listOf = (v: unknown): Plain[] => (Array.isArray(v) ? v.slice(0, MAX_LIST).filter(isPlain) : []);
 const isId = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_ID && v !== '__proto__';
 const isItem = (v: unknown): v is ItemId => typeof v === 'string' && hasKey(ITEMS, v);
@@ -32,18 +31,18 @@ const cleanPlace = (v: unknown): Point | null => {
 };
 
 /** What all groups of machines have. Null if it makes no sense. */
-function cleanGroup({ count, clock, uptime }: Unchecked) {
+function cleanGroup({ count, clock, uptime }: Plain) {
   if (!Number.isInteger(count) || !isWithin(count, 1, MAX_COUNT)) return null;
   if (!isWithin(clock, 0, MAX_CLOCK) || !clock) return null;
   return { count, clock, ...(isWithin(uptime, 0, 1) ? { uptime } : {}) };
 }
-const cleanMachines = (record: Unchecked): MachineGroup[] => {
+const cleanMachines = (record: Plain): MachineGroup[] => {
   const { recipe, boost } = record;
   const group = cleanGroup(record);
   if (!group || typeof recipe !== 'string' || !hasKey(RECIPE_BY_NAME, recipe)) return [];
   return [{ recipe, ...group, ...(isWithin(boost, 1, 2) ? { boost } : {}) }];
 };
-const cleanMiners = (record: Unchecked): MinerGroup[] => {
+const cleanMiners = (record: Plain): MinerGroup[] => {
   const { item, machine, node } = record;
   const group = cleanGroup(record);
   if (!group || !isItem(item) || typeof machine !== 'string') return [];
@@ -51,7 +50,7 @@ const cleanMiners = (record: Unchecked): MinerGroup[] => {
   const [known] = cleanNodes([node]);
   return [{ item, machine, ...group, ...(known === undefined ? {} : { node: known }) }];
 };
-const cleanGenerators = (record: Unchecked): GeneratorGroup[] => {
+const cleanGenerators = (record: Plain): GeneratorGroup[] => {
   const { machine, fuel } = record;
   const group = cleanGroup(record);
   if (!group || typeof machine !== 'string' || !hasKey(GENERATORS, machine)) return [];
@@ -59,12 +58,12 @@ const cleanGenerators = (record: Unchecked): GeneratorGroup[] => {
   if (!fuels.length) return [{ machine, ...group }];
   return isItem(fuel) && fuels.includes(fuel) ? [{ machine, fuel, ...group }] : [];
 };
-const cleanEnds = ({ item, to }: Unchecked): Delivery[] =>
+const cleanEnds = ({ item, to }: Plain): Delivery[] =>
   isItem(item) && ENDS.includes(to) ? [{ item, to: to as End }] : [];
 
-function cleanFactory({ id, name, at, running, ends, marks }: Unchecked): GameFactory[] {
+function cleanFactory({ id, name, at, running, ends, marks }: Plain): GameFactory[] {
   const place = cleanPlace(at);
-  if (!isId(id) || !place || !isRecord(running)) return [];
+  if (!isId(id) || !place || !isPlain(running)) return [];
   return [
     {
       id,
@@ -90,7 +89,7 @@ const isTrack = (t: unknown): t is number[] =>
 
 /** Reads a game from storage, a file or someone else, and skips what makes no sense. Null if it isn't one at all. */
 export function cleanGame(data: unknown): Game | null {
-  if (!isRecord(data) || !Array.isArray(data.factories)) return null;
+  if (!isPlain(data) || !Array.isArray(data.factories)) return null;
   const factories = listOf(data.factories).flatMap(cleanFactory);
   const ids = new Set(factories.map((f) => f.id));
   return {

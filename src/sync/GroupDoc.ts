@@ -2,7 +2,7 @@ import * as Y from 'yjs';
 import { cleanUnlocked } from '../core/catalog';
 import { cleanGame } from '../game/clean';
 import type { Game } from '../game/types';
-import { cleanName, isUsablePlan, packPlan, unpackPlan, type SavedPlan } from '../plan/content';
+import { cleanName, cleanPlan, isUsablePlan } from '../plan/content';
 import {
   ALL,
   contentChanges,
@@ -119,7 +119,9 @@ export class GroupDoc implements SharedPlans {
   private readContent(): Content {
     const { order, game: rawGame } = (this.raw.info[ALL] ?? {}) as { order?: unknown; game?: unknown };
     const content = fromSections({
-      plans: Object.fromEntries(Object.entries(this.raw.plans).flatMap(([id, raw]) => cleanPlan(id, raw))),
+      plans: Object.fromEntries(
+        Object.entries(this.raw.plans).flatMap(([id, raw]) => (isUsablePlan(raw) ? [[id, cleanPlan(id, raw)]] : [])),
+      ),
       info: {
         [ALL]: {
           order: Array.isArray(order) ? order.filter((id) => typeof id === 'string') : [],
@@ -166,12 +168,6 @@ export class GroupDoc implements SharedPlans {
     this.last = this.known = next;
   }
 }
-
-/** Nothing if it makes no sense. */
-const cleanPlan = (id: string, raw: object): [string, SavedPlan][] =>
-  isUsablePlan(raw)
-    ? [[id, { id, name: cleanName((raw as { name?: unknown }).name), ...packPlan(unpackPlan(raw)) }]]
-    : [];
 
 const recordOf = (fields: Fields): YRecord => new Y.Map([...fields]);
 

@@ -22,8 +22,7 @@ export function buildShare({ planner, state }: ViewContext) {
     copyLabel: isLink ? 'Copy link' : 'Copy text',
     /** @param field shows the code. Older browsers copy from there. */
     copy: async (field: HTMLInputElement | null) => {
-      const isCopied = await copyText(code, field);
-      planner.setState({ shareNote: isCopied ? 'Copied.' : 'Press Ctrl+C or Cmd+C to copy the selected text.' });
+      planner.setState({ shareNote: await copyText(code, field) });
     },
     send: canSend
       ? () => {
@@ -34,20 +33,22 @@ export function buildShare({ planner, state }: ViewContext) {
   };
 }
 
+/** @returns what to say about it */
 export async function copyText(text: string, field: HTMLInputElement | null) {
+  const copied = 'Copied.';
   try {
     await navigator.clipboard.writeText(text);
-    return true;
+    return copied;
   } catch {
     // Not allowed inside another page. The old way still can be.
-    if (!field) return false;
-    field.focus();
-    field.select();
+    field?.focus();
+    field?.select();
     try {
-      return document.execCommand('copy');
+      if (field && document.execCommand('copy')) return copied;
     } catch {
-      return false;
+      /* The person can still do it. */
     }
+    return 'Press Ctrl+C or Cmd+C to copy the selected text.';
   }
 }
 

@@ -2,10 +2,12 @@ import { cleanup, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../../src/components/App';
 import { Planner } from '../../src/planner/Planner';
+import { keepBigPlan } from '../helpers';
 
 let planner: Planner;
 beforeEach(() => {
   vi.useFakeTimers();
+  keepBigPlan();
   planner = new Planner();
   render(<App planner={planner} />);
 });

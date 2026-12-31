@@ -141,6 +141,7 @@
 }
 .wide-button {
   min-height: 44px;
+  padding: 10px 14px;
   border-radius: 12px;
   font-weight: 600;
   text-align: center;
@@ -176,12 +177,6 @@
 }
 .option .tick-box {
   flex: none;
-}
-.covered {
-  margin: 0;
-}
-.dialog-page .suppliers {
-  margin-top: 10px;
 }
 .portion {
   display: flex;

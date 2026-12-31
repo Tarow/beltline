@@ -3,7 +3,8 @@ import type { Presence } from '../planner/presence';
 import { SharingError, type OpenGroup, type Sharing } from '../planner/sharing';
 import { mergePlans } from '../plan/mergePlans';
 import type { SharedPlans } from '../store/shared';
-import { cleanGear } from '../store/Store';
+import { mergeGear } from '../store/content';
+import { mergeStored, NO_GEAR } from '../store/Store';
 import { isInvite, readInvite, writeInvite } from './invite';
 import { Room } from './Room';
 import { LIST_KEY, GroupList } from './GroupList';
@@ -64,6 +65,10 @@ export class SyncSharing implements Sharing {
       isOwner: !!this.list.read().owned[id],
       invite: writeInvite(this.server.page, { id, key }),
     };
+  }
+  get sharedElsewhere() {
+    const { open, owned } = this.list.read();
+    return (!this.room && open && owned[open] && this.list.find(open)) || null;
   }
   get myId() {
     return this.list.me.id;
@@ -207,8 +212,8 @@ export class SyncSharing implements Sharing {
     const room = this.newRoom(id);
     const send = () => {
       planner.flush();
-      const { plans, game, owned = {}, gear } = planner.store.own();
-      room.plans.write({ plans, game, owned, gear: cleanGear(gear) });
+      const { plans, game, owned, gear } = planner.store.own();
+      room.plans.write({ plans, game, owned, gear });
     };
     try {
       await room.loadCopy();
@@ -268,7 +273,13 @@ export class SyncSharing implements Sharing {
     const { plans, game, owned, gear } = this.room!.plans.read();
     const kept = before.game ?? game;
     const merged = mergePlans(before.plans, plans, new Set(kept?.factories.map((f) => f.id)));
-    store.saveOwn({ ...before, plans: merged.plans, game: kept, owned: { ...before.owned, ...owned }, gear });
+    store.saveOwn({
+      ...before,
+      plans: merged.plans,
+      game: kept,
+      owned: { ...before.owned, ...owned },
+      gear: mergeGear(NO_GEAR, before.gear, gear),
+    });
     if (!store.failing) return;
     store.saveOwn(before);
     throw new SharingError("A copy doesn't fit into this browser. Save a backup first, under Settings.");
@@ -304,10 +315,13 @@ export class SyncSharing implements Sharing {
     this.planner!.flush();
     const before = this.planner!.store.own();
     if (keepCopy) this.keepCopy();
+    const copied = this.planner!.store.own();
     try {
       await this.server.remove(listed.id, owner);
     } catch (error) {
-      if (keepCopy) this.planner!.store.saveOwn(before);
+      // Another tab may have saved something in the meantime.
+      const { store } = this.planner!;
+      if (keepCopy) store.saveOwn(mergeStored(copied, before, store.own()));
       throw error;
     }
     this.list.disown(listed.id);

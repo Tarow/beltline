@@ -29,7 +29,7 @@ export function buildGroup(ctx: ViewContext) {
     backupNote:
       planner.backup.state.is === 'off'
         ? ''
-        : 'Your automatic backup leaves out shared plans. “Save a backup” under Settings has them too.',
+        : 'Your automatic backup leaves out shared plans. “Save a backup” under Settings saves them while they are open.',
   });
   const manage = (group: NonNullable<typeof open>) => ({
     title: group.name,
@@ -38,10 +38,7 @@ export function buildGroup(ctx: ViewContext) {
     /** Not once it stopped working. */
     invite: group.connection === 'refused' ? null : group.invite,
     /** @param field shows the link. Older browsers copy from there. */
-    copy: async (field: HTMLInputElement | null) =>
-      actions.say(
-        (await copyText(group.invite, field)) ? 'Copied.' : 'Press Ctrl+C or Cmd+C to copy the selected text.',
-      ),
+    copy: async (field: HTMLInputElement | null) => actions.say(await copyText(group.invite, field)),
     note: form.note,
     name: {
       text: form.name ?? group.name,

@@ -6,19 +6,17 @@ interface AmountFieldProps {
   text: string;
   label: string;
   placeholder?: string;
-  /** Not only digits, such as a time. */
-  isText?: boolean;
   onType: (text: string) => void;
   /** When typing is done: on Enter, or when the field loses the focus. */
   onCommit: () => void;
 }
 
-export function AmountField({ text, label, placeholder, isText, onType, onCommit }: AmountFieldProps) {
+export function AmountField({ text, label, placeholder, onType, onCommit }: AmountFieldProps) {
   return (
     <input
       class="amount-field"
       type="text"
-      inputMode={isText ? 'text' : 'decimal'}
+      inputMode="decimal"
       autocomplete="off"
       value={text}
       placeholder={placeholder}
@@ -35,30 +33,23 @@ interface SearchFieldProps {
   label: string;
   placeholder: string;
   onType: (text: string) => void;
-  onEnter?: () => void;
-  inputRef?: Ref<HTMLInputElement>;
 }
 
-export function SearchField({ text, label, placeholder, onType, onEnter, inputRef }: SearchFieldProps) {
+export function SearchField(props: SearchFieldProps) {
   return (
     <label class="search-field">
       <span class="soft">
         <Icon name="search" />
       </span>
-      <TextInput
-        text={text}
-        label={label}
-        placeholder={placeholder}
-        onType={onType}
-        onEnter={onEnter}
-        inputRef={inputRef}
-      />
+      <TextInput {...props} />
     </label>
   );
 }
 
-type TextInputProps = SearchFieldProps &
-  Pick<InputHTMLAttributes<HTMLInputElement>, 'autocomplete' | 'class' | 'onBlur'>;
+interface TextInputProps extends SearchFieldProps, Pick<InputHTMLAttributes<HTMLInputElement>, 'autocomplete'> {
+  onEnter?: () => void;
+  inputRef?: Ref<HTMLInputElement>;
+}
 
 export function TextInput({ text, label, placeholder, onType, onEnter, inputRef, ...rest }: TextInputProps) {
   return (

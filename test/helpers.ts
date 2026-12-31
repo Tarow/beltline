@@ -4,9 +4,10 @@ import { NODES } from '../src/data/world';
 import type { Game, GameFactory, MinerGroup } from '../src/game/types';
 import type { ItemId } from '../src/types';
 import type { SavedPlan, UncheckedPlan } from '../src/plan/content';
-import { encodePlan, decodePlans } from '../src/plan/shareCode';
+import { encodePlan, decode } from '../src/plan/shareCode';
 import { Planner } from '../src/planner/Planner';
 import type { PlannerState } from '../src/planner/state';
+import { STORAGE_KEY } from '../src/store/Store';
 
 /** Browser storage in memory. `limit` is how many characters fit. */
 export class MemoryStorage implements Storage {
@@ -28,17 +29,24 @@ export class MemoryStorage implements Storage {
 
 export const newPlanner = (state: Partial<PlannerState> = {}, storage: Storage | null = null) => {
   const planner = new Planner(() => {}, storage);
-  planner.setState(state);
+  // Someone who has products is looking at their plan.
+  planner.setState({ ...(state.goals ? { page: null } : {}), ...state });
   return planner;
 };
 
 export const goal = (id: ItemId, text: string | number) => ({ id, text: String(text) });
 
+/** A plan with some of everything: 4 Heavy Modular Frames and 10 Motors a minute. */
+export const BIG_PLAN = { goals: [goal('heavymodularframe', 4), goal('motor', 10)] };
+/** Leaves it in this browser, for the next planner that starts. */
+export const keepBigPlan = () =>
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ plans: [{ id: 'big', name: '', ...BIG_PLAN }] }));
+
 /** A planner that holds these plans, with the first one open. */
 export const plannerWith = (...plans: UncheckedPlan[]) => {
   const planner = newPlanner();
-  planner.library.add(plans, undefined);
-  planner.setState({ page: null, note: '' });
+  planner.library.add(plans);
+  planner.openPlan(planner.state.plans[0].id);
   return planner;
 };
 
@@ -68,11 +76,15 @@ export const listOf = (planner: Planner) => {
 export const alertsOf = (planner: Planner) => buildView(planner).setup.alerts;
 export const alertTexts = (planner: Planner) => alertsOf(planner).map((a) => a.text);
 
+export const decodePlan = async (text: string) => {
+  const shared = await decode(text);
+  if (!('plan' in shared)) throw new Error('Not a single plan');
+  return shared.plan;
+};
 /** Sends the plan on screen through a link and opens it in another planner. */
 export const shareWithOther = async (planner: Planner) => {
-  const { plans } = await decodePlans(await encodePlan(planner.library.portable()));
   const other = newPlanner();
-  other.visit(plans[0]);
+  other.visit(await decodePlan(await encodePlan(planner.library.portable())));
   return other;
 };
 

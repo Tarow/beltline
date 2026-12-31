@@ -64,7 +64,9 @@ export function buildHeader(ctx: ViewContext) {
   };
   const share = () => {
     if (!page) return { label: 'Share', run: () => void planner.library.share() };
-    return isList && group ? { label: open ? 'Invite' : 'Plan together', run: () => group.ask() } : null;
+    // Without access there is no link to send.
+    const canInvite = isList && open?.connection !== 'refused';
+    return canInvite && group ? { label: open ? 'Invite' : 'Plan together', run: () => group.ask() } : null;
   };
   /** The button is disabled after the last step. */
   const travel = (go: () => void, other: string) => () => {
@@ -81,14 +83,7 @@ export function buildHeader(ctx: ViewContext) {
       : TABS.map(([planTab, tabName]) => ({
           name: tabName,
           isOn: tab === planTab,
-          go: () =>
-            // On a small screen the open settings would hide what was asked for.
-            planner.setState({
-              tab: planTab,
-              hover: null,
-              setupOpen: false,
-              ...(planTab === 'map' ? { open: null } : {}),
-            }),
+          go: () => planner.showTab(planTab),
         })),
     more: choices && { label: `More for ${name}`, choices },
     hasUndo: !page,

@@ -45,7 +45,7 @@ const plan = (id: string, rate: number, patch: object = {}): UncheckedPlan & { i
 });
 const plannerIn = (game: Game | null, ...plans: object[]) => {
   const storage = new MemoryStorage();
-  storage.setItem(STORAGE_KEY, JSON.stringify({ v: 3, cur: 'a', plans, game }));
+  storage.setItem(STORAGE_KEY, JSON.stringify({ cur: 'a', plans, game }));
   return newPlanner({}, storage);
 };
 const nodesOf = (planner: Planner) => {
@@ -82,6 +82,20 @@ describe('nodes with a miner in the save', () => {
     expect(nodesOf(plannerIn(null, plan('a', 30, at), other(all / 4)))).toContain(first);
   });
 
+  test('are kept for the plan they were built for, however little they give so far', () => {
+    const slow = standing('s', 'Smelter', {
+      at: near(first),
+      running: {
+        groups: [{ recipe: 'Copper Ingot', count: 4, clock: 1 }],
+        mining: [minerOn(first, 0.5)],
+        generators: [],
+      },
+    });
+    const all = nodeOutput(NODES[first], 2);
+    const built = plan('b', all, { site: near(first, false), nodes: [first] });
+    expect(nodesOf(plannerIn(gameWith([slow]), plan('a', 30, { site: near(first) }), built))).not.toContain(first);
+  });
+
   test('plans can be allowed to use the same nodes, but not the ones that are mined', () => {
     const all = nodeOutput(NODES[first], 2);
     const other = plan('b', all, { site: near(first, false), nodes: [first] });
@@ -103,16 +117,16 @@ describe('nodes with a miner in the save', () => {
 test('a plan that is taken off the map gives its nodes back, and undo puts it there again', () => {
   const planner = plannerIn(null, plan('a', 30, { site: near(first, false), nodes: [first] }), plan('b', 30));
   mapOf(planner);
-  mapOf(planner).panel.clearPlace!();
+  mapOf(planner).panel.clearPlace();
   expect(planner.state).toMatchObject({ site: null, nodes: [] });
-  expect(mapOf(planner).panel).toMatchObject({ isLooking: true, clearPlace: null });
+  expect(mapOf(planner).panel).toMatchObject({ isLooking: true });
   planner.flush();
   expect(planById(planner, 'a').site ?? null).toBeNull();
   planner.openPlan('b');
   expect(planner.claims).toEqual({});
   planner.openPlan('a');
   planner.setState({ site: near(first, false), nodes: [first] });
-  mapOf(planner).panel.clearPlace!();
+  mapOf(planner).panel.clearPlace();
   planner.state.toast!.action!.run();
   expect(planner.state).toMatchObject({ site: near(first, false), nodes: [first] });
 });
@@ -168,7 +182,7 @@ describe('factories in the save', () => {
   test('can give a plan what they have left', () => {
     const planner = plannerIn(gameWith([plates]), frames);
     detailsOf(planner, 'ironplate').supplier!.toggle();
-    expect(planner.state.bring.ironplate).toBe('plates');
+    expect(planner.state.bring.ironplate).toEqual([{ from: 'plates' }]);
     const [row] = detailsOf(planner, 'ironplate').suppliers!.options;
     expect(row).toMatchObject({ name: 'Plates', isOn: true });
     expect(row.about).toMatch(/^in your save, 1\.0 km, makes 60/);
@@ -226,10 +240,15 @@ test('unlocking a recipe can still be undone after a save brought others', () =>
   expect(planner.store.load().owned).toEqual({ 'Cast Screws': 1 });
 });
 
-test('opening a backup next to a save adds to what is unlocked and can be built', () => {
+test('opening a backup next to a save adds to what is unlocked and can be built', async () => {
   const planner = newPlanner({}, new MemoryStorage());
   planner.setGame(gameWith([]), { 'Iron Wire': 1 }, { ...planner.state.gear, belt: 5, miner: 3 });
-  planner.library.add([plan('a', 30)], ['Cast Screws'], undefined, { belt: 1, pipe: 1, miner: 1, overlap: 0 });
+  const file = {
+    plans: [plan('a', 30)],
+    owned: { 'Cast Screws': 1 },
+    gear: { belt: 1, pipe: 1, miner: 1, overlap: 0 },
+  };
+  await planner.library.openFile(new File([JSON.stringify(file)], 'plans.json'));
   planner.flush();
   expect(planner.store.load()).toMatchObject({
     owned: { 'Iron Wire': 1, 'Cast Screws': 1 },

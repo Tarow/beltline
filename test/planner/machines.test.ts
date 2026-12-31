@@ -30,7 +30,9 @@ test('a number or speed that someone has picked is shown', () => {
 });
 
 test('what stands already is counted in whole machines', () => {
-  const planner = rods(139.5, { built: { ironrod: { n: 4, m: 'Constructor', s: 0 } } });
+  const planner = rods(139.5, {
+    built: { ironrod: { recipe: 'Iron Rod', machines: [{ machine: 'Constructor', count: 4, shards: 0 }] } },
+  });
   expect(nodeOf(planner, 'ironrod').made!.count).toBe(10);
   expect(stepOf(planner)).toBe('4 of 10 Constructors built');
 });
@@ -59,7 +61,12 @@ test('fuel says how many generators it can power', () => {
 test('fuel that is used up in the plan or taken by another powers nothing', () => {
   const maker = { id: 'maker', name: 'Maker', goals: [goal('turbofuel', 240), goal('packagedturbofuel', 20)] };
   expect(detailsOf(plannerWith(maker), 'turbofuel').generators!.power).toBe('8,000 MW');
-  const taker = { id: 'taker', name: 'Taker', goals: [goal('packagedturbofuel', 60)], bring: { turbofuel: 'maker' } };
+  const taker = {
+    id: 'taker',
+    name: 'Taker',
+    goals: [goal('packagedturbofuel', 60)],
+    bring: { turbofuel: [{ from: 'maker' }] },
+  };
   expect(detailsOf(plannerWith(maker, taker), 'turbofuel').generators).toMatchObject({
     title: 'Powers 24 Fuel-Powered Generators',
     power: '6,000 MW',

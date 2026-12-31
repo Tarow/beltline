@@ -1,9 +1,13 @@
+import { useContext } from 'preact/hooks';
 import type { Part } from '../../view';
+import { PanelContext } from '../PanelContext';
 import { Dialog } from '../ui/Dialog';
+import { Problem } from '../ui/Problem';
 import { TextInput } from '../ui/fields';
 import { FileButton } from '../ui/FileButton';
 
 export function OpenPlan({ openPlan }: { openPlan: Part<'openPlan'> }) {
+  const { focus } = useContext(PanelContext);
   const file = (
     <div class="file-row">
       <span class="soft">
@@ -25,16 +29,13 @@ export function OpenPlan({ openPlan }: { openPlan: Part<'openPlan'> }) {
             autocomplete="off"
             onType={openPlan.type}
             onEnter={openPlan.open}
+            inputRef={focus.inputRef}
           />
           <button type="button" class="primary" onClick={openPlan.open} disabled={!openPlan.text.trim()}>
             Open
           </button>
         </div>
-        {openPlan.error && (
-          <p role="alert" class="open-error">
-            {openPlan.error}
-          </p>
-        )}
+        <Problem text={openPlan.error} />
         {!openPlan.isBackup && file}
       </div>
     </Dialog>

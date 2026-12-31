@@ -1,5 +1,5 @@
-import { hasKey } from '../core/catalog';
-import { formatMoment, MAX_RATE, parseAmount } from '../core/format';
+import { hasKey, itemName } from '../core/catalog';
+import { formatMoment, joinNames, MAX_RATE, MAX_SUPPLY, parseAmount } from '../core/format';
 import { findBestRecipes } from '../core/optimizer';
 import { solve, isBroughtIn } from '../core/solver';
 import { NODES } from '../data/world';
@@ -9,7 +9,9 @@ import { planMining, type Mining } from '../map/mining';
 import { freeAt, type NodeClaims } from '../map/siting';
 import {
   automaticName,
+  cleanName,
   newId,
+  contentOf,
   packPlan,
   toTargets,
   unpackPlan,
@@ -21,13 +23,20 @@ import {
   type UncheckedPlan,
   incomingOf,
 } from '../plan/content';
-import { isUntouched } from '../plan/mergePlans';
-import { decodePlans, LINK_TOKEN } from '../plan/shareCode';
+import { decode, LINK_TOKEN } from '../plan/shareCode';
 import { writeBackup } from '../store/backup';
 import { isSame, mergeGear, mergePlan, mergeUnlocked } from '../store/content';
 import { nameOf, returnedTo } from '../store/log';
 import type { SharedPlans } from '../store/shared';
-import { browserStorage, cleanGear, Store, STORAGE_KEY, type Gear, type StoredData } from '../store/Store';
+import {
+  browserStorage,
+  mergeSettings,
+  Store,
+  STORAGE_KEY,
+  type Gear,
+  type Settings,
+  type StoredData,
+} from '../store/Store';
 import { clearLink, INVITE_TOKEN } from './address';
 import { BackupFile } from './BackupFile';
 import { Cache } from './cache';
@@ -41,14 +50,13 @@ import { RecipeComparison } from './RecipeComparison';
 import { PlanNetwork, type Factory } from './PlanNetwork';
 import { SaveImport } from './SaveImport';
 import { presenceOf } from './presence';
-import type { Sharing } from './sharing';
+import type { Group, Sharing } from './sharing';
 import { Router } from './Router';
 import type { Route } from './routes';
 import { StageController } from './StageController';
 import {
   CLOSED_DIALOG,
-  examplePlan,
-  freshExample,
+  noPlan,
   FRESH_PLAN_VIEW,
   initialState,
   type Dialog,
@@ -107,6 +115,7 @@ function miningFor(plan: PlanContent, solution: Solution, nodes: number[], { nee
     needs,
     nodes: site ? nodes.filter((i) => freeAt(NODES[i], claims, miner, minerSpeed) > 0) : [],
     output,
+    claims,
     miner,
     speed: minerSpeed,
     water: water && !water.made && !isBroughtIn(incomingOf(plan), 'water') ? water.rate : 0,
@@ -137,12 +146,9 @@ export class Planner {
   readonly group: GroupActions | null;
   readonly history: GroupHistory | null;
 
-  /** The state as it was last saved, to tell whether there is anything to save. */
-  private savedAs: string;
-  /** The plan on screen as it was last read or written. Null as long as it was never stored. */
-  private savedPlan: SavedPlan | null;
-  private savedOwned: Unlocked;
-  private savedGear: Gear;
+  /** The plan on screen as it was last read or written, or as it was when it came on screen. */
+  private savedPlan: SavedPlan;
+  private savedSettings: Settings;
   /** How the plan was when a drag began, for undo. */
   private dragStart: { before: HistoryEntry } | null = null;
   private lastNudge: { what: string; planId: string; at: number } | null = null;
@@ -151,6 +157,8 @@ export class Planner {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** The product amount that an unfinished run of typing has already changed. */
   private typedInto: number | null = null;
+  /** The page, or the plan and its tab, that was on screen last. */
+  private viewBefore = '';
   private ignoreClicksUntil = 0;
   private detach: (() => void) | null = null;
   private openedLink = false;
@@ -174,16 +182,14 @@ export class Planner {
       title: plan?.name ?? '',
       plans,
       game,
-      owned: kept.owned ?? start.owned,
-      gear: cleanGear(kept.gear),
-      dark: typeof kept.dark === 'boolean' ? kept.dark : null,
+      owned: kept.owned,
+      gear: kept.gear,
+      dark: kept.dark,
       saveFailing: this.store.failing,
-      page: this.isEmptied ? 'plans' : null,
+      page: plan ? null : 'plans',
     };
-    this.savedPlan = plan ? tidy(plan) : null;
-    this.savedOwned = this.state.owned;
-    this.savedGear = this.state.gear;
-    this.savedAs = this.fingerprint();
+    this.savedPlan = plan ?? this.planNow();
+    this.savedSettings = this.state;
     this.network = new PlanNetwork(() => this.state, this.cache);
     this.router = new Router(this);
     this.stage = new StageController(this);
@@ -193,20 +199,18 @@ export class Planner {
     this.saveImport = new SaveImport(this);
     this.group = sharing && new GroupActions(this, sharing);
     this.history = sharing && new GroupHistory(this, sharing);
-    // The example can be stored before the file is looked up.
     const { isSound } = this.store;
     this.backup = new BackupFile(
       async (readFile) => {
         const own = this.store.own();
-        const isBare = (plans: UncheckedPlan[]) => !plans.length || isUntouched(plans, packPlan(examplePlan()));
-        // Once all plans are shared, the last ones in the file are worth more than none, or than the example.
-        if (isBare(own.plans) && !own.game) {
+        // Once all plans are shared, the last ones in the file are worth more than none.
+        if (!own.plans.length && !own.game) {
           const before = await readFile();
           const { plans = [], game } = (before ? JSON.parse(before) : {}) as {
             plans?: UncheckedPlan[];
             game?: unknown;
           };
-          if (game || !isBare(plans)) return null;
+          if (game || plans.length) return null;
         }
         return writeBackup(own);
       },
@@ -221,12 +225,20 @@ export class Planner {
 
   setState(patch: Partial<PlannerState>) {
     this.state = { ...this.state, ...patch };
+    this.startAtTop();
     this.comparison.follow();
     this.scheduleSave();
     this.onChange();
     this.focus.follow();
     this.announce();
     this.router.sync();
+  }
+  /** On a small screen all views scroll as one, and another one starts at its top. */
+  private startAtTop() {
+    const { page, planId } = this.state;
+    const view = page ?? `${planId} ${this.tab}`;
+    if (view !== this.viewBefore && this.root) this.root.scrollTop = 0;
+    this.viewBefore = view;
   }
   /** Lets the others in a group see where this person is. */
   announce() {
@@ -281,42 +293,7 @@ export class Planner {
   // ---- Changes to the plan, and undo
 
   private snapshot(): Snapshot {
-    const {
-      goals,
-      rec,
-      bring,
-      split,
-      partly,
-      pace,
-      preset,
-      owned,
-      pos,
-      speed,
-      have,
-      built,
-      site,
-      nodes,
-      miner,
-      minerSpeed,
-    } = this.state;
-    return {
-      goals,
-      rec,
-      bring,
-      split,
-      partly,
-      pace,
-      preset,
-      owned,
-      pos,
-      speed,
-      have,
-      built,
-      site,
-      nodes,
-      miner,
-      minerSpeed,
-    };
+    return { ...contentOf(this.state), owned: this.state.owned };
   }
   /**
    * Every change to the plan goes through here, so it can be undone.
@@ -326,19 +303,24 @@ export class Planner {
    */
   change(patch: Partial<PlannerState>, { also, sameStep = false }: { also?: SideEffect; sameStep?: boolean } = {}) {
     this.lastNudge = null;
+    let replaced: ItemId[] = [];
     // A product is made here, so it can't come from another factory as well.
     if (patch.goals) {
       const made = new Set(patch.goals.map((g) => g.id));
       const sources = {
         bring: patch.bring ?? this.state.bring,
-        split: patch.split ?? this.state.split,
         partly: patch.partly ?? this.state.partly,
       };
+      replaced = [...made].filter((id) => sources.bring[id]);
       made.forEach((id) => Object.assign(sources, withSources(sources, id, false)));
       patch = { ...patch, ...sources };
     }
     const past = sameStep ? this.state.past : pushed(this.state.past, { ...this.snapshot(), also });
     this.setState({ ...patch, past, future: [], toast: null });
+    if (replaced.length) {
+      const text = `${joinNames(replaced.map(itemName))} ${replaced.length > 1 ? 'are' : 'is'} made here now and no longer brought in.`;
+      this.say(text, { label: 'Undo', run: () => this.undo() });
+    }
   }
 
   /** Moves something with the arrow keys. A run of key presses is one step to undo. */
@@ -420,7 +402,7 @@ export class Planner {
   }
 
   setAmount(index: number, amount: number) {
-    const text = String(Math.round(amount * 1000) / 1000);
+    const text = String(Math.min(Math.round(amount * 1000) / 1000, MAX_RATE));
     this.change({ goals: this.state.goals.map((g, i) => (i === index ? { ...g, text } : g)), draft: null });
   }
 
@@ -433,7 +415,7 @@ export class Planner {
     if (!typed) return base;
     const limits = { ...base };
     const amount = parseAmount(typed.text);
-    if (amount >= 0) limits[typed.id] = Math.min(amount, 1e6);
+    if (amount >= 0) limits[typed.id] = Math.min(amount, MAX_SUPPLY);
     else if (!typed.text.trim()) delete limits[typed.id];
     return limits;
   }
@@ -449,22 +431,17 @@ export class Planner {
 
   // ---- Saving
 
-  private fingerprint(s: PlannerState = this.state) {
-    // Nodes that follow the pin are worked out again, so they are no reason to save.
-    const plan = [s.planId, s.title, packPlan(s.site?.auto ? { ...s, nodes: [] } : s)];
-    return JSON.stringify([plan, s.owned, s.dark, s.gear]);
-  }
-  /** All plans were deleted. In a browser that never had any, no plan was open last. */
-  get isEmptied() {
-    const { plans, cur } = this.store.load();
-    return !plans.length && !!cur;
+  private get isPlanSaved() {
+    // One from a link is only saved once it is kept.
+    return this.state.shared || isSamePlan(this.planNow(), this.savedPlan);
   }
   private get isSaved() {
-    return this.fingerprint() === this.savedAs;
+    const settings = ({ owned, gear, dark }: Settings) => [owned, gear, dark];
+    return isSame(settings(this.state), settings(this.savedSettings)) && this.isPlanSaved;
   }
 
   private scheduleSave() {
-    if (this.state.shared || this.saveTimer || this.isSaved) return;
+    if (this.saveTimer || this.isSaved) return;
     // Others in a group see a drag anyway, and its end is saved at once.
     if (this.store.shared && this.map.isDragging && this.map.isCarrying) return;
     this.saveTimer = setTimeout(() => this.flush(), SAVE_DELAY_MS);
@@ -474,16 +451,15 @@ export class Planner {
   flush() {
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
-    const { shared, site, planId, nodes } = this.state;
-    if (shared) return;
+    const { site, planId, nodes } = this.state;
     // Other plans keep off the nodes this one uses, so those are stored too, also when nothing else changed.
     const stored = site && this.store.load().plans.find((p) => p.id === planId);
     // In a group only whoever changes something writes them down. Otherwise two people could go on forever.
     // Unless a stored one is used up by someone else, which would go on being said until someone does.
     const nodesMoved =
       !!stored &&
-      JSON.stringify(stored.nodes ?? []) !== JSON.stringify(nodes) &&
-      (!this.store.shared || this.isUsedUp(stored.nodes ?? []));
+      JSON.stringify(stored.nodes) !== JSON.stringify(nodes) &&
+      (!this.store.shared || this.isUsedUp(stored.nodes));
     if (nodesMoved || !this.isSaved) this.save();
   }
   private isUsedUp(nodes: number[]) {
@@ -499,32 +475,34 @@ export class Planner {
   /** Reads what is stored again before writing, so two tabs or two people do not wipe each other's work. */
   save() {
     const data = this.store.load();
-    this.carryUnlocked(this.savedOwned, data.owned ?? {});
-    const owned = mergeUnlocked(this.savedOwned, this.state.owned, data.owned ?? {});
-    const gear = mergeGear(this.savedGear, this.state.gear, cleanGear(data.gear));
-    this.state = { ...this.state, owned, gear };
+    this.takeInSettings(data);
     const stored = data.plans.find((p) => p.id === this.state.planId);
-    if (stored) this.takeIn(tidy(stored));
-    const { dark, planId, page } = this.state;
-    if (page && this.isEmptied) {
-      // Only the settings have changed. The example behind the page isn't one of the plans.
-      this.savedOwned = owned;
-      this.savedGear = gear;
-      this.savedAs = this.fingerprint();
+    if (stored) this.takeIn(stored);
+    const { owned, gear, dark, planId, page, shared } = this.state;
+    if (shared || (page && !stored)) {
+      // Only the settings have changed. What is on screen isn't one of the plans.
+      if (!shared) this.savedPlan = this.planNow();
       this.write({ ...data, owned, dark, gear });
       return;
     }
     const plan = this.planNow();
     this.savedPlan = plan;
-    this.savedAs = this.fingerprint();
     this.write({ ...data, owned, dark, gear, plans: withPlan(data.plans, plan), cur: planId });
   }
 
+  /** Puts what others have set together with what has been set here since. */
+  private takeInSettings(stored: Settings) {
+    const { state } = this;
+    const settings = mergeSettings(this.savedSettings, state, stored);
+    this.savedSettings = stored;
+    this.carryUnlocked(state.owned, settings.owned);
+    this.state = { ...this.state, ...settings };
+  }
   /** Puts what others have changed in the plan on screen into it, and into every step that undo can bring back. */
   private takeIn(stored: SavedPlan) {
     const before = this.savedPlan;
     this.savedPlan = stored;
-    if (!before || isSame(before, stored)) return;
+    if (isSame(before, stored)) return;
     const redo = <T extends PlanContent>(entry: T): T => {
       const plan = mergePlan(before, { id: before.id, name: before.name, ...packPlan(entry) }, stored);
       return { ...entry, ...unpackPlan(plan) };
@@ -554,9 +532,8 @@ export class Planner {
 
   /** Stores everything as it is given. */
   write(data: StoredData) {
+    this.takeInSettings(data);
     this.store.save(data);
-    this.savedOwned = data.owned ?? {};
-    this.savedGear = cleanGear(data.gear);
     this.backup.update();
     this.setState({ plans: data.plans, game: data.game, saveFailing: this.store.failing });
   }
@@ -597,15 +574,14 @@ export class Planner {
     const { site } = this.state;
     if (site) this.state = { ...this.state, ...follow({ site }, this.state.planId) };
     const plan = plans.find((p) => p.id === this.state.planId);
-    if (plan) this.savedPlan = tidy(plan);
-    this.savedAs = this.fingerprint();
+    if (plan) this.savedPlan = plan;
     this.write({ ...data, plans, game, owned, gear });
   }
 
   /** Only works right after a click. */
   startBackup() {
-    // The example isn't stored until someone changes it, and would leave the file empty.
-    if (!this.store.shared && !this.store.own().plans.length && !this.isEmptied) this.save();
+    // Next time, a browser without anything stored would look like one that lost its plans.
+    if (!this.store.isSound) this.save();
     return this.backup.start();
   }
   /** A backup that stopped is easy to miss, so it is said once wherever you are. */
@@ -627,32 +603,31 @@ export class Planner {
 
   // ---- Which plan is on screen
 
-  /** Puts another plan on screen. Save the one before first. */
-  show(plan: SavedPlan) {
+  /** What was going on with the plan before ends here. */
+  private replacePlan(plan: SavedPlan | undefined) {
     this.map.reset();
     this.typedInto = null;
     this.dragStart = null;
-    const { dialog, past, future, planId, shared } = this.state;
-    const content = unpackPlan(plan);
+    const next = (this.savedPlan = plan ?? noPlan());
+    const { id: planId, name: title } = next;
+    const page = plan ? null : 'plans';
+    this.state = { ...this.state, ...FRESH_PLAN_VIEW, ...unpackPlan(next), page, planId, title, shared: false };
+  }
+
+  /** Puts another plan on screen, or the list if there is none. Save the one before first. */
+  show(plan: SavedPlan | undefined) {
+    const { dialog, past, future, shared } = this.state;
     // Coming back from another page, the steps before can still be undone.
-    const isSamePlan =
-      !shared && planId === plan.id && JSON.stringify(packPlan(this.state)) === JSON.stringify(packPlan(content));
-    const next: Partial<PlannerState> = {
-      ...FRESH_PLAN_VIEW,
-      ...content,
-      ...(isSamePlan ? { past, future } : {}),
-      shared: false,
-      planId: plan.id,
-      title: plan.name,
+    const isBack = !!plan && !shared && isSamePlan(this.planNow(), plan);
+    this.replacePlan(plan);
+    this.setState({
+      ...(isBack ? { past, future } : {}),
       dialog: dialog === 'limits' ? null : dialog,
       tab: null,
       setupOpen: false,
-    };
+    });
     const data = this.store.load();
-    this.savedPlan = data.plans.some((p) => p.id === plan.id) ? tidy(plan) : null;
-    this.savedAs = this.fingerprint({ ...this.state, ...next });
-    this.setState(next);
-    this.write({ ...data, cur: this.savedPlan ? plan.id : data.cur });
+    this.write({ ...data, cur: data.plans.find((p) => p.id === plan?.id)?.id ?? data.cur });
     this.focus.rescue('.page-name');
   }
 
@@ -677,12 +652,9 @@ export class Planner {
       ...FRESH_PLAN_VIEW,
       ...CLOSED_DIALOG,
       ...content,
-      // Which of the sender's plans a part comes from means nothing here.
-      bring: Object.fromEntries(Object.keys(content.bring).map((id) => [id, true])),
-      split: {},
       shared: true,
       planId: newId(),
-      title: typeof plan.name === 'string' ? plan.name : '',
+      title: cleanName(plan.name),
     });
   }
   /** Keeps a shared plan as one of your own. */
@@ -693,16 +665,16 @@ export class Planner {
   }
   /** Goes back from a shared plan to your own. */
   leave() {
+    this.flush();
     clearLink();
     this.restoreOwn();
-    if (this.isEmptied) this.openPage('plans');
   }
   private restoreOwn() {
-    const data = this.store.load();
-    this.savedOwned = data.owned ?? {};
-    this.savedGear = cleanGear(data.gear);
-    this.setState({ owned: this.savedOwned, gear: this.savedGear, shared: false });
-    this.show(data.plans.find((p) => p.id === data.cur) ?? data.plans[0] ?? freshExample());
+    const { plans, cur } = this.store.load();
+    const find = (id: string | null) => plans.find((p) => p.id === id);
+    this.show(find(this.savedPlan.id) ?? find(cur) ?? plans[0]);
+    const group = this.movedTo;
+    if (group) this.offerGroup(group);
   }
 
   // ---- Where someone is, for the address
@@ -739,15 +711,11 @@ export class Planner {
   }
   /** Puts a view on screen. Its group has to be open already. */
   goTo(route: Route) {
-    const { page, shared, planId, plans } = this.state;
-    if (route.at === 'plans') {
-      if (page !== 'plans') this.library.open();
-    } else if (route.at === 'settings') {
-      if (page !== 'settings') this.openPage('settings');
-    } else if (route.at === 'missing') this.openPage('missing');
-    else {
-      // The example isn't saved until someone changes it, so it has another id after loading the page again.
-      const isThere = !page && !shared && (planId === route.id || !plans.length);
+    const { page, shared, planId } = this.state;
+    if (route.at !== 'plan') {
+      if (page !== route.at) this.openPage(route.at);
+    } else {
+      const isThere = !page && !shared && planId === route.id;
       if (!isThere && !this.openPlan(route.id)) {
         this.openPage('missing');
         return;
@@ -786,6 +754,10 @@ export class Planner {
   /** Which way of looking at a plan is on screen. */
   get tab(): Tab {
     return this.state.tab ?? (this.isNarrow ? 'list' : 'flow');
+  }
+  showTab(tab: Tab) {
+    // On a small screen the open settings would hide what was asked for.
+    this.setState({ tab, hover: null, setupOpen: false, ...(tab === 'map' ? { open: null } : {}) });
   }
   get isOnMap() {
     return !this.state.page && this.tab === 'map';
@@ -856,10 +828,12 @@ export class Planner {
 
   // ---- The window
 
+  private root: HTMLElement | null = null;
   /** For the element that holds the whole app. */
   readonly rootRef = (root: HTMLElement | null) => {
     this.detach?.();
     this.detach = null;
+    this.root = root;
     this.focus.attach(root);
     if (root) this.detach = this.listen(root);
     else this.flush();
@@ -936,9 +910,9 @@ export class Planner {
     if (!location.hash.includes(LINK_TOKEN)) return;
     const arrive = this.router.hold();
     try {
-      const { plans } = await decodePlans(location.hash);
-      if (!plans.length) throw new Error('No plans in this link');
-      this.visit(plans[0]);
+      const shared = await decode(location.hash);
+      if (!('plan' in shared)) throw new Error('No plan in this link');
+      this.visit(shared.plan);
     } catch {
       clearLink();
       this.setState({
@@ -959,47 +933,36 @@ export class Planner {
   followStore() {
     const data = this.store.load();
     const before = this.state;
-    const { shared, planId, owned, gear, selected } = before;
+    const { shared, planId, selected } = before;
     if (shared) {
       // While a plan from a link is open, the rest waits until it is closed or kept.
       this.setState({ plans: data.plans, game: data.game });
       return;
     }
-    const isUnchanged = this.isSaved;
-    this.carryUnlocked(this.savedOwned, data.owned ?? {});
+    const plan = data.plans.find((p) => p.id === planId);
+    const lost = !plan && this.isPlanSaved && before.plans.some((p) => p.id === planId) ? this.savedPlan : null;
+    this.takeInSettings(data);
     this.state = {
       ...this.state,
       plans: data.plans,
       game: data.game,
-      owned: mergeUnlocked(this.savedOwned, owned, data.owned ?? {}),
-      gear: mergeGear(this.savedGear, gear, cleanGear(data.gear)),
       selected: data.game?.factories.some((f) => f.id === selected) ? selected : null,
     };
-    this.savedOwned = data.owned ?? {};
-    this.savedGear = cleanGear(data.gear);
 
-    const plan = data.plans.find((p) => p.id === planId);
-    const lost = !plan && isUnchanged ? this.savedPlan : null;
     if (plan) {
-      this.takeIn(tidy(plan));
+      this.takeIn(plan);
       Object.assign(this.state, this.followGoals(before.goals));
     }
     // A view that follows the factory would jump whenever someone else moves it.
     if (this.isOnMap && !this.state.mapView && this.map.frame) this.state.mapView = this.map.frame.view;
     if (lost) {
-      const next = data.plans[0] ?? freshExample();
-      this.map.reset();
-      Object.assign(this.state, FRESH_PLAN_VIEW, CLOSED_DIALOG, unpackPlan(next), {
-        planId: next.id,
-        title: next.name,
-        page: before.page ?? 'plans',
-      });
-      this.savedPlan = data.plans.length ? tidy(next) : null;
+      this.replacePlan(data.plans[0]);
+      Object.assign(this.state, CLOSED_DIALOG, { page: before.page ?? 'plans' });
     }
-    if (isUnchanged) this.savedAs = this.fingerprint();
     this.setState({});
     this.backup.update();
-    if (lost && !before.page) this.offerBack(lost);
+    if (lost && this.movedTo) this.offerGroup(this.movedTo);
+    else if (lost && !before.page) this.offerBack(lost);
     else if (this.sharing?.open) this.reportReturn();
   }
 
@@ -1034,6 +997,14 @@ export class Planner {
     return patch;
   }
 
+  /** The group that another tab has made of all plans. */
+  private get movedTo() {
+    return !this.store.shared && !this.store.own().plans.length ? this.sharing?.sharedElsewhere : null;
+  }
+  private offerGroup({ id, name }: Group) {
+    this.say(`Your plans are shared now, as ${name}.`, { label: 'Open them', run: () => void this.enterGroup(id) });
+    this.focus.rescue('.toast-action');
+  }
   /** Someone else deleted the plan that was on screen here. */
   private offerBack(plan: SavedPlan) {
     const last = this.store.shared && this.sharing?.log.findLast((e) => e.id === plan.id || returnedTo(e));
@@ -1042,7 +1013,7 @@ export class Planner {
       label: 'Bring it back',
       run: () => {
         const data = this.store.load();
-        this.write({ ...data, plans: withPlan(data.plans, plan) });
+        if (!data.plans.some((p) => p.id === plan.id)) this.write({ ...data, plans: [...data.plans, plan] });
         this.openPlan(plan.id);
       },
     });
@@ -1054,33 +1025,22 @@ export class Planner {
     this.saveBeforeLeaving();
     // It was meant for the plans that were open.
     this.saveImport.stop();
-    this.map.reset();
-    this.dragStart = null;
     this.store.shared = shared;
-    const { plans, game, cur, owned = {}, gear } = this.store.load();
-    const plan = plans.find((p) => p.id === cur) ?? plans[0] ?? freshExample();
-    this.savedOwned = owned;
-    this.savedGear = cleanGear(gear);
-    this.savedPlan = plans.length ? tidy(plan) : null;
-    this.state = {
-      ...this.state,
-      ...FRESH_PLAN_VIEW,
+    const data = this.store.load();
+    const { plans, game, cur, owned, gear, dark } = data;
+    this.savedSettings = data;
+    this.replacePlan(plans.find((p) => p.id === cur) ?? plans[0]);
+    clearLink();
+    this.setState({
       ...CLOSED_DIALOG,
-      ...unpackPlan(plan),
-      planId: plan.id,
-      title: plan.name,
+      deleted: null,
       plans,
       game,
       owned,
-      gear: this.savedGear,
-      shared: false,
+      gear,
+      dark,
       page: 'plans',
-      drag: null,
-      moving: false,
-    };
-    this.savedAs = this.fingerprint();
-    clearLink();
-    this.setState({});
+    });
     this.backup.update();
     this.focus.rescue('.page-name');
   }
@@ -1089,5 +1049,8 @@ export class Planner {
 const pushed = <T>(entries: T[], entry: T) => [...entries, entry].slice(-MAX_UNDO);
 const withPlan = (plans: SavedPlan[], plan: SavedPlan) =>
   plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];
-/** A stored plan the way the app itself would write it, so that only real changes make a difference. */
-const tidy = (plan: SavedPlan): SavedPlan => ({ id: plan.id, name: plan.name, ...packPlan(unpackPlan(plan)) });
+/** Nodes that follow the pin are worked out again, so they make no difference. */
+const isSamePlan = (a: SavedPlan, b: SavedPlan) => {
+  const [x, y] = [a, b].map((p) => (p.site?.auto ? { ...p, nodes: [] } : p));
+  return isSame(x, y);
+};

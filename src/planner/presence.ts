@@ -1,6 +1,8 @@
 import type { ItemId, Point } from '../types';
 import type { Planner } from './Planner';
 
+export const MAX_PERSON_NAME = 24;
+
 /** What the others see of someone who has the same group open. It is never stored. */
 export interface Presence {
   /** Nobody is told about plans from a link. */

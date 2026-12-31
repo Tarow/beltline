@@ -3,6 +3,8 @@ import { ceilHundredths, countOf, formatAmount, joinNames, parseAmount, toRate }
 
 test.each([
   ['1 200', 1200],
+  ["1'200", 1200],
+  ['1’200.5', 1200.5],
   ['1.200,5', 1200.5],
   ['1,200', 1200],
   ['1,5', 1.5],

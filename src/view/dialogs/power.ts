@@ -4,7 +4,8 @@ import { solve, TINY } from '../../core/solver';
 import type { ItemId, Production } from '../../types';
 import { SPEEDS } from '../../plan/content';
 import { recipesFor } from '../../plan/recipesFor';
-import { minedText, shardsOf } from '../mining';
+import { minedText } from '../mining';
+import { shardsOf } from '../progress';
 import { label, pacedText, wholeAmount, type ViewContext } from '../context';
 
 /** Where the power goes, and how fast machines may run. */
@@ -25,6 +26,24 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
   const resultAt = (v: number) =>
     v === speed ? solution : solve(targets, recipesFor({ ...state, speed: v }, targets, owned), imports, pace, v);
 
+  const speeds = SPEEDS.map((v) => {
+    const result = resultAt(v);
+    return {
+      name: `${v * 100}%`,
+      isOn: v === speed,
+      machines: countOf(result.machines, 'machine'),
+      power: `${wholeAmount(v === speed ? power : planner.powerFor(result))} MW`,
+      pick: () => {
+        if (v !== speed) planner.change({ speed: v });
+      },
+    };
+  });
+  // One that comes to the same as the one before is no choice.
+  const offered = speeds.filter((s, i) => {
+    const slower = speeds[i - 1];
+    return s.isOn || s.machines !== slower?.machines || s.power !== slower.power;
+  });
+
   return {
     summary: [
       `${wholeAmount(power)} MW`,
@@ -33,18 +52,7 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
     ]
       .filter(Boolean)
       .join(', '),
-    speeds: SPEEDS.map((v) => {
-      const result = resultAt(v);
-      return {
-        name: `${v * 100}%`,
-        isOn: v === speed,
-        machines: countOf(result.machines, 'machine'),
-        power: `${wholeAmount(v === speed ? power : planner.powerFor(result))} MW`,
-        pick: () => {
-          if (v !== speed) planner.change({ speed: v });
-        },
-      };
-    }),
+    speeds: offered.length > 1 ? offered : [],
     byHand: byHand
       ? {
           text: `${byHand} ${byHand === 1 ? 'step' : 'steps'} set by hand`,

@@ -1,5 +1,5 @@
-import { itemIcon, itemName } from '../core/catalog';
-import { ceilHundredths, formatAmount } from '../core/format';
+import { ALL_RECIPES, isRaw, itemIcon, itemName, lockedIn } from '../core/catalog';
+import { ceilHundredths, formatAmount, joinNames } from '../core/format';
 import { freeOutput } from '../map/siting';
 import { NOTICEABLE } from '../game/flows';
 import { nodeLacks } from './mining';
@@ -29,7 +29,6 @@ function isInLoop(id: ItemId, nodes: Record<ItemId, PlanNode>) {
 export function buildAlerts(ctx: ViewContext): Alert[] {
   const { planner, state, solution, nodes, supplies, raws, limits, nodeUse, tab } = ctx;
   const { network } = planner;
-  const others = 'for your other plans';
   const openDetails = (id: string) => () => {
     planner.focus.enter();
     planner.openDetails(id);
@@ -38,9 +37,9 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     planner.map.show();
     planner.focus.rescue('.page-name');
   };
-  const alert = (id: string, amount: number, lacks: 'short' | 'too few', note: string, go: () => void): Alert => ({
+  const alert = (id: string, amount: number, note: string, go: () => void): Alert => ({
     icon: itemIcon(id),
-    text: `${itemName(id)}: ${formatAmount(amount)} ${lacks}`,
+    text: `${itemName(id)}: ${formatAmount(amount)} short`,
     note,
     go,
   });
@@ -53,26 +52,31 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
       return alert(
         id,
         short,
-        'short',
         isGone ? `its ${planner.state.game ? 'plan or factory' : 'plan'} is gone` : `from ${name}`,
         openDetails(id),
       );
     });
   // Parts other plans take from here, also ones this plan has stopped making.
-  const here = state.shared ? undefined : network.find(state.planId);
-  const forOthers = (here ? network.requested(here.id) : []).flatMap((id) => {
-    const lack = network.shortage(here!, id);
+  const flows = network.flows();
+  const forOthers = flows.requested(state.planId).flatMap((id) => {
+    const lack = flows.shortage(state.planId, id);
     if (lack <= NOTICEABLE) return [];
-    if (nodes[id]) return alert(id, lack, 'too few', others, openDetails(id));
-    const note = `${others}. Make ${formatAmount(ceilHundredths(lack))} here`;
-    return alert(id, lack, 'too few', note, () => planner.supply.makeMore(id, lack));
+    const isMade = !!nodes[id];
+    return {
+      icon: itemIcon(id),
+      text: `Other plans need ${formatAmount(lack)} more ${itemName(id)}`,
+      note: isMade ? '' : `Make ${formatAmount(ceilHundredths(lack))} here`,
+      go: isMade ? openDetails(id) : () => planner.supply.makeMore(id, lack),
+    };
   });
   const overLimits = raws
     .filter((id) => overLimit(ctx, id))
-    .map((id) => {
-      const note = `you have ${formatAmount(limits[id])} a minute`;
-      return alert(id, overLimit(ctx, id), 'short', note, () => planner.openDialog('limits'));
-    });
+    .map((id) => ({
+      icon: itemIcon(id),
+      text: `${itemName(id)}: ${formatAmount(overLimit(ctx, id))} more than you have`,
+      note: `you have ${formatAmount(limits[id])} a minute`,
+      go: () => planner.openDialog('limits'),
+    }));
   const whyShort = state.site && !state.site.auto ? 'from the nodes you picked' : 'not enough free nodes';
   // Without a place, a plan can still ask for more than the map has left.
   const lacks =
@@ -85,7 +89,7 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
   // The map tab shows these itself.
   const fromNodes = (tab === 'map' ? [] : lacks)
     .filter(({ id }) => !overLimit(ctx, id))
-    .map(({ id, rate }) => alert(id, rate, 'short', whyShort, showMap));
+    .map(({ id, rate }) => alert(id, rate, whyShort, showMap));
   const inLoop = solution.loops && solution.order.find((id) => isInLoop(id, nodes));
   const loops = inLoop
     ? [
@@ -97,5 +101,18 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
         },
       ]
     : [];
-  return [...loops, ...fromOthers, ...forOthers, ...overLimits, ...fromNodes];
+  const hintFor = (id: ItemId) => {
+    // Only what is made straight from raw materials, because the rest comes much later in the game.
+    const other = ALL_RECIPES.find((r) => !r.alt && r.by[id] && Object.keys(r.ins).every(isRaw));
+    return other ? `Making ${itemName(other.item)} gives some too` : 'an alternate recipe';
+  };
+  const locked = lockedIn(solution, state.owned);
+  const names = locked.map((id) => nodes[id].made!.recipe.name);
+  const toUnlock = locked.slice(0, 1).map((id) => ({
+    icon: itemIcon(id),
+    text: names.length > 1 ? `${names.length} recipes aren't unlocked` : `The recipe ${names[0]} isn't unlocked`,
+    note: names.length > 1 ? joinNames(names) : hintFor(id),
+    go: openDetails(id),
+  }));
+  return [...loops, ...fromOthers, ...forOthers, ...overLimits, ...fromNodes, ...toUnlock];
 }

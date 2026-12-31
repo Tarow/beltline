@@ -28,16 +28,11 @@ interface Memory {
   mine: Placement | null;
   covered: Set<number>;
 }
-/** The pin that can be moved, and what the others do. */
-interface MyPin {
-  id: string | null;
-  isFaint: boolean;
-  /** Said after its name to people who can't see the map. */
-  hint: string;
-  open: (id: string) => void;
-}
 const memories = new WeakMap<Planner, Memory>();
 const OUT_OF_SIGHT = 1000;
+const HIDES_OWN_NODE = 20;
+/** How much better another side has to be before a name moves there. */
+const STAYS = 4;
 
 const contains = (b: Box, p: Point, marginX: number, marginY: number) =>
   p.x > b.x - marginX && p.x < b.x + b.width + marginX && p.y > b.y - marginY && p.y < b.y + b.height + marginY;
@@ -58,15 +53,8 @@ const boxAt = (side: Side, pin: Point, width: number, height: number): Box => {
  * Each name goes on the side of its pin where it hides the least: other pins, suggested places, then nodes in use.
  * Without a free side, only the pictures stay.
  */
-export function buildPins(
-  ctx: ViewContext,
-  frame: MapFrame,
-  factories: Factory[],
-  nodes: MapNode[],
-  spots: Point[],
-  mine: MyPin,
-) {
-  const { planner, width } = ctx;
+export function buildPins(ctx: ViewContext, frame: MapFrame, factories: Factory[], nodes: MapNode[], spots: Point[]) {
+  const { planner, state, width } = ctx;
   const { view, free } = frame;
   const { isDragging } = planner.map;
   const memory = memories.get(planner) ?? { sides: {}, mine: null, covered: new Set() };
@@ -77,7 +65,7 @@ export function buildPins(
   const names: Box[] = [];
 
   const place = (factory: Factory, at: Point): Placement => {
-    const isMine = factory.id === mine.id;
+    const isMine = factory.id === state.planId;
     if (isMine && isDragging && memory.mine) {
       const { side, box, isBare } = memory.mine;
       return { side, isBare, box: boxAt(side, at, box.width, box.height) };
@@ -95,7 +83,7 @@ export function buildPins(
       sum += 60 * names.filter((n) => overlaps(b, n)).length;
       nodes.forEach((n) => {
         const isOwn = isMine ? n.isOn : own.has(n.index);
-        if (contains(b, n, 15, 17)) sum += isOwn ? 20 : 1;
+        if (contains(b, n, 15, 17)) sum += isOwn ? HIDES_OWN_NODE : 1;
         else if (contains(b, n, 20, 22)) sum += isOwn ? 0.6 : 0.1;
       });
       return sum;
@@ -104,18 +92,17 @@ export function buildPins(
       (['up', 'down', 'right', 'left'] as const)
         .map((side) => {
           const box = boxAt(side, at, nameWidth, height);
-          // A name stays on its side until another is clearly better.
-          return { side, box, cost: badness(box) - (memory.sides[factory.id] === side ? 4 : 0) };
+          return { side, box, cost: badness(box) - (memory.sides[factory.id] === side ? STAYS : 0) };
         })
         .reduce((a, b) => (b.cost < a.cost ? b : a));
     const icons = Math.min(2, factory.products.length) * (isMine ? 32 : 30);
     const named = best(Math.min(200, 26 + icons + factory.name.length * 8.4));
-    const bare = named.cost % OUT_OF_SIGHT >= 20 ? best(14 + icons) : named;
+    const bare = named.cost % OUT_OF_SIGHT >= HIDES_OWN_NODE - STAYS ? best(14 + icons) : named;
     return bare.cost < named.cost ? { ...bare, isBare: true } : { ...named, isBare: false };
   };
 
   const pins = placed.map(({ factory, at }) => {
-    const isMine = factory.id === mine.id;
+    const isMine = factory.id === state.planId;
     const placement = place(factory, at);
     const visitors = visitorsOf(ctx, factory.id);
     names.push(placement.box);
@@ -136,12 +123,13 @@ export function buildPins(
       pace: paceOf(factory.running),
       side: placement.side,
       isBare: placement.isBare,
-      isFaint: isMine && mine.isFaint,
+      isFaint: isMine && state.finding,
       label:
-        (isMine ? `${factory.name}, ${mine.hint}` : `Open ${factory.name}${factory.plan ? ', a plan' : ''}`) +
-        saidOf(visitors),
+        (isMine
+          ? `${factory.name}, this factory. Arrow keys move it.`
+          : `Open ${factory.name}${factory.plan ? ', a plan' : ''}`) + saidOf(visitors),
       open: () => {
-        if (!isMine) mine.open(factory.id);
+        if (!isMine) planner.map.openFactory(factory.id);
       },
       reveal: (e: FocusEvent) => planner.map.revealFocused(e, at),
       nudge: (dx: number, dy: number) => {

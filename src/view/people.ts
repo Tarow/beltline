@@ -78,7 +78,7 @@ const TROUBLE = {
 };
 
 /** The button that says who is here and how it goes with the connection, wherever in the app. */
-export function buildCompany({ planner, width }: ViewContext) {
+export function buildCompany({ planner, state, width }: ViewContext) {
   const { sharing, group } = planner;
   const open = sharing?.open;
   if (!open) return null;
@@ -88,11 +88,12 @@ export function buildCompany({ planner, width }: ViewContext) {
   const here = present.length ? `Here with ${joinNames(present.map((f) => f.name))}` : 'Nobody else is here';
   return {
     faces,
+    /** At the list of plans, "Invite" opens the same. */
+    hasButton: state.page !== 'plans' || !!faces.length || !!trouble,
     /** Leaves room for the rest of the toolbar. */
     most: width < TIGHT_WIDTH ? 1 : 3,
     trouble,
     isBad: !!describeConnection(planner)?.isBad,
-    here,
     label: `${trouble || here}. ${open.name}`,
     open: () => group?.ask(),
   };

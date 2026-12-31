@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keep } from './keep';
 
 const content = (id: string, amount: string) => ({ goals: [{ id, text: amount }] });
 const saved = {
-  v: 3,
   cur: 'rods',
   plans: [
     { id: 'rods', name: 'Rods', ...content('ironrod', '60') },
@@ -11,11 +11,7 @@ const saved = {
   game: null,
 };
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript((text) => {
-    if (!localStorage.getItem('beltline')) localStorage.setItem('beltline', text);
-  }, JSON.stringify(saved));
-});
+test.beforeEach(({ page }) => keep(page, saved));
 const place = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
 const tab = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -95,7 +91,7 @@ test('the menu of a plan has everything, and another page does not lose the step
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'New plan' }).click();
-  await page.getByRole('textbox', { name: 'Search products' }).fill('10 motors');
+  await page.getByRole('textbox', { name: 'Search products' }).fill('motors');
   await page.keyboard.press('Enter');
   const amount = page.getByRole('textbox', { name: /Motor/ }).first();
   await amount.fill('10');
@@ -107,4 +103,18 @@ test('the menu of a plan has everything, and another page does not lose the step
   const summary = page.getByRole('button', { name: /^5 Motor/ });
   if (page.viewportSize()!.width < 600) await summary.click();
   await expect(amount).toHaveValue('5');
+});
+
+test('at the end of a long list, a plan can be deleted, brought back and opened at its top', async ({ page }) => {
+  const plans = Array.from({ length: 11 }, (_, i) => ({ id: `p${i}`, name: `Plan ${i}`, ...content('motor', '5') }));
+  await page.addInitScript((text) => localStorage.setItem('beltline', text), JSON.stringify({ cur: 'p0', plans }));
+  await page.goto('/#/plans');
+  const last = page.getByRole('button', { name: /^Plan 10/ });
+  await page.getByRole('button', { name: 'More for Plan 10' }).click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(last).toBeHidden();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await last.click();
+  await expect(page.locator('.page-header')).toBeInViewport();
+  expect(await page.locator('.fp').evaluate((app) => app.scrollTop)).toBe(0);
 });

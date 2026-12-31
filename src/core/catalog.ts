@@ -1,5 +1,5 @@
 import { ITEMS, MACHINES, RAWS, RECIPES } from '../data/recipes';
-import type { Incoming, ItemId, Recipe, Unlocked } from '../types';
+import type { ItemId, Recipe, Solution, Unlocked } from '../types';
 
 /** For keys that come from links and files, where `constructor` or `__proto__` must not count as an item. */
 export const hasKey = (record: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(record, key);
@@ -33,8 +33,12 @@ export const ALL_RECIPES: Recipe[] = RECIPES.map(([name, machine, alt, item, out
 }));
 export const ALTERNATES = ALL_RECIPES.filter((r) => r.alt);
 /** The alternate recipes among these names, whoever wrote them down. */
-export const cleanUnlocked = (names: Record<string, unknown>): Unlocked =>
-  Object.fromEntries(ALTERNATES.filter((r) => hasKey(names, r.name) && names[r.name]).map((r) => [r.name, 1]));
+export const cleanUnlocked = (names?: Record<string, unknown> | null): Unlocked =>
+  Object.fromEntries(ALTERNATES.filter((r) => names && hasKey(names, r.name) && names[r.name]).map((r) => [r.name, 1]));
+export const isLocked = (recipe: Recipe | null | undefined, owned: Unlocked) => !!recipe?.alt && !owned[recipe.name];
+/** The parts that would need a recipe the player doesn't have. */
+export const lockedIn = ({ order, nodes }: Pick<Solution, 'order' | 'nodes'>, owned: Unlocked) =>
+  order.filter((id) => isLocked(nodes[id].made?.recipe, owned));
 export const RECIPE_BY_NAME: Record<string, Recipe> = Object.fromEntries(ALL_RECIPES.map((r) => [r.name, r]));
 export const isUnpackaging = (r: Recipe) => r.name.startsWith('Unpackage');
 
@@ -61,8 +65,8 @@ DEFAULT_RECIPE.biomass = RECIPE_BY_NAME['Biomass (Wood)'];
 DEFAULT_RECIPE.powershard = RECIPE_BY_NAME['Power Shard (1)'];
 
 /** Where a part comes from that this plan doesn't make. */
-export const sourceLabel = (id: ItemId, imports: Incoming) => {
-  if (imports[id] && typeof imports[id] !== 'number') return 'Brought in';
+export const sourceLabel = (id: ItemId, isFromOutside = false) => {
+  if (isFromOutside) return 'Brought in';
   if (isRaw(id)) return isFluid(id) ? 'From extractors' : 'From miners';
   return WASTE_IDS.has(id) ? 'Nuclear waste' : 'Gathered';
 };

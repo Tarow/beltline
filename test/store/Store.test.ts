@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { DAMAGED_KEY, Store, STORAGE_KEY } from '../../src/store/Store';
+import type { Planner } from '../../src/planner/Planner';
 import { goal, MemoryStorage, newPlanner } from '../helpers';
 
 const twoPlans = () => ({
-  v: 1,
   cur: 'a',
   plans: [
     { id: 'a', name: 'A', goals: [goal('cable', 5)] },
@@ -43,12 +43,11 @@ test('without storage, plans last until the page closes', () => {
 });
 
 test('stored text that cannot be read is set aside, never overwritten', () => {
-  const broken = '{"v":1,"plans":[{"id":"a","goa';
+  const broken = '{"plans":[{"id":"a","goa';
   const storage = storageWith(broken);
   const planner = newPlanner({}, storage);
   expect(planner.state.toast?.action, 'the player can download it').toBeTruthy();
-  planner.change({ goals: [goal('motor', 9)] });
-  planner.flush();
+  planner.library.start('motor');
   expect(storage.getItem(DAMAGED_KEY)).toBe(broken);
   expect(new Store(storage).load().plans).toHaveLength(1);
 });
@@ -56,7 +55,7 @@ test('stored text that cannot be read is set aside, never overwritten', () => {
 test('one bad plan does not take the others with it', () => {
   const { plans } = twoPlans();
   const odd = [null, { id: 5, goals: [] }, { id: 'c', name: { x: 1 }, goals: [goal('wire', 1)] }];
-  const store = new Store(storageWith({ v: 1, plans: [...odd, ...plans] }));
+  const store = new Store(storageWith({ plans: [...odd, ...plans] }));
   expect(store.load().plans.map((p) => [p.id, p.name])).toEqual([
     ['c', ''],
     ['a', 'A'],
@@ -73,6 +72,112 @@ test('two open tabs do not wipe each other’s plans', () => {
   const { plans } = new Store(storage).load();
   expect(plans.map((p) => p.goals[0].id)).toEqual(['cable', 'wire', 'motor']);
   expect(plans[0].goals[0].text).toBe('50');
+});
+
+test('an older tab does not take back whether it is light or dark', () => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  second.setState({ dark: true });
+  second.flush();
+  first.change({ speed: 2 });
+  first.flush();
+  expect(new Store(storage).load().dark).toBe(true);
+  expect(first.state.dark).toBe(true);
+});
+
+test.each([
+  ['going back to a plan', (planner: Planner) => void planner.openPlan('b')],
+  ['closing it', (planner: Planner) => planner.leave()],
+  ['opening a page', (planner: Planner) => planner.openPage('settings')],
+])('what another tab sets while a plan from a link is open stays: %s', (_, close) => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  first.visit({ name: 'Yours', goals: [goal('motor', 1)] });
+  const set = { owned: { 'Iron Wire': 1 }, dark: true, gear: { ...second.state.gear, belt: 4 } };
+  second.setState(set);
+  second.flush();
+  first.followStore();
+  close(first);
+  expect(first.state).toMatchObject(set);
+  first.setState({ gear: { ...first.state.gear, pipe: 2 } });
+  first.flush();
+  expect(new Store(storage).load()).toMatchObject({ ...set, gear: { ...set.gear, pipe: 2 } });
+});
+
+test.each([
+  ['starts a plan', (planner: Planner) => planner.library.start('screws')],
+  ['copies one', (planner: Planner) => planner.library.copy('a', 'A')],
+  [
+    'renames one',
+    (planner: Planner) => {
+      planner.library.startRenaming('b', 'Z');
+      planner.library.finishRenaming();
+    },
+  ],
+])('what another tab has just set stays when this one %s before it hears of it', (_, act) => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  const set = { owned: { 'Iron Wire': 1 }, dark: true, gear: { ...second.state.gear, belt: 4 } };
+  second.setState(set);
+  second.flush();
+  act(first);
+  first.followStore();
+  first.setState({ title: 'New name' });
+  first.flush();
+  expect(new Store(storage).load()).toMatchObject(set);
+});
+
+test('closing a plan from a link leads back to the plan before it, whatever another tab has open', () => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  first.visit({ name: 'Yours', goals: [goal('motor', 1)] });
+  second.openPlan('b');
+  first.followStore();
+  first.leave();
+  expect(first.state.title).toBe('A');
+});
+
+test('a setting that is not saved yet does not bring back a plan that was deleted', () => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  first.setState({ gear: { ...first.state.gear, belt: 3 } });
+  second.library.remove('a', 'A');
+  first.followStore();
+  first.flush();
+  const { plans, gear } = new Store(storage).load();
+  expect(plans.map((p) => p.id)).toEqual(['b']);
+  expect(gear.belt).toBe(3);
+  expect(first.state.toast?.text).toBe('A was deleted in another tab.');
+});
+
+test('a card that was held when its plan was deleted is not held in the next one', () => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  first.beginDrag();
+  first.setState({ drag: 'wire', pos: { wire: { x: 1, y: 1 } } });
+  first.flush();
+  second.library.remove('a', 'A');
+  first.followStore();
+  expect(first.state.title).toBe('B');
+  expect(first.state.drag).toBeNull();
+});
+
+test('undo takes back what was unlocked here, and leaves what another tab unlocked', () => {
+  const storage = storageWith(twoPlans());
+  const [first, second] = [newPlanner({}, storage), newPlanner({}, storage)];
+  first.change({ owned: { 'Iron Wire': 1 } });
+  first.flush();
+  second.followStore();
+  second.change({ owned: { ...second.state.owned, 'Cast Screws': 1 } });
+  second.flush();
+  first.followStore();
+  expect(first.state.owned).toEqual({ 'Iron Wire': 1, 'Cast Screws': 1 });
+  first.undo();
+  first.flush();
+  expect(new Store(storage).load().owned).toEqual({ 'Cast Screws': 1 });
+  first.redo();
+  first.flush();
+  expect(new Store(storage).load().owned).toEqual({ 'Iron Wire': 1, 'Cast Screws': 1 });
 });
 
 test('what was read stays when the browser forgets it while the page is open', () => {

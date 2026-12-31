@@ -11,7 +11,7 @@ import type { MapFrame } from '../../planner/MapController';
 import { NOTICEABLE } from '../../game/flows';
 import { isFluid } from '../../core/catalog';
 import { label, percent, wholeAmount, type ViewContext } from '../context';
-import { shardsOf } from '../mining';
+import { shardsOf } from '../progress';
 import { buildMiners } from './miners';
 import type { Trade } from './trades';
 
@@ -59,10 +59,10 @@ function explain(ctx: ViewContext, { looking }: MapFrame, suggestions: Suggestio
   }
   if (!site.auto && shared.length) {
     const [first] = clashing.length ? clashing : shared;
-    const { most, names } = claims[first];
+    const { isMined, names } = claims[first];
     const count = countOf(clashing.length || shared.length, 'node');
     const verb = (clashing.length || shared.length) === 1 ? 'is' : 'are';
-    return `${count} here ${verb} ${most ? 'mined' : 'also planned'} by ${names[0]}${clashing.length ? '' : ', which leaves too little'}. Select others, or “Pick for me”.`;
+    return `${count} here ${verb} ${isMined ? 'mined' : 'also planned'} by ${names[0]}${clashing.length ? '' : ', which leaves too little'}. Select others, or “Pick for me”.`;
   }
   const ores = lacking.length > 3 ? `${lacking.length} ores` : joinNames(lacking.map((n) => itemName(n.id)));
   if (!site.auto) {
@@ -92,14 +92,13 @@ export function buildMapPanel(ctx: ViewContext, frame: MapFrame, suggestions: Su
   const { looking } = frame;
   const extractors = mining.items.find((m) => m.id === 'water')?.machines[0].count;
   const covered = coverage(needs, output);
+  // Amounts have two decimals, so the nodes are rarely used up to the last bit. The smallest one holds back the others.
+  const canChange = covered !== null && ctx.targets.every((t) => t.rate * Math.abs(covered - 1) >= 0.01);
 
   const describeTrade = ({ item, other, isIncoming }: Trade) => {
-    const here = planner.network.find(state.planId);
     const short = isIncoming
       ? (planner.network.supply(item)?.suppliers.find((s) => s.id === other.id)?.short ?? 0)
-      : here
-        ? planner.network.shortage(here, item)
-        : 0;
+      : planner.network.flows().shortage(state.planId, item);
     const where = !other.at ? 'Not placed' : !looking && site ? formatDistance(distance(site, other.at)) : '';
     return {
       ...label(item),
@@ -142,13 +141,13 @@ export function buildMapPanel(ctx: ViewContext, frame: MapFrame, suggestions: Su
     /** Without a spot to suggest, for people who don't point at the map. */
     inMiddle: looking && !suggestions.length ? () => planner.map.placeInMiddle() : null,
     keepPlace: finding && site ? () => planner.map.keepPlace() : null,
-    findPlace: looking ? null : () => planner.map.findPlace(),
-    clearPlace: looking ? null : () => planner.map.clearPlace(),
+    findPlace: () => planner.map.findPlace(),
+    clearPlace: () => planner.map.clearPlace(),
     nodeActions:
       !looking && (needs.length || state.nodes.length)
         ? {
             // Only when the nodes give more, or less, than the plan takes.
-            makeMost: covered !== null && Math.abs(covered - 1) >= 1e-4 ? () => planner.makeMost() : null,
+            makeMost: canChange ? () => planner.makeMost() : null,
             pickNearest: site?.auto
               ? null
               : () => {
@@ -166,7 +165,7 @@ export function buildMapPanel(ctx: ViewContext, frame: MapFrame, suggestions: Su
     rings: [
       { id: 'mined', name: 'Mined' },
       { id: 'planned', name: 'Planned' },
-    ].filter(({ id }) => Object.values(nodeUse.claims).some((c) => (id === 'mined') === c.most > 0)),
+    ].filter(({ id }) => Object.values(nodeUse.claims).some((c) => (id === 'mined') === c.isMined)),
     allOres: { isOn: allOres, toggle: () => planner.setState({ allOres: !allOres }) },
   };
 }

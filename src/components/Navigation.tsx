@@ -33,7 +33,7 @@ export function MainNav({ nav, isNarrow }: { nav: NavView; isNarrow: boolean }) 
           </a>
         ))}
       </nav>
-      {nav.company && !isNarrow && <Company company={nav.company} />}
+      {nav.company?.hasButton && !isNarrow && <Company company={nav.company} />}
     </div>
   );
 }
@@ -86,7 +86,7 @@ export function PageHeader({ header, company, isNarrow }: PageHeaderProps) {
         </div>
       )}
       <div class="header-actions">
-        {isNarrow && company && <Company company={company} />}
+        {isNarrow && company?.hasButton && <Company company={company} />}
         {hasUndo && (
           <>
             <IconButton icon="undo" label="Undo" title="Undo" onClick={undo} />

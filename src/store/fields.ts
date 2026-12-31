@@ -1,3 +1,5 @@
+import { isPlain, textOf, type Plain } from '../core/plain';
+
 /**
  * Plans taken apart into single fields, such as one recipe or the place of one card. Two people can then change the
  * same plan at once, and only the same field of it goes to the last one.
@@ -8,9 +10,6 @@
 export type Fields = Map<string, unknown>;
 
 export const SEPARATOR = '\n';
-
-type Plain = Record<string, unknown>;
-const isPlain = (v: unknown): v is Plain => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Only makes sense as a whole: a place, a ticked step, or everything from a save. */
 const isWhole = (path: string[], value: Plain) =>
@@ -76,11 +75,6 @@ function goalsIn(fields: Fields, order: string[]) {
   return [...new Set([...order, ...known])].flatMap((id) => fields.get(start + id) ?? []);
 }
 
-/** The same text for the same content, whatever order it was written in. */
-const textOf = (value: unknown) =>
-  JSON.stringify(value, (_, v: unknown) =>
-    isPlain(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
-  );
 export const isSame = (a: unknown, b: unknown) => a === b || textOf(a) === textOf(b);
 
 /** What happened to one record. */

@@ -153,6 +153,8 @@ export interface PlannerState extends Snapshot {
   picking: number | 'new';
   query: string;
   bookQuery: string;
+  /** Whether "All on" or "All off" was the last thing done there. */
+  bookSwitched: boolean;
   /** For the parts in the save, and the one that is unfolded. */
   partQuery: string;
   openPart: ItemId | null;
@@ -173,13 +175,8 @@ export interface PlannerState extends Snapshot {
   history: HistoryView;
 }
 
-export const examplePlan = () =>
-  emptyPlan([
-    { id: 'heavymodularframe', text: '4' },
-    { id: 'motor', text: '10' },
-  ]);
-
-export const freshExample = (): SavedPlan => ({ id: newId(), name: '', ...packPlan(examplePlan()) });
+/** What is behind the list of plans while there are none. It is never stored. */
+export const noPlan = (): SavedPlan => ({ id: newId(), name: '', ...packPlan(emptyPlan([])) });
 
 /** Everything that belongs to a dialog, as it is when none is open. */
 export const CLOSED_DIALOG = {
@@ -187,12 +184,12 @@ export const CLOSED_DIALOG = {
   picking: 0,
   query: '',
   bookQuery: '',
+  bookSwitched: false,
   partQuery: '',
   openPart: null,
   typed: null,
   trial: null,
   renaming: null,
-  deleted: null,
   note: '',
   shareCode: '',
   shareNote: '',
@@ -222,11 +219,14 @@ export const FRESH_PLAN_VIEW = {
   trial: null,
   selected: null,
   typing: null,
+  moving: false,
+  drag: null,
 } satisfies Partial<PlannerState>;
 
 export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans' | 'game'> => ({
-  ...examplePlan(),
+  ...emptyPlan([]),
   ...CLOSED_DIALOG,
+  deleted: null,
   ...FRESH_PLAN_VIEW,
   owned: {},
   shared: false,
@@ -237,8 +237,6 @@ export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans' 
   height: 0,
   tab: null,
   setupOpen: false,
-  moving: false,
-  drag: null,
   carryOpen: false,
   carryView: 'all',
   mapBusy: false,

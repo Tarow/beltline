@@ -1,5 +1,6 @@
 import type { Part } from '../../view';
 import { Dialog } from '../ui/Dialog';
+import { Problem } from '../ui/Problem';
 import { FileButton } from '../ui/FileButton';
 
 /** Uploading a save, which shows what stands already behind every plan. */
@@ -31,11 +32,7 @@ export function Save({ save }: { save: Part<'save'> }) {
           <br />
           On a server, the server settings in the game can download one.
         </p>
-        {save.error && (
-          <p role="alert" class="open-error">
-            {save.error}
-          </p>
-        )}
+        <Problem text={save.error} />
         <div class="file-row">
           <span class="soft" role="status">
             {save.isReading ? 'Reading it. This can take a few seconds.' : ''}

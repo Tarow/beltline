@@ -4,9 +4,9 @@ import { itemIcon, itemName } from '../core/catalog';
 import { formatAmount } from '../core/format';
 import { TINY } from '../core/solver';
 import type { ItemId } from '../types';
-import { lanesText, machinesText, originText, overLimit, shortageText, type ViewContext } from './context';
+import { lanesText, machinesText, originText, overLimit, ownRate, shortageText, type ViewContext } from './context';
 import { readersOf, saidOf } from './people';
-import { isBuilt } from './progress';
+import { isBuilt, stepOf } from './progress';
 import { areConnected, type Stage } from './stage';
 
 export type CardState = 'held' | 'focused' | 'goal' | 'plain';
@@ -108,9 +108,10 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
   const { planner, state, nodes, open, focus, supplies } = ctx;
   const node = nodes[id];
   const { made } = node;
-  const isMainSource = node.rate > TINY;
+  const own = ownRate(node);
+  const isMainSource = own > TINY;
   const isLeftover = !isMainSource && node.want < TINY;
-  const rate = formatAmount(isMainSource ? node.rate : node.want + node.spare);
+  const rate = formatAmount(isMainSource ? own : node.want + node.spare);
   const shortage = shortageText(ctx, id);
   const readers = readersOf(ctx, id);
   const supply = supplies[id];
@@ -120,13 +121,15 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     if (isLeftover) return 'Left over';
     if (!isMainSource) return 'By-product';
     if (shortage) return shortage;
-    return supply ? `From ${supply.name}` : originText(ctx, id);
+    return originText(ctx, id);
   };
   const cardState = (): CardState => {
     if (state.drag === id) return 'held';
     if (id === focus) return 'focused';
     return node.goal ? 'goal' : 'plain';
   };
+  const step = stepOf(node);
+  const isDone = !!step && isBuilt(ctx, step);
   const lanes = Object.keys(node.ins)
     .map((k) => ({ k, text: lanesText(ctx, k, node.ins[k]) }))
     .filter((l) => l.text)
@@ -149,7 +152,9 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
       `${rate} a minute`,
       made && machinesText(made),
       ...lanes,
-      supply?.short && `${formatAmount(supply.short)} short`,
+      shortage,
+      isLeftover && 'left over',
+      isDone && 'built',
     ]
       .filter(Boolean)
       .join(', ')
@@ -158,7 +163,7 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     state: cardState(),
     isLeftover,
     isFaded: !!focus && !areConnected(stage.belts, focus, id),
-    isBuilt: isBuilt(ctx, node),
+    isBuilt: isDone,
     select: () => selectPart(id),
     enter: () => {
       if (!planner.state.moving && !planner.state.drag) planner.setState({ hover: id });

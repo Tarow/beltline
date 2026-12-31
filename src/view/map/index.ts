@@ -42,7 +42,7 @@ export function buildMap(ctx: ViewContext) {
   const links = findLinks(ctx, factories);
   const trades = tradesOf(findLinks(ctx, all), here.id);
 
-  const suggestions = looking ? findSpots(ctx, { needs, claims, miner, minerSpeed, current: site, trades }) : [];
+  const suggestions = looking ? findSpots(ctx, trades) : [];
   const preview = spot === null ? null : (suggestions[spot] ?? null);
 
   const wanted = new Set(needs.map((n) => n.id));
@@ -61,12 +61,6 @@ export function buildMap(ctx: ViewContext) {
     factories,
     nodes,
     suggestions.map((s) => toMap(s.at)),
-    {
-      id: here.id,
-      isFaint: finding,
-      hint: 'this factory. Arrow keys move it.',
-      open: (id) => planner.map.openFactory(id),
-    },
   );
 
   const linesTo = (at: Point, indexes: number[], opacity: number) =>
@@ -84,7 +78,7 @@ export function buildMap(ctx: ViewContext) {
       });
   const roads = buildRoads(frame, links, here.id);
 
-  const spots = buildSpots(ctx, frame, suggestions, { others: around, trades, build: (s) => planner.map.place(s.at) });
+  const spots = buildSpots(ctx, frame, suggestions, around, trades);
 
   const selected = state.selected && planner.network.find(state.selected);
 
@@ -134,7 +128,6 @@ export function buildMap(ctx: ViewContext) {
     zoomOut: () => planner.map.zoom(1 / 1.5),
     showWorld: () => planner.map.showWorld(),
     showHome: site ? () => planner.map.showHome() : null,
-    homeName: 'Factory',
     scale: scaleFor(view.k, narrow),
   };
 }

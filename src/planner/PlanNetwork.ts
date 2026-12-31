@@ -1,13 +1,16 @@
+import { itemName } from '../core/catalog';
 import { findBestRecipes } from '../core/optimizer';
 import { solve, TINY } from '../core/solver';
 import { claimsOf } from '../game/claims';
 import { Flows, missingFrom, plannedRates, type Party } from '../game/flows';
 import { nodesInUse, productsOf, runningRates } from '../game/running';
 import type { GameFactory, Running } from '../game/types';
-import { freeAt, nodeNeeds, pickNodes, type NodeClaims } from '../map/siting';
+import { freeAt, minerAt, nodeNeeds, pickNodes, type NodeClaims } from '../map/siting';
 import { NODES } from '../data/world';
 import {
   automaticName,
+  contentOf,
+  minedNodes,
   packPlan,
   toTargets,
   unpackPlan,
@@ -101,10 +104,8 @@ export class PlanNetwork {
   /** Every plan with the one on screen as it is right now, and what stands in the game. A plan from a link is alone. */
   factories(): Factory[] {
     const s = this.state();
-    const { goals, rec, bring, split, partly, pace, preset, speed, planId, title, shared, nodes, site } = s;
-    const { miner, minerSpeed } = s;
-    const plan = [goals, rec, bring, split, partly, pace, preset, speed, planId, title, shared, nodes, site];
-    const key = [s.plans, s.game, ...plan, miner, minerSpeed];
+    const { planId, title, shared } = s;
+    const key = [s.plans, s.game, planId, title, shared, ...(Object.values(contentOf(s)) as unknown[])];
     if (this.listed && key.every((k, i) => k === this.listed!.key[i])) return this.listed.factories;
     const isOpen = (id: string) => id === planId && !shared;
     const factories = [
@@ -134,15 +135,21 @@ export class PlanNetwork {
     return this.standing().find(isSame) ?? null;
   }
 
-  /** What all others take from the nodes, for the plan with this id. */
+  /**
+   * What all others take from the nodes, for the plan with this id. Each uses up the nodes it has for itself before the
+   * ones it shares, and those of this plan last, because it was only given what was left of them.
+   */
   claims(id = this.state().planId): NodeClaims {
     const factories = this.factories();
-    const { owned, shared, gear } = this.state();
-    // Its own nodes say nothing about the others, and change while they are being chosen.
+    const { owned, gear, plans } = this.state();
     const others = factories.filter((f) => f.id !== id);
-    const me = shared ? undefined : factories.find((f) => f.id === id);
+    const me = factories.find((f) => f.id === id);
     const mine = (me && this.builtAs(me)?.id) ?? null;
-    const key = [owned, mine, gear.overlap, ...others];
+    // As they are stored, because the ones on screen are chosen from what comes out here.
+    const stored = plans.find((p) => p.id === id);
+    // A miner that stands keeps its node, even if the plan does without it for now.
+    const nodesHere = stored?.site ? [...stored.nodes, ...minedNodes(stored)] : [];
+    const key = [owned, mine, gear.overlap, String(nodesHere), ...others];
     if (this.claimed?.key.length === key.length && key.every((k, i) => k === this.claimed!.key[i]))
       return this.claimed.claims;
     const claims = claimsOf(
@@ -152,16 +159,38 @@ export class PlanNetwork {
     others.forEach((f) => {
       if (!f.plan?.site || gear.overlap) return;
       const { plan, name, nodes } = f;
-      const built = new Set(this.builtAs(f)?.nodes);
+      const built = this.builtAs(f)?.nodes ?? [];
+      const order = (i: number) => {
+        if (built.includes(i)) return 0;
+        if (nodesHere.includes(i)) return 3;
+        return others.some((o) => o !== f && o.plan?.site && o.nodes.includes(i)) ? 2 : 1;
+      };
       nodeNeeds(this.solve(f), incomingOf(plan)).forEach(({ id: item, rate }) => {
-        const own = nodes
-          .filter((i) => NODES[i].item === item)
-          .map((i) => ({ i, free: freeAt(NODES[i], inGame, plan.miner, plan.minerSpeed) }));
-        const total = own.reduce((sum, n) => sum + n.free, 0);
-        own.forEach(({ i, free }) => {
-          if (!free || built.has(i)) return;
-          const { names, used, most } = claims[i] ?? { names: [], used: 0, most: 0 };
-          claims[i] = { names: [...names, name], used: used + free * Math.min(1, rate / total), most };
+        const own = nodes.filter((i) => NODES[i].item === item).sort((x, y) => order(x) - order(y));
+        const freeOn = (i: number, taken: NodeClaims) => freeAt(NODES[i], taken, plan.miner, plan.minerSpeed);
+        let left = rate;
+        const take = (free: number) => {
+          const taken = Math.min(free, left);
+          left -= taken;
+          return taken;
+        };
+        own.forEach((i) => {
+          const claim = claims[i] ?? { names: [], used: 0, miner: plan.miner, most: 0, isMined: false };
+          if (built.includes(i)) {
+            // The factory in the game is named already, but may still give less than it was planned for.
+            const more = take(freeOn(i, {})) - (inGame[i]?.used ?? 0);
+            if (inGame[i]) claims[i] = { ...claim, used: claim.used + Math.max(0, more) };
+          } else if (freeOn(i, inGame)) {
+            const most = Math.max(claim.most, freeOn(i, {}));
+            const used = claim.used + take(freeOn(i, claims));
+            claims[i] = {
+              ...claim,
+              names: [...claim.names, name],
+              used,
+              miner: minerAt(NODES[i], claims, plan.miner),
+              most,
+            };
+          }
         });
       });
     });
@@ -175,7 +204,7 @@ export class PlanNetwork {
     if (!factory?.plan?.site?.auto || !factory.nodes.length) return false;
     const { plan, nodes } = factory;
     const needs = nodeNeeds(this.solve(factory), incomingOf(plan));
-    const picked = pickNodes(needs, plan.site!, this.claims(id), plan.miner, plan.minerSpeed).nodes;
+    const picked = pickNodes(needs, plan.site!, this.claims(id), plan.miner, plan.minerSpeed, minedNodes(plan)).nodes;
     return JSON.stringify(picked) !== JSON.stringify(nodes);
   }
 
@@ -196,7 +225,7 @@ export class PlanNetwork {
     const { id, plan, targets, running } = factory;
     const sources: Record<ItemId, Source[]> = {};
     if (!running) {
-      suppliersIn(plan ?? {}).forEach(({ item, from, rate }) => (sources[item] ??= []).push({ from, rate }));
+      if (plan) suppliersIn(plan).forEach(({ item, from, rate }) => (sources[item] ??= []).push({ from, rate }));
       return { id, sources, ...plannedRates(this.solve(factory), targets) };
     }
     this.state().game?.links.forEach(({ item, from, to }) => {
@@ -225,14 +254,6 @@ export class PlanNetwork {
         return factory ? [{ factory, rate }] : [];
       });
   }
-  /** How much more of a part the others take than this factory gives. Negative if some is left. */
-  shortage(factory: Factory, item: ItemId) {
-    return this.flows().shortage(factory.id, item);
-  }
-  /** Parts that others bring in from this one. */
-  requested(id: string): ItemId[] {
-    return this.flows().requested(id);
-  }
   /** Where a part comes from, for the plan on screen or another one. Null if it isn't one of the factories. */
   supply(item: ItemId, taker = this.state().planId): Supply | null {
     if (this.state().shared) return null;
@@ -243,14 +264,16 @@ export class PlanNetwork {
       return { id: s.from, factory, name: factory?.name ?? 'one that is gone', rate: s.rate, short: s.short };
     });
     const [first, ...more] = suppliers;
-    return { suppliers, name: first.name + (more.length ? ` and ${more.length} more` : ''), short };
+    // Called after the part like most plans, its name would say nothing.
+    const name = first.factory?.plan && first.name === itemName(item) ? 'another plan' : first.name;
+    return { suppliers, name: name + (more.length ? ` and ${more.length} more` : ''), short };
   }
 
-  /** What an alternate recipe would save if each plan used its best recipes. A plan from a link is looked at alone. */
+  /** What an alternate recipe would save if each plan used its best recipes: the open one, or from the settings all of them. */
   savings(recipe: Recipe): Savings {
-    const { owned, shared } = this.state();
+    const { owned, page } = this.state();
     const total: Savings = { machines: 0, ore: 0, cost: 0, plans: 0 };
-    (shared ? [this.current()] : this.factories()).forEach(({ targets, plan }) => {
+    (page ? this.factories() : [this.current()]).forEach(({ targets, plan }) => {
       if (!plan) return;
       const { speed } = plan;
       const imports = incomingOf(plan);

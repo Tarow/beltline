@@ -3,7 +3,7 @@ import { readRailway, simplify } from '../../src/save/railway';
 import type { SavedGame } from '../../src/save/types';
 import type { Point } from '../../src/types';
 import { buildView } from '../../src/view';
-import { newPlanner } from '../helpers';
+import { BIG_PLAN, newPlanner } from '../helpers';
 
 const at = (x: number, y: number): Point => ({ x, y });
 const machine = (x: number, makes: string, inputs: object) =>
@@ -59,7 +59,7 @@ test('a line keeps its bends and loses the rest', () => {
 });
 
 test('the railway of a save is on the map, behind the plan', async () => {
-  const planner = newPlanner({ tab: 'map' });
+  const planner = newPlanner({ ...BIG_PLAN, tab: 'map' });
   const buildings = [{ ...(machine(20, 'Iron Plate', {}) as object), machine: 'Constructor' }] as never;
   planner.saveImport.read = () => Promise.resolve(game({ buildings }));
   await planner.saveImport.open(new File([''], 'a.sav'));

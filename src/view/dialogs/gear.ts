@@ -3,6 +3,7 @@ import { BELT_SPEEDS, PIPE_SPEEDS } from '../../data/buildCosts';
 import { nodeOutput } from '../../map/siting';
 import type { MinerTier } from '../../types';
 import type { ViewContext } from '../context';
+import { minerShown } from '../settings';
 
 const MINERS: MinerTier[] = [1, 2, 3];
 
@@ -20,15 +21,20 @@ export function buildGear({ planner, state }: ViewContext) {
     groups: [
       {
         title: 'Miners, items a minute on a normal node',
-        about: 'New plans start with this one. Each plan can have another under Location.',
+        about: state.page
+          ? 'New plans start with this one. Each plan can have another under Location.'
+          : 'Picking one sets it for this plan and for new ones.',
         choices: MINERS.map((miner) => {
           const speed = nodeOutput({ item: 'ironore', purity: 1, well: false }, miner);
           return {
             name: `Mk.${miner}`,
             note: formatAmount(speed),
             label: `Miner Mk.${miner}, ${speed} a minute`,
-            isOn: state.gear.miner === miner,
-            pick: () => planner.setState({ gear: { ...planner.state.gear, miner } }),
+            isOn: minerShown(state) === miner,
+            pick: () => {
+              planner.setState({ gear: { ...planner.state.gear, miner } });
+              if (!state.page && state.miner !== miner) planner.change({ miner });
+            },
           };
         }),
       },

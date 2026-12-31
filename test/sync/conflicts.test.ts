@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, expect, test, vi } from 'vitest';
-import type { Doc, Map as YMap } from 'yjs';
+import type { Map as YMap } from 'yjs';
 import { ALTERNATES } from '../../src/core/catalog';
 import { emptyPlan, packPlan } from '../../src/plan/content';
 import { STORAGE_KEY, type StoredData } from '../../src/store/Store';
 import { goal, planById } from '../helpers';
-import { PASSWORD, person, soon, together, type Person } from './people';
+import { PASSWORD, person, roomOf, soon, together, type Person } from './people';
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const planOf = (...goals: [string, number][]) => packPlan(emptyPlan(goals.map(([id, n]) => goal(id, n))));
@@ -156,13 +156,13 @@ describe('sharing and leaving', () => {
   test('a value that makes no sense locks nobody out', async () => {
     const { ada, ben } = await together();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { doc } = (ada.sharing as unknown as { room: { doc: Doc } }).room;
+    const { doc } = roomOf(ada);
     doc.getMap('gear').set('belt', 5n);
     doc.getMap('info').set('nonsense', 'text');
     const odd = { toString: 1, valueOf: 1 };
     const [plan] = [...doc.getMap<YMap<unknown>>('plans').values()];
     plan.set('goals\nwire', { id: 'wire', text: odd });
-    plan.set('built\ncable', { n: odd, s: odd, m: 'x' });
+    plan.set('built\ncable', { machines: { x: odd }, shards: odd });
     await pause(200);
     ben.leave();
     expect(await ben.load()).toBe('');

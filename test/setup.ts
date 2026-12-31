@@ -1,4 +1,4 @@
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
 import { Blob, File } from 'node:buffer';
 
 // jsdom's own can't be read as a stream.
@@ -14,6 +14,7 @@ if (typeof window !== 'undefined') {
     disconnect() {}
   };
   Element.prototype.scrollIntoView = () => {};
+  document.elementFromPoint = () => null;
   // The map is drawn on a canvas. Only what surrounds it is tested here.
   HTMLCanvasElement.prototype.getContext = () => null;
 }
@@ -23,3 +24,6 @@ afterEach(() => {
   if (typeof localStorage !== 'undefined') localStorage.clear();
   if (typeof history !== 'undefined') history.replaceState(null, '', '/');
 });
+
+// Preact runs effects up to 35 ms later, which fails once the window is gone.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 40)));
