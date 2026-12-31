@@ -3,12 +3,14 @@
   left: 304px;
   right: 12px;
   bottom: 12px;
-  max-height: 60%;
+  max-height: max(60%, min(100% - 24px, 380px));
   z-index: 6;
   box-sizing: border-box;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 90px;
   border-radius: 16px;
-  padding: 18px;
+  padding: 0 18px 18px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -20,19 +22,43 @@
   width: 364px;
   max-height: calc(100% - 24px);
 }
-.is-narrow .details {
+.sheet-backdrop {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--nav);
-  max-height: 72vh;
+  top: var(--seen-top, 0px);
+  height: var(--seen-height, 100%);
+  z-index: 10;
+  background: var(--scrim);
+  display: flex;
+  align-items: flex-end;
+}
+.is-narrow .details {
+  position: static;
+  width: 100%;
+  /* What is left above is there to tap on. */
+  max-height: calc(100% - 48px);
   border-radius: 16px 16px 0 0;
+}
+/* The end can still be scrolled out from under a message. */
+.fp:has(> .toast) .details:not(.is-beside) {
+  padding-bottom: 140px;
 }
 .details-header,
 .machines {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+/* Stays in sight, with the way to close the panel. */
+.details-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  margin: 0 -18px -8px;
+  padding: 14px 10px 8px 18px;
+  background: var(--panel);
 }
 .details-header h2 {
   line-height: 1.2;
@@ -41,9 +67,9 @@
 .details-close {
   align-self: flex-start;
   flex: none;
-  width: 40px;
-  height: 40px;
-  margin: -6px -6px 0 0;
+  width: 44px;
+  height: 44px;
+  margin-top: -4px;
   border-radius: 10px;
 }
 .stack {

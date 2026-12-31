@@ -20,6 +20,21 @@ export const pinch = (v: Viewport, before: Point[], now: Point[], clamp: (k: num
   return { ...zoomed, x: zoomed.x + to.x - from.x, y: zoomed.y + to.y - from.y };
 };
 
+/** Tells the styles which part of the window is in sight. An on-screen keyboard covers the rest without resizing the page. */
+export const followSight = (root: HTMLElement, signal: AbortSignal) => {
+  const { visualViewport: seen } = window;
+  if (!seen) return;
+  const follow = () => {
+    // Zoomed in with two fingers, less is seen, but nothing is covered.
+    const isZoomed = seen.scale > 1.01;
+    root.style.setProperty('--seen-top', isZoomed ? '0px' : `${seen.offsetTop}px`);
+    root.style.setProperty('--seen-height', isZoomed ? '100%' : `${seen.height}px`);
+  };
+  seen.addEventListener('resize', follow, { signal });
+  seen.addEventListener('scroll', follow, { signal });
+  follow();
+};
+
 /** Where a pointer is inside an element, also when the page around it is scaled. */
 export const pointerIn = (element: HTMLElement, e: MouseEvent): Point => {
   const box = element.getBoundingClientRect();

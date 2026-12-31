@@ -64,7 +64,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
 
   return {
     isOpen: !narrow || state.setupOpen,
-    toggle: () => planner.setState({ setupOpen: !state.setupOpen }),
+    toggle: () => planner.toggleSetup(),
     summary: {
       icons: goals.slice(0, 3).map((g) => itemIcon(g.id)),
       text: targets.map((g) => amountText(g.id, g.rate)).join(', '),

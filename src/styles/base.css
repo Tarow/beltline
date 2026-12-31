@@ -1,9 +1,15 @@
 body {
   margin: 0;
 }
+/* Pulling down on an overlay would load the page again. */
+html:has(.backdrop, .sheet-backdrop, .side-backdrop) {
+  overscroll-behavior: none;
+}
 .fp {
   position: relative;
   height: 100vh;
+  /* Without what the bars of a phone's browser cover. */
+  height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -21,17 +27,25 @@ body {
 .fp.is-narrow {
   /* How high the main navigation at the bottom is. */
   --nav: 56px;
+  /* How much the header covers. */
+  --covered: 0px;
   display: block;
   overflow: hidden auto;
-  min-height: 480px;
   box-sizing: border-box;
   padding-bottom: var(--nav);
-  scroll-padding-bottom: var(--nav);
+  scroll-padding: var(--covered) 0 var(--nav);
+}
+/* An overlay is all that moves. */
+.fp.is-narrow:has(.backdrop, .sheet-backdrop, .side-backdrop) {
+  overflow: hidden;
 }
 /* Whatever is at the end can still be scrolled out from under a message. */
 .fp.is-narrow:has(> .toast) {
   padding-bottom: calc(var(--nav) + 100px);
   scroll-padding-bottom: calc(var(--nav) + 100px);
+}
+.fp.is-wide:has(> .toast) :is(.page, .list-page) {
+  padding-bottom: 140px;
 }
 /* Everything below the header. */
 .screen {
@@ -84,6 +98,13 @@ body {
 :where(.fp) button:disabled {
   cursor: default;
   opacity: 0.35;
+}
+/* Below this size, an iPhone zooms in on a field that is typed into. */
+@media (pointer: coarse) {
+  :where(.fp) :where(input),
+  .fp select {
+    font-size: 16px;
+  }
 }
 .fp button:focus-visible,
 .fp input:focus-visible {

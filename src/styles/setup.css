@@ -9,6 +9,7 @@
   width: 288px;
   max-height: calc(100% - 24px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   border-radius: 16px;
   padding: 18px 16px;
@@ -27,6 +28,17 @@
 }
 .setup-summary[aria-expanded='true'] > .icon {
   transform: rotate(180deg);
+}
+/* The way to fold it stays in sight. */
+.setup-summary[aria-expanded='true'] {
+  position: sticky;
+  top: var(--covered);
+  z-index: 2;
+  width: calc(100% + 32px);
+  margin: 0 -16px;
+  padding: 0 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
 }
 .icon-row {
   display: flex;
@@ -78,6 +90,17 @@
   height: 38px;
   margin-right: -6px;
   border-radius: 8px;
+}
+.is-narrow .goal .stepper button {
+  width: 40px;
+  height: 44px;
+}
+.is-narrow .goal .amount-field {
+  height: 44px;
+}
+.is-narrow .goal-drop {
+  width: 44px;
+  height: 44px;
 }
 .goal-powers {
   grid-column: 2 / 4;

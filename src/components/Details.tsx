@@ -1,5 +1,6 @@
 import { Fragment } from 'preact';
-import { useContext, useState } from 'preact/hooks';
+import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { trapFocus } from '../planner/FocusKeeper';
 import type { Item, Part } from '../view';
 import { PanelContext } from './PanelContext';
 import { Suppliers } from './Suppliers';
@@ -12,9 +13,24 @@ import { ItemIcon } from './ui/ItemIcon';
 type DetailsView = Part<'details'>;
 type Recipe = Item<DetailsView['recipes']>;
 
+/** On a small screen: on top of the page. */
+export function DetailsSheet({ details }: { details: DetailsView }) {
+  const { close } = useContext(PanelContext);
+  return (
+    <div class="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && close()} onKeyDown={trapFocus}>
+      <Details details={details} isBeside={false} />
+    </div>
+  );
+}
+
 /** The panel about one part: where it comes from, how it is made and where it goes. */
 export function Details({ details, isBeside }: { details: DetailsView; isBeside: boolean }) {
   const { focus, close } = useContext(PanelContext);
+  const header = useRef<HTMLDivElement>(null);
+  // One part leads to the next in the same panel.
+  useLayoutEffect(() => {
+    header.current!.parentElement!.scrollTop = 0;
+  }, [details.name]);
   const { supplier, portion, suppliers, machines, generators, byproducts, makers, uses, customers, built } = details;
   return (
     <aside
@@ -23,7 +39,7 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
       tabIndex={-1}
       aria-label="Details"
     >
-      <div class="details-header">
+      <div class="details-header" ref={header}>
         <ItemIcon at={details.icon} size={60} />
         <div class="grow">
           <h2>{details.name}</h2>

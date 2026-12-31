@@ -4,8 +4,8 @@ import { Dialog } from '../ui/Dialog';
 
 export function Gear({ gear }: { gear: Part<'gear'> }) {
   return (
-    <Dialog title="Unlocked tiers" width={560} intro="Marks links that need more than one belt or pipe.">
-      <div class="dialog-body gear">
+    <Dialog title="Unlocked tiers" width={560} intro="Marks links that need more than one belt or pipe." scrolls>
+      <div class="gear">
         {gear.groups.map((group) => (
           <section key={group.title}>
             <h3>{group.title}</h3>

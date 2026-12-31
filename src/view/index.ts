@@ -37,7 +37,7 @@ export function buildView(planner: Planner) {
       planner.close();
       return;
     }
-    planner.focus.enter();
+    planner.focus.enterDetails();
     // A view that was moved by hand stays, so it only makes room for the details.
     const isMovedByHand = !!state.view && state.view !== 'fit' && tab === 'flow' && detailsBeside;
     const revealed = isMovedByHand ? stage.reveal(id, width - 412) : null;

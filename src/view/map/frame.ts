@@ -8,6 +8,10 @@ const MAX_ZOOM = 2.2;
 const OVERLAY_WIDTH = 1100;
 /** What the page has above and below the map on a small screen. */
 const PHONE_BARS = 104;
+/** On a phone held sideways, the panel below the map has to stay in reach. */
+const LOW_HEIGHT = 600;
+/** What such a phone needs for its bars and the start of that panel. */
+const LOW_REST = 180;
 /** The part of the world that has land on it. */
 const LAND = [
   { x: -2950, y: -3100 },
@@ -24,10 +28,11 @@ export function frameMap(
 ): MapFrame & { height: number } {
   const isOverlaid = mode === 'overview' && hasFactories && width < OVERLAY_WIDTH;
   const covered = narrow || isOverlaid ? 0 : 320;
-  const openHeight = Math.max(340, Math.round(windowHeight * 0.56));
-  const height = !narrow ? windowHeight : isOverlaid ? Math.max(340, windowHeight - PHONE_BARS) : openHeight;
+  const openHeight =
+    windowHeight < LOW_HEIGHT ? Math.min(340, windowHeight - LOW_REST) : Math.max(340, Math.round(windowHeight * 0.56));
+  const height = narrow ? Math.max(180, isOverlaid ? windowHeight - PHONE_BARS : openHeight) : windowHeight;
   const padding = narrow
-    ? { left: 30, right: 30, top: 74, bottom: 84 }
+    ? { left: 30, right: 30, top: height < 340 ? 40 : 74, bottom: height < 340 ? 64 : 84 }
     : { left: covered + 52, right: 56, top: 76, bottom: 96 };
   const middle = { x: (padding.left + width - padding.right) / 2, y: (padding.top + height - padding.bottom) / 2 };
 

@@ -22,6 +22,11 @@
   padding: 0 12px;
   border-radius: 9px;
 }
+.is-narrow .stage-controls .icon-button,
+.is-narrow .stage-controls > .ghost:not(.icon-button, .tool) {
+  min-width: 44px;
+  height: 44px;
+}
 .zoom-text {
   min-width: 46px;
   text-align: center;

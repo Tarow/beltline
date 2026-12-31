@@ -41,13 +41,11 @@ export function Dialog({ title, width, intro, header, scrolls = false, children 
       >
         {header ?? (
           <div class="dialog-header">
-            <div>
-              <h2>{title}</h2>
-              {intro && <p class="soft">{intro}</p>}
-            </div>
+            <h2>{title}</h2>
             <DialogClose />
           </div>
         )}
+        {intro && <p class="soft dialog-intro">{intro}</p>}
         {children}
       </div>
     </div>

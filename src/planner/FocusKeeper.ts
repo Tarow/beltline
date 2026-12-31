@@ -42,6 +42,11 @@ export class FocusKeeper {
     this.wantPanel = target === 'panel';
     this.wantInput = target === 'input';
   }
+  /** Before the details open, or show another part. From one part to the next, what opened the first one is what to go back to. */
+  enterDetails() {
+    if (this.origin && document.activeElement?.closest('aside')) this.move();
+    else this.enter();
+  }
   /** After a panel has closed. */
   leave() {
     const origin = this.origin;
@@ -92,14 +97,14 @@ export class FocusKeeper {
   }
 }
 
-/** Keeps Tab inside a dialog. */
+/** Keeps Tab inside a dialog, or whatever else is on top of the page. */
 export const trapFocus = (e: KeyboardEvent) => {
   if (e.key !== 'Tab') return;
   const dialog = e.currentTarget as HTMLElement;
-  const stops = [...dialog.querySelectorAll<HTMLElement>(':is(button, input, select):not(:disabled)')];
+  const stops = [...dialog.querySelectorAll<HTMLElement>(':is(button, input, select, summary):not(:disabled)')];
   const first = stops[0];
   const last = stops[stops.length - 1];
-  if (e.shiftKey && (e.target === first || e.target === dialog)) {
+  if (e.shiftKey && (e.target === first || !stops.includes(e.target as HTMLElement))) {
     e.preventDefault();
     last?.focus();
   } else if (!e.shiftKey && e.target === last) {

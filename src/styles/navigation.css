@@ -159,6 +159,10 @@
 .is-narrow .screen {
   isolation: isolate;
 }
+/* It covers the header and the main navigation. */
+.is-narrow .screen:has(.side-backdrop) {
+  z-index: 10;
+}
 /* Not on a phone held sideways, where it would leave too little. */
 @media (min-height: 600px) {
   .is-narrow .page-header {
@@ -166,7 +170,7 @@
     top: 0;
   }
   .fp.is-narrow {
-    scroll-padding-top: 120px;
+    --covered: var(--header, 48px);
   }
 }
 .is-narrow .where {
@@ -229,16 +233,13 @@
   width: max-content;
   min-width: 180px;
   max-width: 260px;
-  max-height: 60vh;
+  max-height: 80vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border-radius: 12px;
   display: flex;
   flex-direction: column;
-}
-.menu-list.is-up {
-  top: auto;
-  bottom: calc(100% + 4px);
 }
 /* Below the whole title, so that it never sticks out on the left. */
 .where .menu {
@@ -326,7 +327,7 @@
 /* Below the header, where that stays. */
 @media (min-height: 600px) {
   .is-narrow .page-note.has-action {
-    top: 60px;
+    top: calc(var(--covered) + 12px);
   }
 }
 .page-note button {

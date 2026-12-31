@@ -5,7 +5,7 @@ import { ItemIcon } from '../ui/ItemIcon';
 
 export function Power({ power }: { power: Part<'power'> }) {
   return (
-    <Dialog title="Power" width={560} intro={power.summary}>
+    <Dialog title="Power" width={560} intro={power.summary} scrolls>
       <div class="speeds">
         {power.speeds.length > 0 && <Speeds speeds={power.speeds} />}
         {power.note && <p class="soft small">{power.note}</p>}

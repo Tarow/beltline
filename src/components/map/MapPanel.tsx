@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { trapFocus } from '../../planner/FocusKeeper';
 import type { Item } from '../../view';
 import { SwitchTrack } from '../ui/controls';
 import { SearchField } from '../ui/fields';
@@ -19,6 +21,14 @@ interface MapPanelProps {
 export function MapPanel({ map, isNarrow }: MapPanelProps) {
   const { panel } = map;
   const { overview, search, factory, allOres, overlay } = panel;
+  const box = useRef<HTMLElement>(null);
+  const overviewTop = useRef(0);
+  const isOverview = !!overview && !overview.part;
+  const content = overview?.part?.name ?? factory?.makes ?? '';
+  // One takes the place of the other in the same panel. Only the overview is something to come back to.
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = isOverview ? overviewTop.current : 0;
+  }, [isOverview, content, overlay?.isOpen]);
   if (overlay && !overlay.isOpen)
     return (
       <button type="button" class="float side-open" onClick={overlay.open} aria-expanded={false}>
@@ -30,7 +40,13 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
   return (
     <>
       {overlay && <div class="side-backdrop" onClick={overlay.close} />}
-      <section class={`float side ${place}`} aria-label="About the map">
+      <section
+        class={`float side ${place}`}
+        aria-label="About the map"
+        ref={box}
+        onScroll={(e) => isOverview && (overviewTop.current = e.currentTarget.scrollTop)}
+        onKeyDown={overlay ? trapFocus : undefined}
+      >
         {overlay && <IconButton icon="cross" label="Close" class="side-close" onClick={overlay.close} />}
         {overview && <Overview overview={overview} />}
         {search && <Search search={search} spots={map.spots} isNarrow={isNarrow} />}

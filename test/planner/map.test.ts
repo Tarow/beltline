@@ -218,6 +218,11 @@ describe('without a selected factory', () => {
       .open();
     expect(planner.map.stepBack(), 'Escape closes it').toBe(true);
     expect(overlay()).toMatchObject({ isOpen: false, name: 'Iron Ingot' });
+    expect(planner.hasTask).toBe(false);
+    overlay()!.open();
+    expect(planner.hasTask, 'it has its own step to go back').toBe(true);
+    planner.dismiss();
+    expect(overlay()).toMatchObject({ isOpen: false });
     overview(planner).pins[0].open();
     expect(mapOf(planner).panel.overlay, 'the selected factory keeps its panel').toBeNull();
     expect(planner.map.frame!.covered).toBeGreaterThan(0);

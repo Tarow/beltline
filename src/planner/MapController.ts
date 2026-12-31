@@ -199,6 +199,10 @@ export class MapController {
     this.planner.setState({ mapPart });
     this.planner.focus.rescue(mapPart ? '.part-back' : '.parts-fold');
   }
+  /** Whether the overview is open on top of the map. */
+  get isOverviewOnTop() {
+    return this.planner.isOnMap && this.planner.state.overviewOpen && !!this.frame?.isOverlaid;
+  }
   /** Opens or closes the overview on top of the map. What it was searched for stays. */
   showOverview(overviewOpen: boolean) {
     this.planner.setState({ overviewOpen });
@@ -208,13 +212,13 @@ export class MapController {
   /** Leaves the innermost thing open on the map, such as the highlighted ore, and in the end the selected factory. */
   stepBack() {
     const { planner } = this;
-    const { dialog, ore, spot, finding, newAt, mapQuery, mapPart, overviewOpen } = planner.state;
+    const { dialog, ore, spot, finding, newAt, mapQuery, mapPart } = planner.state;
     if (this.isDragging && this.cancelDrag) {
       this.cancelDrag();
       return true;
     }
     if (!planner.isOnMap || dialog || !this.frame) return false;
-    if (overviewOpen && this.frame.isOverlaid) this.showOverview(false);
+    if (this.isOverviewOnTop) this.showOverview(false);
     else if (ore && this.frame.ore) planner.setState({ ore: null });
     else if (spot !== null) {
       planner.setState({ spot: null });

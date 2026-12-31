@@ -3,7 +3,7 @@ import type { Planner } from '../planner/Planner';
 import { buildView, type View } from '../view';
 import { Arrivals } from './Arrivals';
 import { BuildList } from './BuildList';
-import { Details } from './Details';
+import { Details, DetailsSheet } from './Details';
 import { Gear } from './dialogs/Gear';
 import { History } from './dialogs/History';
 import { Save } from './dialogs/Save';
@@ -81,8 +81,9 @@ function Screen({ view }: { view: View }) {
           )}
           {list && <BuildList list={list} isNarrow={isNarrow} hasDetailsBeside={!!details && view.isDetailsBeside} />}
           {!isNarrow && (chart || list) && <SetupPanel setup={setup} />}
-          {details && <Details details={details} isBeside={view.isDetailsBeside} />}
+          {!isNarrow && details && <Details details={details} isBeside={view.isDetailsBeside} />}
         </main>
+        {isNarrow && details && <DetailsSheet details={details} />}
         <OpenDialog view={view} />
         {view.nav.company && <Arrivals faces={view.nav.company.faces} />}
         {view.toast && <Toast toast={view.toast} />}

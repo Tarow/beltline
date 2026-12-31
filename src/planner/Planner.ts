@@ -54,6 +54,7 @@ import { presenceOf } from './presence';
 import type { Group, Sharing } from './sharing';
 import { Router } from './Router';
 import type { Route } from './routes';
+import { followSight } from './viewport';
 import { StageController } from './StageController';
 import {
   CLOSED_DIALOG,
@@ -139,6 +140,8 @@ export class Planner {
   private typedInto: number | null = null;
   /** The page or tab, and the plan, that was on screen last. */
   private viewBefore = '';
+  /** How far each view was scrolled. */
+  private readonly scrolled = new Map<string, number>();
   private ignoreClicksUntil = 0;
   private detach: (() => void) | null = null;
   private openedLink = false;
@@ -209,12 +212,24 @@ export class Planner {
     this.announce();
     this.router.sync();
   }
-  /** On a small screen all views scroll as one, and another one starts at its top. */
+  /** On a small screen all views scroll as one. */
+  private get scroller() {
+    return this.isNarrow ? this.root : (this.root?.querySelector('.page, .list-page') ?? null);
+  }
+  /** Another view starts at its top, also where it takes the same place. */
   private startAtTop() {
     const { page, planId } = this.state;
     const view = [page ?? this.tab, this.isPlanOpen ? planId : ''].join();
-    if (view !== this.viewBefore && this.root) this.root.scrollTop = 0;
+    if (view !== this.viewBefore) this.scrollTo(0);
     this.viewBefore = view;
+  }
+  /** Leaves the view that was just opened as far down as it was last time. */
+  scrollBack() {
+    const top = this.scrolled.get(this.viewBefore);
+    if (top) requestAnimationFrame(() => this.scrollTo(top));
+  }
+  private scrollTo(top: number) {
+    if (this.scroller) this.scroller.scrollTop = top;
   }
   /** Lets the others in a group see where this person is. */
   announce() {
@@ -692,10 +707,11 @@ export class Planner {
   }
   /** A window that has to be closed first is on top of the view. */
   get hasTask() {
-    return !!this.state.dialog;
+    return !!this.state.dialog || this.map.isOverviewOnTop;
   }
   dismiss() {
     if (this.state.dialog) this.close();
+    else if (this.map.isOverviewOnTop) this.map.showOverview(false);
   }
   /** For the tab of the browser. */
   get pageTitle() {
@@ -739,6 +755,13 @@ export class Planner {
   }
 
   // ---- Panels
+
+  /** Unfolds the settings on a small screen, or folds them. That can be done from far down in them. */
+  toggleSetup() {
+    const { setupOpen } = this.state;
+    if (setupOpen) this.scrollTo(0);
+    this.setState({ setupOpen: !setupOpen });
+  }
 
   /** For the panels themselves. Always the same object, so that it doesn't make them draw again. */
   readonly panel = { focus: this.focus, close: () => this.close() };
@@ -807,9 +830,16 @@ export class Planner {
     window.addEventListener('hashchange', () => void this.openLink(), { signal });
     window.addEventListener('storage', this.followOtherTab, { signal });
     window.addEventListener('click', this.dropHastyClick, { signal, capture: true });
+    const rememberScroll = ({ target }: Event) => {
+      if (target instanceof Element && target === this.scroller) this.scrolled.set(this.viewBefore, target.scrollTop);
+    };
+    root.addEventListener('scroll', rememberScroll, { signal, capture: true, passive: true });
+    followSight(root, signal);
     /** What the header leaves. */
     const screen = root.querySelector('.screen');
+    const header = root.querySelector<HTMLElement>('.page-header');
     const measure = () => {
+      if (header) root.style.setProperty('--header', `${header.offsetHeight}px`);
       const { clientWidth: width } = root;
       // On a small screen, what is below the header scrolls with it.
       const height = (width < NARROW_WIDTH ? root : (screen ?? root)).clientHeight;
@@ -819,6 +849,7 @@ export class Planner {
     const resize = new ResizeObserver(measure);
     resize.observe(root);
     if (screen) resize.observe(screen);
+    if (header) resize.observe(header);
     measure();
     if (!this.openedLink) {
       this.openedLink = true;

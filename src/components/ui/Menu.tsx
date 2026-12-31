@@ -9,18 +9,44 @@ interface MenuProps {
   children?: ComponentChildren;
 }
 
+/** Between the menu and its button, and at least between the menu and the edge. */
+const GAP = 4;
+const EDGE = 6;
+
+/** The part of the page around a button that nothing covers, such as the bar at the bottom of a phone. */
+const seenPart = (element: HTMLElement) => {
+  let frame: HTMLElement | null = element.parentElement;
+  while (frame && getComputedStyle(frame).overflowY === 'visible') frame = frame.parentElement;
+  if (!frame) return { top: 0, bottom: window.innerHeight };
+  const { top, bottom } = frame.getBoundingClientRect();
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(frame);
+  return {
+    top: top + (parseFloat(scrollPaddingTop) || 0),
+    bottom: bottom - (parseFloat(scrollPaddingBottom) || 0),
+  };
+};
+
 /** A button that unfolds a few more. Escape, a click elsewhere or leaving it with Tab fold it again. */
 export function Menu({ label, choices, children }: MenuProps) {
   const [isOpen, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLSpanElement>(null);
-  const [isUp, setUp] = useState(false);
+  const [place, setPlace] = useState<{ top: string; maxHeight: string }>();
+  // Below the button, or above it, or next to it where neither has the room.
   useLayoutEffect(() => {
-    if (!list.current) return setUp(false);
-    // Something may cover its end, such as the bar at the bottom of a phone.
-    const { left, bottom } = list.current.getBoundingClientRect();
-    if (!list.current.contains(document.elementFromPoint(left + 20, bottom - 8))) setUp(true);
+    const { offsetParent, offsetHeight: height } = list.current ?? {};
+    if (!offsetParent || !height || !opener.current) return setPlace(undefined);
+    const button = opener.current.getBoundingClientRect();
+    const seen = seenPart(opener.current);
+    const lowest = seen.bottom - EDGE - height;
+    const below = button.bottom + GAP;
+    const above = button.top - GAP - height;
+    const top = below <= lowest ? below : above >= seen.top + EDGE ? above : Math.max(lowest, seen.top + EDGE);
+    setPlace({
+      top: `${top - offsetParent.getBoundingClientRect().top}px`,
+      maxHeight: `${seen.bottom - seen.top - 2 * EDGE}px`,
+    });
   }, [isOpen]);
   useEffect(() => {
     if (!isOpen) return;
@@ -57,7 +83,7 @@ export function Menu({ label, choices, children }: MenuProps) {
         {children ?? <Icon name="more" />}
       </button>
       {isOpen && (
-        <span class={`menu-list float ${isUp ? 'is-up' : ''}`} ref={list} role="group" aria-label={label}>
+        <span class="menu-list float" ref={list} role="group" aria-label={label} style={place}>
           {choices.map((choice) => (
             <button
               key={choice.name}

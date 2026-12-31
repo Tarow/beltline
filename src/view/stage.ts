@@ -42,7 +42,8 @@ export function arrangeStage(ctx: ViewContext): Stage {
   const left = narrow ? 14 : 316;
   const right = width - (narrow ? 14 : 24);
   const top = narrow ? 14 : 24;
-  const stageHeight = narrow ? Math.max(360, height - 265) : height;
+  // On a phone held sideways, some of the page has to stay in reach of a finger that scrolls.
+  const stageHeight = narrow ? Math.max(180, Math.min(360, height - 120), height - 265) : height;
   const bottom = stageHeight - (narrow ? 68 : 70);
   const freeRight = open && detailsBeside ? width - DETAILS_WIDTH : width;
 

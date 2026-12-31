@@ -18,6 +18,28 @@ test('Tab goes round inside a dialog, past what is disabled', () => {
   expect(tabFrom('close', true)).toBe('when');
 });
 
+test('Tab stays in a panel that has the focus itself', () => {
+  document.body.innerHTML =
+    '<div><aside id="panel" tabindex="-1"><button></button><button id="last"></button></aside></div>';
+  document.querySelector('div')!.addEventListener('keydown', trapFocus);
+  const panel = document.getElementById('panel')!;
+  panel.focus();
+  panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+  expect(document.activeElement?.id).toBe('last');
+});
+
+test('after going from part to part in the details, what opened them takes the focus', async () => {
+  document.body.innerHTML = '<button id="opener"></button><aside tabindex="-1"><button id="next"></button></aside>';
+  const keeper = new FocusKeeper();
+  keeper.attach(document.body);
+  document.getElementById('opener')!.focus();
+  keeper.enterDetails();
+  document.getElementById('next')!.focus();
+  keeper.enterDetails();
+  keeper.leave();
+  await expect.poll(() => document.activeElement?.id).toBe('opener');
+});
+
 test('after a dialog, the page takes the focus if the button that opened it is gone', async () => {
   document.body.innerHTML = '<h1 class="page-name" tabindex="-1"></h1><button></button>';
   const keeper = new FocusKeeper();
