@@ -2,10 +2,11 @@ import { countOf } from '../core/format';
 import { isBuilt, remaining, withBuilt, type Built, type Step } from '../plan/progress';
 import type { ViewContext } from './context';
 
-/** "7 of 9 built", or "Built". */
+/** "7 of 9 steps built", or "Built". Empty as long as nothing was ticked. */
 export const progressText = ({ network }: ViewContext['planner'], plan: string) => {
-  const { done, total } = network.progress(plan);
-  return done < total ? `${done} of ${total} built` : 'Built';
+  const { done, total, isTracked } = network.progress(plan);
+  if (!isTracked) return '';
+  return done < total ? `${done} of ${total} steps built` : 'Built';
 };
 
 export const toggleBuilt = ({ planner, state: { built } }: ViewContext, step: Step) => {

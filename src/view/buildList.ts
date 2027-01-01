@@ -1,13 +1,25 @@
 import { itemIcon, itemName, POWER } from '../core/catalog';
 import { countOf, formatAmount, nounFor } from '../core/format';
-import { isBroughtIn, TINY } from '../core/solver';
-import type { ItemId, Rates } from '../types';
+import { TINY } from '../core/solver';
+import type { ItemId, Rates, Solution } from '../types';
 import { BUILD_COSTS, STACK_SIZES } from '../data/buildCosts';
 import type { Machines } from '../map/mining';
-import { label, lanesText, originText, pacedText, rateText, shortageText, unitOf, type ViewContext } from './context';
+import {
+  changedMachinesText,
+  inputRate,
+  label,
+  lanesText,
+  originText,
+  pacedText,
+  rateText,
+  shortageText,
+  unitOf,
+  wasText,
+  type ViewContext,
+} from './context';
 import { minedText, nodeLacks } from './mining';
 import { readersOf, saidOf } from './people';
-import { isBuilt, remaining, shardsOf, stepOf, withBuilt, type Step } from '../plan/progress';
+import { isBuilt, remaining, shardsOf, stepOf, stepsOf, withBuilt, type Step } from '../plan/progress';
 import { stepText, toggleBuilt } from './progress';
 
 const SHARD = 'powershard';
@@ -27,14 +39,12 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
   const done = all.filter((step) => isBuilt(state.built, step)).length;
   const total = all.length;
 
-  /** Raw materials can be dug up here and come in as well. */
-  const extra = (id: ItemId) => (isBroughtIn(ctx.imports, id) ? 0 : nodes[id].brought);
   const describeSources = () => {
     if (!sources.some((id) => state.bring[id])) return 'Mine';
     return sources.every((id) => state.bring[id] && !minedBy.has(id)) ? 'Import' : 'Mine and import';
   };
   return {
-    doneText: `${done} of ${total} built`,
+    doneText: `${done} of ${countOf(total, 'step')} built`,
     donePercent: total ? Math.round((done / total) * 100) : 0,
     buildAll: done < total ? () => planner.change({ built: withBuilt(state.built, all) }) : null,
     carry: buildCarryList(ctx, all),
@@ -43,7 +53,8 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
       const machines = minedBy.get(id);
       return {
         ...label(id),
-        rate: `${formatAmount(nodes[id].made ? nodes[id].brought : nodes[id].rate + extra(id))}/min`,
+        rate: `${formatAmount(inputRate(solution, id))}/min`,
+        was: wasText(ctx, formatAmount(inputRate(solution, id)), (b) => formatAmount(inputRate(b.solution, id))),
         what: machines ? stepText(state.built, machines, minedText(machines)) : originText(ctx, id),
         shortage: shortageText(ctx, id) || nodeShortageText(ctx, id),
         isBuilt: !!machines && isBuilt(state.built, machines),
@@ -61,8 +72,9 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
         ...label(id),
         // On a wide screen the unit is above the column.
         rate: narrow || id === POWER ? rateText(id, nodes[id].rate) : formatAmount(nodes[id].rate),
+        was: wasText(ctx, formatAmount(nodes[id].rate), (b) => formatAmount(madeRate(b.solution, id))),
         saidUnit: narrow || id === POWER ? '' : ` ${unitOf(id)}`,
-        what: stepText(state.built, step, pacedText(made) + shards),
+        what: describeStep(ctx, step, changedMachinesText(ctx, id, pacedText(made)) + shards),
         isBuilt: isBuilt(state.built, step),
         isOpen: open === id,
         readers: readersOf(ctx, id),
@@ -77,7 +89,28 @@ export function buildBuildList(ctx: ViewContext, selectPart: (id: ItemId) => voi
         })),
       };
     }),
+    unused: listUnused(ctx, all),
   };
+}
+
+const madeRate = ({ nodes }: Solution, id: ItemId) => (nodes[id]?.made ? nodes[id].rate : 0);
+/** A step that a draft changes says from what, and how much of it stands already. */
+const describeStep = ({ state, before }: ViewContext, step: Step, whole: string) => {
+  const text = stepText(state.built, step, whole);
+  if (!before || text === whole || !whole.includes('→') || state.built[step.id].recipe !== step.recipe) return text;
+  const standing = remaining(state.built, step).counts[0];
+  return `${whole}, ${standing} built`;
+};
+
+/** What the factory had before the draft, and no longer needs. */
+function listUnused({ before }: ViewContext, steps: Step[]) {
+  if (!before) return [];
+  return stepsOf(before.solution, before.mining)
+    .filter(({ id }) => !steps.some((s) => s.id === id))
+    .map(({ id, machines }) => ({
+      ...label(id),
+      what: machines.map((m) => countOf(m.count, m.machine)).join(' and '),
+    }));
 }
 
 /** When the nodes on the map give too little. */

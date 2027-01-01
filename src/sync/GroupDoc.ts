@@ -125,6 +125,8 @@ export class GroupDoc implements SharedPlans {
     if (!record) return;
     const fields = toFields(plan);
     [...record.keys()].filter((key) => !fields.has(key)).forEach((key) => record.delete(key));
+    // One from before there were drafts. Without this, the next change would be kept right away.
+    if (plan.kept && !record.get('kept')) record.set('kept', plan.kept);
   }
 
   /** Writes down what differs from what was read last, and nothing else. */

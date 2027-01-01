@@ -55,6 +55,7 @@ test('the nearest nodes leave out those of other factories, and can be undone', 
   planner.undo();
   expect(planner.state.nodes).toEqual([]);
   planner.redo();
+  planner.keepDraft();
 
   planner.openPlan(b);
   expect(planner.derive().owners).toEqual(Object.fromEntries(nodes.map((i) => [i, a])));
@@ -137,6 +138,7 @@ describe('a place on trial', () => {
     expect(planById(planner, a).nodes, 'also behind another page').toEqual([first, ...rest]);
     planner.openPlan(b);
     planner.change({ nodes: [first] });
+    planner.keepDraft();
     planner.map.openFactory(a);
     expect(planner.state.nodes, 'another factory has taken one since').not.toContain(first);
 
@@ -432,9 +434,14 @@ test('ores without a node are not decided, and only picked nodes that give too l
 test('a pin is outlined until everything is built', () => {
   const planner = plannerWith(steel('a'));
   const mine = () => mapOf(planner).pins[0];
-  expect(mine()).toMatchObject({ isBuilt: false, label: expect.stringContaining('0 of 2 built') as string });
+  expect(mine(), 'nobody keeps track').toMatchObject({
+    isUnfinished: false,
+    label: expect.not.stringContaining('built') as string,
+  });
+  listOf(planner).steps[0].toggle();
+  expect(mine()).toMatchObject({ isUnfinished: true, label: expect.stringContaining('1 of 2 steps built') as string });
   listOf(planner).buildAll!();
-  expect(mine().isBuilt).toBe(true);
+  expect(mine().isUnfinished).toBe(false);
   expect(mapOf(planner).panel.hasUnbuilt).toBe(false);
 });
 

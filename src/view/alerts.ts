@@ -27,7 +27,7 @@ function isInLoop(id: ItemId, nodes: Record<ItemId, PlanNode>) {
 
 /** What keeps the plan from working: recipes that go round in circles, and everything it has too little of, with a way to where it can be solved. */
 export function buildAlerts(ctx: ViewContext): Alert[] {
-  const { planner, state, solution, nodes, supplies, raws, limits, nodeUse } = ctx;
+  const { planner, state, solution, nodes, supplies, limited, limits, nodeUse } = ctx;
   const { network } = planner;
   const openDetails = (id: string) => () => {
     planner.focus.enter();
@@ -61,8 +61,8 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
       go: isMade ? openDetails(id) : () => visitFactory(planner, taker.id, id),
     };
   });
-  const overLimits = raws
-    .filter((id) => overLimit(ctx, id))
+  const overLimits = limited
+    .filter((id) => overLimit(ctx, id) && !supplies[id]?.short)
     .map((id) =>
       alert(id, overLimit(ctx, id), `you have ${formatAmount(limits[id])}/min`, () => planner.openDialog('limits')),
     );

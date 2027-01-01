@@ -74,7 +74,7 @@ const FIRST_LOOK_MS = 2500;
 const SEARCH_MS = 900;
 
 /**
- * How far the raw materials at hand stretch. Products that share a limited material keep their proportions, the others
+ * How far the raw materials and imports at hand stretch. Products that share a limited material keep their proportions, the others
  * stay as they are. Returns null when no product uses a limited material.
  */
 export function scaleToSupply({
@@ -95,7 +95,10 @@ export function scaleToSupply({
     return recipes;
   };
   const limits = Object.keys(have);
-  const use = (nodes: Nodes, id: ItemId) => (nodes[id]?.made || isBroughtIn(imports, id) ? 0 : (nodes[id]?.rate ?? 0));
+  const use = (nodes: Nodes, id: ItemId) => {
+    if (isBroughtIn(imports, id)) return nodes[id]?.brought ?? 0;
+    return nodes[id]?.made ? 0 : (nodes[id]?.rate ?? 0);
+  };
   const usedLimits = (nodes: Nodes) => limits.filter((id) => use(nodes, id) > 1e-9);
   /** How much more of a limited material is used than there is. Negative if some of each is left. */
   const excess = (nodes: Nodes) =>
@@ -107,7 +110,7 @@ export function scaleToSupply({
     );
   const fits = (g: Target[]) => {
     const nodes = run(g, recipesAt(g));
-    return usedLimits(nodes).every((id) => nodes[id].rate <= have[id] + 0.005);
+    return usedLimits(nodes).every((id) => use(nodes, id) <= have[id] + 0.005);
   };
 
   const first = recipesAt(goals);

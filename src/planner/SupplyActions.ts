@@ -7,7 +7,7 @@ import {
   emptyPlan,
   newId,
   packPlan,
-  suppliersIn,
+  sourcesOf,
   withSources,
   type PlanContent,
   type SavedPlan,
@@ -177,8 +177,7 @@ export class SupplyActions {
     const data = store.load();
     const plan = data.plans.find((p) => p.id === effect.planId);
     // Another plan may take parts from it by now.
-    if (plan && data.plans.some((p) => p.id !== state.planId && suppliersIn(p).some((s) => s.from === effect.planId)))
-      return undefined;
+    if (plan && data.plans.some((p) => p.id !== state.planId && sourcesOf(p).has(effect.planId))) return undefined;
     const isUnchanged = effect.add ? !plan : !!plan && JSON.stringify(plan) === JSON.stringify(effect.plan);
     if (!isUnchanged) return undefined;
     const plans = effect.add ? [...data.plans, effect.plan] : data.plans.filter((p) => p !== plan);

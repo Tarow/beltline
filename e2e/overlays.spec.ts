@@ -196,7 +196,7 @@ test('above an on-screen keyboard, a dialog fits in what is left', async ({ page
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/#/plans/big/list');
   await page.locator('.setup-summary').click();
-  await page.getByRole('button', { name: /^Raw material limits/ }).click();
+  await page.getByRole('button', { name: /^Limits/ }).click();
   const dialog = page.getByRole('dialog');
   // There is no such keyboard here, so this says what a phone would say.
   await page.evaluate(() => {

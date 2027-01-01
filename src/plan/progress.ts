@@ -73,8 +73,11 @@ export const withBuilt = (built: Built, steps: Step[]): Built => ({
 export interface Progress {
   done: number;
   total: number;
+  /** Whether anything was ever ticked. Otherwise nobody keeps track. */
+  isTracked: boolean;
 }
 export const progressOf = (built: Built, steps: Step[]): Progress => ({
   done: steps.filter((step) => isBuilt(built, step)).length,
   total: steps.length,
+  isTracked: Object.keys(built).length > 0,
 });

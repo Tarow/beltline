@@ -120,6 +120,12 @@
 .source-rate {
   font-weight: 400;
 }
+/* Lines up with the pictures of the steps above. */
+.source.unused {
+  min-height: 60px;
+  gap: 10px;
+  padding-left: 54px;
+}
 /* Parts that are imported have nothing to build, but line up with the rest. */
 .no-tick {
   flex: none;

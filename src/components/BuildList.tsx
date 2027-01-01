@@ -1,4 +1,5 @@
 import type { Item, Part } from '../view';
+import { Was } from './Draft';
 import { Faces } from './ui/Faces';
 import { Icon } from './ui/Icon';
 import { ItemIcon } from './ui/ItemIcon';
@@ -43,7 +44,11 @@ export function BuildList({ list, isNarrow, hasDetailsBeside }: BuildListProps) 
                     <ItemIcon at={source.icon} size={42} />
                     <span>
                       <span class="block strong tight step-name">
-                        {source.name} <span class="soft source-rate">{source.rate}</span>
+                        {source.name}{' '}
+                        <span class="soft source-rate">
+                          <Was was={source.was} />
+                          {source.rate}
+                        </span>
                       </span>
                       {source.what && <span class="block small soft">{source.what}</span>}
                       {source.shortage && <span class="block small alert-text">{source.shortage}</span>}
@@ -68,6 +73,22 @@ export function BuildList({ list, isNarrow, hasDetailsBeside }: BuildListProps) 
         {list.steps.map((step) => (
           <Step key={step.name} step={step} />
         ))}
+        {list.unused.length > 0 && (
+          <>
+            <h3 class="soft sources-title">No longer used</h3>
+            <div class="sources">
+              {list.unused.map((step) => (
+                <div key={step.name} class="source unused">
+                  <ItemIcon at={step.icon} size={42} />
+                  <span>
+                    <span class="block strong tight">{step.name}</span>
+                    <span class="block small soft">{step.what}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </section>
     </div>
   );
@@ -138,6 +159,7 @@ function Step({ step }: { step: Item<ListView['steps']> }) {
           ))}
         </span>
         <span class="step-rate">
+          <Was was={step.was} />
           {step.rate}
           <span class="only-said">{step.saidUnit}</span>
         </span>

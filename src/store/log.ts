@@ -1,4 +1,4 @@
-import { automaticName, type SavedPlan } from '../plan/content';
+import { automaticName, isPlaced, isStoredDraft, type SavedPlan } from '../plan/content';
 import { SEPARATOR, type RecordChange } from './fields';
 
 /** Takes the place of a plan's id for what belongs to none. */
@@ -15,7 +15,7 @@ export interface LogEntry {
   id: string;
   /** What the plan was called then. */
   name: string;
-  what: 'added' | 'changed' | 'removed' | 'restored';
+  what: 'added' | 'changed' | 'removed' | 'restored' | 'kept' | 'discarded';
   /** What of it was changed, in the order of the alphabet. */
   fields: string[];
 }
@@ -45,6 +45,7 @@ const PARTS: Record<string, string | null> = {
   bring: 'links',
   partly: 'links',
   pos: null,
+  kept: null,
 };
 
 export const nameOf = ({ name, goals }: Pick<SavedPlan, 'name' | 'goals'>) => name || automaticName(goals);
@@ -62,6 +63,13 @@ export const describeReturn = (at: number) => forAll('restored', [String(at)]);
 export const returnedTo = ({ id, what, fields }: LogEntry) =>
   id === ALL && what === 'restored' && Number(fields[0]) > 0 ? Number(fields[0]) : null;
 
+/** Whether a change kept the draft of a factory, or took it back. */
+function settledDraft(before: SavedPlan | undefined, after: SavedPlan, keys: string[]): 'kept' | 'discarded' | null {
+  if (!before || !isPlaced(before) || !isPlaced(after) || isStoredDraft(after)) return null;
+  if (keys.includes('kept')) return 'kept';
+  return isStoredDraft(before) ? 'discarded' : null;
+}
+
 /** What a change is about, for the history. */
 export function describeChanges(
   changes: Map<string, RecordChange>,
@@ -77,6 +85,14 @@ export function describeChanges(
       const [name] = key.split(SEPARATOR);
       return name in PARTS ? (PARTS[name] ?? []) : 'plan';
     });
+    const draft =
+      change.is === 'changed' &&
+      settledDraft(
+        before.find((p) => p.id === id),
+        plan,
+        keys,
+      );
+    if (draft) return [{ id, name: nameOf(plan), what: draft, fields: [] }];
     if (change.is === 'changed' && !parts.length) return [];
     return [{ id, name: nameOf(plan), what: change.is, fields: [...new Set(parts)].sort() }];
   });

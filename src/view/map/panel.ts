@@ -14,6 +14,7 @@ import { SPEEDS } from '../../plan/content';
 import { shardsOf } from '../../plan/progress';
 import { balanceOf, lacksOf } from '../balance';
 import { amountText, label, percent, rateText, wholeAmount, type ViewContext } from '../context';
+import { buildDraft } from '../draft';
 import { progressText } from '../progress';
 import { SEARCH_FROM, type Found } from '../search';
 import type { Scene } from './scene';
@@ -50,9 +51,9 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
     },
     hasUsedNodes: Object.keys(owners).length > 0,
     hasUnbuilt: factories.some((f) => {
-      const { done, total } = planner.network.progress(f.id);
+      const { done, total, isTracked } = planner.network.progress(f.id);
       const isTrial = mode === 'trial' && f.id === state.planId;
-      return !!f.at && !isTrial && done < total;
+      return !!f.at && !isTrial && isTracked && done < total;
     }),
   };
 }
@@ -214,6 +215,7 @@ function buildFactory(ctx: ViewContext, scene: Scene) {
     trial: frame.mode === 'trial' ? buildTrial(ctx, scene) : null,
     progress: frame.mode === 'trial' ? '' : progressText(planner, state.planId),
     open: () => planner.setState({ page: null, selected: false }),
+    draft: buildDraft(ctx),
     lead: explainNodes(ctx),
     sharedText: explainShared(ctx),
     needs: needs.map((n) => {

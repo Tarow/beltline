@@ -1,15 +1,6 @@
 import { countOf, joinNames } from '../core/format';
 import type { ItemId, Point } from '../types';
-import {
-  emptyPlan,
-  firstGoal,
-  MAX_NAME,
-  newId,
-  packPlan,
-  type SavedPlan,
-  type StoredPlan,
-  suppliersIn,
-} from '../plan/content';
+import { emptyPlan, firstGoal, MAX_NAME, newId, packPlan, type SavedPlan, type StoredPlan } from '../plan/content';
 import { mergePlans } from '../plan/mergePlans';
 import { swappedIn } from '../plan/recipesFor';
 import { decode, encodeBackup, encodePlan, LINK_TOKEN } from '../plan/shareCode';
@@ -83,12 +74,15 @@ export class PlanLibrary {
     this.planner.focus.rescue(`[data-plan=${JSON.stringify(renaming.id)}] button`);
   }
 
-  /** The copy is a quick plan. It has no place on the map, and nothing of it is built. */
+  /**
+   * The copy is a quick plan. It has no place on the map, and nothing of it is built. A draft is only copied while it is
+   * on screen.
+   */
   copy(id: string, name: string) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
-    const original: StoredPlan = data.plans.find((p) => p.id === id) ?? packPlan(planner.state);
+    const original: StoredPlan = packPlan((planner.network.find(id) ?? planner.network.current()).plan);
     const copy: SavedPlan = {
       ...structuredClone(original),
       id: newId(),
@@ -98,12 +92,13 @@ export class PlanLibrary {
       autoNodes: false,
       nodes: [],
       built: {},
+      kept: null,
     };
     planner.write({ ...data, plans: [...data.plans, copy] });
     planner.setState({ deleted: null });
   }
 
-  /** Turns a factory into a quick plan that keeps its place as a trial. */
+  /** Turns a factory into a quick plan that keeps its place as a trial, and its draft. */
   takeOffMap(id: string, name: string) {
     const { planner } = this;
     const undoWith = (undo: () => void) => planner.say(`${name} is a quick plan now.`, { label: 'Undo', run: undo });
@@ -112,14 +107,15 @@ export class PlanLibrary {
       undoWith(() => planner.undo());
       return;
     }
-    this.patchStored(id, { isTrial: true });
-    undoWith(() => this.patchStored(id, { isTrial: false }));
+    const kept = planner.store.load().plans.find((p) => p.id === id)?.kept ?? null;
+    this.patchStored(id, { isTrial: true, kept: null });
+    undoWith(() => this.patchStored(id, { isTrial: false, kept }));
   }
 
   remove(id: string, name: string) {
     const customers = this.planner.network
       .factories()
-      .filter((f) => f.id !== id && suppliersIn(f.plan).some((s) => s.from === id))
+      .filter((f) => f.id !== id && f.sources.has(id))
       .map((f) => f.name);
     this.removeAll([id], `Deleted ${name}.${customers.length ? ` ${joinNames(customers)} took parts from it.` : ''}`);
   }
@@ -136,7 +132,7 @@ export class PlanLibrary {
     // Those that are added on the way are looked at as well.
     needed.forEach((id) => {
       const factory = all.find((f) => f.id === id);
-      if (factory) suppliersIn(factory.plan).forEach((s) => needed.add(s.from));
+      if (factory) factory.sources.forEach((source) => needed.add(source));
     });
     const quick = all.filter((f) => !f.at).map((f) => f.id);
     const spare = quick.filter((id) => !needed.has(id));

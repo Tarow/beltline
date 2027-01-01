@@ -105,10 +105,20 @@ describe('making the most of what there is', () => {
     expect(amounts(makeMost([goal('ironrod', 10)], { have: { ironore: 900000 } }))).toEqual(['100000']);
   });
 
-  test('forgets a limit for what comes in from elsewhere', () => {
-    const planner = plannerWith({ name: 'x', goals: [goal('ironplate', 100)], bring: { ironore: [] } });
-    planner.setState({ dialog: 'limits', have: { ironore: 30 } });
-    expect(buildView(planner).limits).toMatchObject({ rows: [], canApply: false });
+  test('counts what is only imported like raw materials, and says what its supplier has', () => {
+    const planner = plannerWith(
+      { id: 'fuel', name: 'Fuel', goals: [goal('turbofuel', 100)], bring: { crudeoil: [{ from: 'oil' }] } },
+      { id: 'oil', name: 'Oil', goals: [goal('crudeoil', 500)], site: { x: 0, y: 0 } },
+    );
+    planner.setState({ dialog: 'limits', have: { crudeoil: 400 } });
+    const limits = () => buildView(planner).limits!;
+    expect(limits().rows.find((r) => r.name === 'Crude Oil')!.note).toBe('Needs 180. Oil has 500 free');
+    expect(limits().text).toBe('Enough for 222.22 Turbofuel /min. Crude Oil runs out first.');
+    limits().apply();
+    expect(amounts(planner)).toEqual(['222.22']);
+
+    planner.change({ goals: [goal('turbofuel', 250)] });
+    expect(alertTexts(planner)).toContain('Crude Oil: 50 short');
   });
 
   test.each([

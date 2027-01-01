@@ -160,8 +160,15 @@ export function buildPins(
       isDot: placement.isDot,
       isFaint: !!matches && !matches.has(factory.id),
       isTrial,
-      isBuilt: progress.done === progress.total,
-      label: `${isMine ? '' : 'Select '}${factory.name}, ${isTrial ? 'on trial' : progressText(planner, factory.id).toLowerCase()}${saidOf(visitors)}${isMine ? '. Arrow keys move it.' : ''}`,
+      isUnfinished: progress.isTracked && progress.done < progress.total,
+      label: [
+        `${isMine ? '' : 'Select '}${factory.name}`,
+        isTrial ? 'on trial' : progressText(planner, factory.id).toLowerCase(),
+        factory.isDraft && 'changed',
+      ]
+        .filter(Boolean)
+        .join(', ')
+        .concat(saidOf(visitors), isMine ? '. Arrow keys move it.' : ''),
       open: () => {
         if (!isMine) planner.map.openFactory(factory.id);
       },

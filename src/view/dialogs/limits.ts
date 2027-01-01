@@ -4,7 +4,8 @@ import { scaleToSupply, type ScaleResult } from '../../core/optimizer';
 import type { Rates, Target } from '../../types';
 import type { Planner } from '../../planner/Planner';
 import { recipesFor } from '../../plan/recipesFor';
-import { label, overLimit, RATE_COLOR, type ViewContext } from '../context';
+import { label, overLimit, ownRate, RATE_COLOR, type ViewContext } from '../context';
+import { freeFor } from '../draft';
 
 const RECALCULATE_AFTER_MS = 300;
 const exact = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 5 });
@@ -22,9 +23,9 @@ const searchOf = (planner: Planner) => {
   return search;
 };
 
-/** The raw materials the player has, and the most that can be made from them. */
+/** The raw materials and imports the player has, and the most that can be made from them. */
 export function buildLimits(ctx: ViewContext) {
-  const { planner, state, targets, nodes, raws, limits } = ctx;
+  const { planner, state, targets, nodes, limited, limits } = ctx;
   const { preset, speed, owned, rec, typed } = state;
   const search = searchOf(planner);
   const start = search.scaledFrom?.goals === JSON.stringify(state.goals) ? search.scaledFrom.targets : targets;
@@ -73,13 +74,15 @@ export function buildLimits(ctx: ViewContext) {
   };
 
   return {
-    rows: raws.map((id) => {
+    rows: limited.map((id) => {
       const over = overLimit(ctx, id);
-      const need = formatAmount(nodes[id].rate);
+      const need = formatAmount(ownRate(nodes[id]));
+      const supply = ctx.supplies[id];
+      const free = supply ? `. ${supply.name} has ${formatAmount(freeFor(ctx, id))} free` : '';
       const limit = limits[id];
       return {
         ...label(id),
-        note: over ? `${formatAmount(over)} short of ${need}` : `Needs ${need}`,
+        note: (over ? `${formatAmount(over)} short of ${need}` : `Needs ${need}`) + free,
         color: over ? RATE_COLOR.bad : RATE_COLOR.quiet,
         text: typed?.id === id ? typed.text : limit === undefined ? '' : String(limit),
         type: (text: string) => planner.setState({ typed: { id, text } }),
@@ -96,7 +99,7 @@ export function buildLimits(ctx: ViewContext) {
 function describe(result: ScaleResult | null) {
   if (!result) return '';
   const { to, by } = result;
-  if (!to) return `There isn't enough ${by ? itemName(by) : 'raw material'} to make anything.`;
+  if (!to) return `There isn't enough ${by ? itemName(by) : 'material'} to make anything.`;
   const isPower = (g: Target) => g.id === POWER;
   const names = [...to.filter(isPower), ...to.filter((g) => !isPower(g))].map(
     (g) => `${exact(g.rate)} ${isPower(g) ? 'MW' : itemName(g.id)}`,
@@ -105,10 +108,10 @@ function describe(result: ScaleResult | null) {
 }
 
 /** Amounts that came from nodes on the map are not kept as limits, only what was typed over them. */
-function limitsToKeep({ state: { trial, have }, raws, limits }: ViewContext): Rates {
+function limitsToKeep({ state: { trial, have }, limited, limits }: ViewContext): Rates {
   if (!trial) return limits;
   const kept = { ...have };
-  raws.forEach((id) => {
+  limited.forEach((id) => {
     if (limits[id] === undefined) delete kept[id];
     else if (limits[id] !== trial.offered[id]) kept[id] = limits[id];
   });

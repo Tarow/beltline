@@ -71,22 +71,26 @@ describe('the overview', () => {
     };
     planner.openPage('plans');
     expect(statusOf('Works')).toEqual(['Copper Ingot: 5 short', true]);
-    expect(statusOf('Rods')).toEqual(['0 of 3 built', false]);
+    expect(statusOf('Rods'), 'nothing was ticked').toEqual(['', false]);
 
     planner.openPlan(planner.state.plans[1].id);
     buildListOf(planner).buildAll!();
-    expect(buildListOf(planner)).toMatchObject({ doneText: '3 of 3 built', buildAll: null });
+    expect(buildListOf(planner)).toMatchObject({ doneText: '3 of 3 steps built', buildAll: null });
     planner.openPage('plans');
     expect(statusOf('Rods')).toEqual(['Built', false]);
 
     planner.openPlan(planner.state.plans[1].id);
     planner.change({ goals: [goal('ironrod', 600)] });
     planner.openPage('plans');
-    expect(statusOf('Rods')).toEqual(['0 of 3 built', false]);
-    planner.undo();
+    expect(statusOf('Rods'), 'a draft counts for nothing yet').toEqual(['Built', false]);
+    planner.openPlan(planner.state.plans[1].id);
+    planner.keepDraft();
+    planner.openPage('plans');
+    expect(statusOf('Rods')).toEqual(['0 of 3 steps built', false]);
+    [1, 2].forEach(() => planner.undo());
     expect(statusOf('Rods')).toEqual(['Built', false]);
     planner.undo();
-    expect(statusOf('Rods'), 'ticking all of it is one step').toEqual(['0 of 3 built', false]);
+    expect(statusOf('Rods'), 'ticking all of it is one step').toEqual(['', false]);
   });
 
   test('names a quick plan after what it makes, and the factories it is for', () => {

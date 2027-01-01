@@ -11,8 +11,9 @@ export type Fields = Map<string, unknown>;
 
 export const SEPARATOR = '\n';
 
-/** Only makes sense as a whole: a place, or a ticked step. */
-const isWhole = (path: string[], value: Plain) => ('x' in value && 'y' in value) || path.at(-2) === 'built';
+/** Only makes sense as a whole: a place, a ticked step, or how a factory was kept. */
+const isWhole = (path: string[], value: Plain) =>
+  ('x' in value && 'y' in value) || path.at(-2) === 'built' || (path.length === 1 && path[0] === 'kept');
 
 /** The lists whose entries are fields of their own, and what each entry goes by. The list itself keeps the order. */
 const LISTS: Record<string, (entry: unknown) => string> = {

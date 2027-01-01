@@ -19,7 +19,7 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const motor = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Motor a minute' });
 
 test('raw materials at hand set how much can be made', async () => {
-  await user.click(button(/^Raw material limits/));
+  await user.click(button(/^Limits/));
   await user.type(screen.getByRole('textbox', { name: 'Copper Ore you have a minute' }), '160{Enter}');
   const most = button('Max output');
   await expect.poll(() => most).toHaveProperty('disabled', false);

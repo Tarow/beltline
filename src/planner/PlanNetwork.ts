@@ -6,8 +6,11 @@ import type { NodeOwners } from '../map/siting';
 import {
   automaticName,
   contentOf,
+  isDraft,
   isPlaced,
+  keptOf,
   packPlan,
+  sourcesOf,
   toTargets,
   unpackPlan,
   type PlanContent,
@@ -19,7 +22,7 @@ import { progressOf, stepsOf, type Progress } from '../plan/progress';
 import { fuelOf, recipesFor } from '../plan/recipesFor';
 import type { ItemId, Objective, Point, Recipe, Solution, Target, Unlocked } from '../types';
 import type { Cache } from './cache';
-import type { PlannerState, Savings } from './state';
+import { isViewing, type PlannerState, type Savings } from './state';
 
 /** A plan as the others see it. */
 export interface Factory {
@@ -32,6 +35,10 @@ export interface Factory {
   nodes: number[];
   /** What it makes, for its pictures. */
   products: ItemId[];
+  /** Whether it has changes that aren't kept yet. */
+  isDraft: boolean;
+  /** The plans that it takes parts from, kept or not. */
+  sources: Set<string>;
 }
 interface Supplier {
   id: string;
@@ -76,10 +83,17 @@ export class PlanNetwork {
       at: isPlaced(plan) ? site : null,
       nodes: isPlaced(plan) ? nodes : [],
       products: goals.map((g) => g.id),
+      isDraft: isDraft(plan),
+      sources: sourcesOf(plan),
     };
   }
+  /** As it was kept, which is all that counts as long as nobody looks at the draft. */
+  private describeKept(id: string, title: string, plan: PlanContent): Factory {
+    const { isDraft, sources } = this.describePlan(id, title, plan);
+    return { ...this.describePlan(id, title, isDraft ? keptOf(plan) : plan), isDraft, sources };
+  }
   private describeSaved(plan: SavedPlan): Factory {
-    const known = this.read.get(plan) ?? this.describePlan(plan.id, plan.name, unpackPlan(plan));
+    const known = this.read.get(plan) ?? this.describeKept(plan.id, plan.name, unpackPlan(plan));
     this.read.set(plan, known);
     return known;
   }
@@ -90,14 +104,18 @@ export class PlanNetwork {
     return this.describePlan(s.planId, s.title, s);
   }
 
-  /** Every plan, with the one on screen as it is right now. A plan from a link is alone. */
+  /**
+   * Every plan, with the one on screen as it is right now and all others as they were kept. A plan from a link is alone.
+   */
   factories(): Factory[] {
     const s = this.state();
     const { planId, title, shared } = s;
-    const key = [s.plans, planId, title, shared, ...(Object.values(contentOf(s)) as unknown[])];
+    const isSeen = isViewing(s);
+    const key = [s.plans, planId, title, shared, isSeen, ...(Object.values(contentOf(s)) as unknown[])];
     if (this.listed && key.every((k, i) => k === this.listed!.key[i])) return this.listed.factories;
     const isOpen = (id: string) => id === planId && !shared;
-    const factories = s.plans.map((p) => (isOpen(p.id) ? this.current() : this.describeSaved(p)));
+    const open = () => (isSeen ? this.current() : this.describeKept(planId, title, contentOf(s)));
+    const factories = s.plans.map((p) => (isOpen(p.id) ? open() : this.describeSaved(p)));
     if (!shared && !factories.some((f) => f.id === planId)) factories.unshift(this.current());
     this.listed = { key, factories };
     return factories;

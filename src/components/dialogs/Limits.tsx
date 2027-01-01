@@ -5,7 +5,7 @@ import { ItemIcon } from '../ui/ItemIcon';
 
 export function Limits({ limits }: { limits: Part<'limits'> }) {
   return (
-    <Dialog title="Raw material limits" width={520}>
+    <Dialog title="Limits" width={520}>
       <div class="dialog-body limits">
         {limits.rows.map((row) => (
           <label key={row.name} class="limit">

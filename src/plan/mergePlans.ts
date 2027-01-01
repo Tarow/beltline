@@ -2,11 +2,13 @@ import { textOf } from '../core/plain';
 import type { ItemId } from '../types';
 import {
   cleanName,
+  designOf,
   isPlaced,
   newId,
   packPlan,
   unpackPlan,
   withSources,
+  type Design,
   type PlanContent,
   type SavedPlan,
   type UncheckedPlan,
@@ -132,13 +134,19 @@ export function mergePlans(existing: SavedPlan[], incoming: UncheckedPlan[]): Me
       const id = newIds.get(a.plan.id) ?? newId();
       const stored = packPlan({ ...a.content, nodes: freeOf(a.content.nodes) });
       // Links between the new plans follow their new ids. A link to anything else means nothing here.
-      Object.keys(stored.bring).forEach((item) => {
-        const sources = stored.bring[item].flatMap((s) => {
-          const from = newIds.get(s.from) ?? id;
-          return from === id ? [] : [{ ...s, from }];
+      const relink = (design: Design) =>
+        Object.keys(design.bring).forEach((item) => {
+          const sources = design.bring[item].flatMap((s) => {
+            const from = newIds.get(s.from) ?? id;
+            return from === id ? [] : [{ ...s, from }];
+          });
+          Object.assign(design, withSources(design, item, sources));
         });
-        Object.assign(stored, withSources(stored, item, sources));
-      });
+      relink(stored);
+      if (stored.kept) {
+        stored.kept = { ...stored.kept, nodes: freeOf(stored.kept.nodes) };
+        relink(stored.kept);
+      }
       return { id, name: cleanName(a.plan.name), ...stored };
     });
 
@@ -150,6 +158,7 @@ export function mergePlans(existing: SavedPlan[], incoming: UncheckedPlan[]): Me
     if (a.place && !ours.place) {
       const { site, nodes, miner, minerSpeed } = a.content;
       Object.assign(plan, { site, isTrial: false, autoNodes: false, nodes: freeOf(nodes), miner, minerSpeed });
+      plan.kept = designOf(unpackPlan(plan));
       changed = true;
     }
     if (Object.keys(a.content.built).length && !Object.keys(plan.built).length) {
@@ -157,15 +166,19 @@ export function mergePlans(existing: SavedPlan[], incoming: UncheckedPlan[]): Me
       changed = true;
     }
     // A link to a plan that was deleted here works again once the file brings that plan back.
-    Object.keys(a.content.bring).forEach((item) => {
-      const mine = plan.bring[item] ?? [];
+    const mend = <T extends Design>(design: T, item: ItemId): T => {
+      const mine = design.bring[item] ?? [];
       const back = a.content.bring[item]
         .flatMap((s) => newIds.get(s.from) ?? [])
         .filter((target) => !mine.some((s) => s.from === target));
-      if (!back.length || mine.every((s) => isHere(s.from))) return;
+      if (!back.length || mine.every((s) => isHere(s.from))) return design;
       const mended = mine.map((s) => (isHere(s.from) ? s : { ...s, from: back.shift() ?? s.from }));
-      Object.assign(plan, withSources(plan, item, mended));
       changed = true;
+      return { ...design, ...withSources(design, item, mended) };
+    };
+    Object.keys(a.content.bring).forEach((item) => {
+      Object.assign(plan, mend(plan, item));
+      if (plan.kept) plan.kept = mend(plan.kept, item);
     });
     if (changed) updates.set(plan.id, plan);
   });

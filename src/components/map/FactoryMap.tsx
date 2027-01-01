@@ -139,7 +139,7 @@ function Pin({ pin }: { pin: Item<MapView['pins']> }) {
     pin.isMine && 'mine',
     pin.isFaint && 'faint',
     pin.isTrial && 'trial',
-    !pin.isBuilt && !pin.isTrial && 'planned',
+    pin.isUnfinished && !pin.isTrial && 'planned',
   ];
   return (
     <button

@@ -126,6 +126,7 @@ function Card({ card, clearHover }: { card: Item<ChartView['cards']>; clearHover
           {/* A long amount has its unit below. */}
           <wbr />
           <span class="soft">{card.unit}</span>
+          {card.was && <span class="soft card-was">was {card.was}</span>}
         </span>
       </span>
       <span class="block">

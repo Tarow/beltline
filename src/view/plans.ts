@@ -1,7 +1,6 @@
 import { itemIcon, itemName } from '../core/catalog';
 import { byName, formatAmount, joinNames, toRate } from '../core/format';
 import { NOTICEABLE } from '../plan/flows';
-import { suppliersIn } from '../plan/content';
 import type { Factory } from '../planner/PlanNetwork';
 import type { Target } from '../types';
 import { lacksOf } from './balance';
@@ -60,12 +59,17 @@ export function buildPlans(ctx: ViewContext) {
   };
   const factoryRow = (factory: Factory) => {
     const warning = describeLacks(lacksOf(network, factory)) || shortageAt(planner, factory);
-    return { ...describe(factory), status: warning || progressText(planner, factory.id), isShort: !!warning };
+    return {
+      ...describe(factory),
+      status: warning || progressText(planner, factory.id),
+      isShort: !!warning,
+      isDraft: factory.isDraft,
+    };
   };
   const quickRow = (factory: Factory) => {
     const row = describe(factory);
     const isNamed = plans.some((p) => p.id === factory.id && p.name);
-    const customers = all.filter((f) => f.at && suppliersIn(f.plan).some((s) => s.from === factory.id));
+    const customers = all.filter((f) => f.at && f.sources.has(factory.id));
     return {
       ...row,
       title: isNamed ? row.name : row.products,

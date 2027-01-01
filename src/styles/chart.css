@@ -126,6 +126,9 @@
 .card-rate .strong {
   font-size: 16px;
 }
+.card-rate .card-was {
+  display: block;
+}
 .card-name {
   display: block;
   font-weight: 600;

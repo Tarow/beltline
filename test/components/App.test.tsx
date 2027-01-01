@@ -257,7 +257,7 @@ describe('the app', () => {
   test('ticks a step off the build list and saves it', async () => {
     await user.click(button('Build list'));
     await user.click(screen.getByRole('checkbox', { name: 'Iron Rod built' }));
-    expect(screen.getByRole('heading', { name: /^1 of \d+ built/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^1 of \d+ steps built/ })).toBeTruthy();
     planner.flush();
     expect(localStorage.getItem(STORAGE_KEY)).toContain('"built":{"ironrod"');
   });

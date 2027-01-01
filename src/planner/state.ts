@@ -193,6 +193,10 @@ export interface PlannerState extends Snapshot {
   history: HistoryView;
 }
 
+/** Whether a plan is on screen or selected on the map. Elsewhere, the last one only waits behind the page. */
+export const isViewing = ({ page, selected }: Pick<PlannerState, 'page' | 'selected'>) =>
+  !page || (page === 'map' && selected);
+
 /** What is behind the list of plans while there are none. It is never stored. */
 export const noPlan = (): SavedPlan => ({ id: newId(), name: '', ...packPlan(emptyPlan([])) });
 

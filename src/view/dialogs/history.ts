@@ -35,6 +35,8 @@ export function describeEntry(entry: LogEntry): string {
   if (what === 'removed') return `deleted ${subject}`;
   if (what === 'restored') return `brought ${subject} back`;
   if (what === 'added') return `started ${subject}`;
+  if (what === 'kept') return `kept the changes to ${subject}`;
+  if (what === 'discarded') return `discarded the changes to ${subject}`;
   if (fields.length === 1 && fields[0] === 'at') return `moved ${subject}`;
   return parts ? `changed ${parts} of ${subject}` : `changed ${subject}`;
 }

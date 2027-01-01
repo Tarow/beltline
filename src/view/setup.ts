@@ -1,13 +1,13 @@
 import { DEFAULT_RECIPE, itemIcon, POWER } from '../core/catalog';
 import { countOf, formatAmount, nounFor, toRate } from '../core/format';
 import { solve } from '../core/solver';
-import { NOTICEABLE } from '../plan/flows';
 import type { Preset } from '../plan/content';
 import { paceWith } from '../plan/recipesFor';
 import type { Solution } from '../types';
 import type { Alert } from './alerts';
 import { generatorsFor } from './fuel';
-import { amountText, label, wholeAmount, type ViewContext } from './context';
+import { amountText, label, wasText, wholeAmount, type ViewContext } from './context';
+import { buildDraft, buildInOut } from './draft';
 import { buildCommonSettings } from './settings';
 
 const WAYS: [Preset, string][] = [
@@ -19,13 +19,16 @@ const WAYS: [Preset, string][] = [
 
 /** The panel with what to make and how. */
 export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: string) => void) {
-  const { planner, state, targets, solution, nodes, recipesBy, narrow, raws, limits } = ctx;
+  const { planner, state, targets, solution, nodes, recipesBy, narrow, limits } = ctx;
   const { goals, preset } = state;
   const machines = formatAmount(solution.machines);
   const power = wholeAmount(ctx.power);
+  const ore = wholeAmount(solution.ore);
   const hasOwnMix = preset === 'custom' || Object.values(state.rec).some(Boolean);
   const { recipes, gear } = buildCommonSettings(ctx);
-  const limited = raws.filter((id) => limits[id] !== undefined).length;
+  const limited = ctx.limited.filter((id) => limits[id] !== undefined).length;
+  const wasGoal = (id: string, rate: number) =>
+    wasText(ctx, formatAmount(rate), (b) => formatAmount(b.targets.find((t) => t.id === id)?.rate ?? 0));
 
   const paceOf = (way: Preset) => paceWith(recipesBy[way], recipesBy[preset], state.pace);
   const totalOf = (way: Preset) =>
@@ -83,6 +86,7 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
         unit: g.id === POWER ? 'MW' : '/min',
         amountLabel: `${name} ${g.id === POWER ? 'in MW' : 'a minute'}`,
         text: state.draft?.index === i ? state.draft.text : g.text,
+        was: wasGoal(g.id, rate),
         atMin: rate <= 1,
         type: (text: string) => planner.typeAmount(i, text),
         commit: () => planner.commitAmount(),
@@ -124,20 +128,24 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
     settings: [
       recipes,
       {
-        name: 'Raw material limits',
-        value: limited ? `${limited} of ${raws.length} set` : 'None',
+        name: 'Limits',
+        value: limited ? `${limited} of ${ctx.limited.length} set` : 'None',
         open: () => planner.openDialog('limits'),
       },
       gear,
     ],
-    spares: solution.order
-      .filter((id) => nodes[id].spare > NOTICEABLE)
-      .map((id) => ({ ...label(id), amount: formatAmount(nodes[id].spare), open: () => selectPart(id) })),
+    ...buildInOut(ctx, selectPart),
     alerts,
     machines,
     machinesNoun: nounFor(solution.machines, 'machine'),
     power,
-    ore: wholeAmount(solution.ore),
+    ore,
+    was: {
+      machines: wasText(ctx, machines, (b) => formatAmount(b.solution.machines)),
+      power: wasText(ctx, power, (b) => wholeAmount(b.power)),
+      ore: wasText(ctx, ore, (b) => wholeAmount(b.solution.ore)),
+    },
+    draft: buildDraft(ctx),
     openPower: () => planner.openDialog('power'),
   };
 }

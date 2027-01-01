@@ -11,7 +11,11 @@ import {
   cleanName,
   newId,
   contentOf,
+  designOf,
   emptyPlan,
+  isDraft,
+  isPlaced,
+  keptOf,
   packPlan,
   toTargets,
   unpackPlan,
@@ -55,6 +59,7 @@ import {
   FRESH_MAP,
   FRESH_PLAN_VIEW,
   initialState,
+  isViewing,
   NARROW_WIDTH,
   type Dialog,
   type HistoryEntry,
@@ -91,6 +96,14 @@ export interface Derived {
   nodeUse: NodeUse;
   mining: Mining;
   /** MW for everything, with the miners if the factory has a place on the map. */
+  power: number;
+  /** What the factory was before the changes that aren't kept yet. Null without any. */
+  before: Before | null;
+}
+export interface Before {
+  targets: Target[];
+  solution: Solution;
+  mining: Mining;
   power: number;
 }
 
@@ -246,7 +259,15 @@ export class Planner {
     const mining = miningOf(shown, solution);
     // How many miners it takes depends on the nodes, so their power only counts once these are known.
     const power = solution.power + (site ? mining.power : 0);
-    return { targets, imports, recipesBy, recipes, solution, others, owners, nodeUse, mining, power };
+    const before = this.isDraft ? this.deriveKept() : null;
+    return { targets, imports, recipesBy, recipes, solution, others, owners, nodeUse, mining, power, before };
+  }
+  private deriveKept(): Before {
+    const plan = keptOf(contentOf(this.state));
+    const targets = toTargets(plan.goals);
+    const solution = this.network.solve({ targets, plan });
+    const mining = miningOf(plan, solution);
+    return { targets, solution, mining, power: solution.power + mining.power };
   }
   /**
    * Shows what the chosen nodes could make. The amounts are only tried out: the plan takes the new products, not these
@@ -292,6 +313,10 @@ export class Planner {
       made.forEach((id) => Object.assign(sources, withSources(sources, id, null)));
       patch = { ...patch, ...sources };
     }
+    const next = { ...this.state, ...patch };
+    // From here on, changes to it are a draft.
+    if (isPlaced(next)) patch = { ...patch, kept: next.kept ?? designOf(next) };
+    else if (next.kept) patch = { ...patch, kept: null };
     const past = sameStep ? this.state.past : pushed(this.state.past, { ...this.snapshot(), also });
     this.setState({ ...patch, past, future: [], toast: null });
     if (replaced.length) {
@@ -320,6 +345,27 @@ export class Planner {
       this.dragStart = null;
       this.setState({ ...patch, past: pushed(this.state.past, drag.before), future: [], toast: null });
     };
+  }
+
+  /** Whether the factory on screen has changes that aren't kept yet. */
+  get isDraft() {
+    return this.isPlanOpen && !this.state.shared && isDraft(this.state);
+  }
+  /** Makes the draft the real factory, for all others too. */
+  keepDraft() {
+    this.commitAmount();
+    this.change({ kept: designOf(this.state) });
+    this.sayDraft('Kept');
+  }
+  /** Goes back to the factory as it was kept. What is built, its name and its place stay. */
+  discardDraft() {
+    this.setState({ draft: null, typing: null });
+    this.change(contentOf(keptOf(this.state)));
+    this.sayDraft('Discarded');
+  }
+  private sayDraft(done: string) {
+    this.say(`${done} the changes to ${this.planName}.`, { label: 'Undo', run: () => this.undo() });
+    this.focus.rescue('.toast-action');
   }
 
   get canUndo() {
@@ -605,7 +651,7 @@ export class Planner {
   }
   /** Keeps a shared plan as one of your own. Its place was in the world of whoever sent it. */
   adopt() {
-    this.setState({ shared: false, site: null, isTrial: false, autoNodes: false, nodes: [] });
+    this.setState({ shared: false, site: null, isTrial: false, autoNodes: false, nodes: [], kept: null });
     this.save();
     clearLink();
   }
@@ -725,9 +771,8 @@ export class Planner {
   get isOnMap() {
     return this.state.page === 'map';
   }
-  /** Whether a plan is on screen or selected on the map. Elsewhere, the last one only waits behind the page. */
   get isPlanOpen() {
-    return !this.state.page || (this.isOnMap && this.state.selected);
+    return isViewing(this.state);
   }
   /** Whether an address holds a plan someone shared, or an invite to a group. */
   isLink(hash: string) {
@@ -804,6 +849,7 @@ export class Planner {
     const data = this.store.load();
     const before = this.state;
     const wasOpen = this.isPlanOpen;
+    const wasDraft = this.isDraft;
     const { shared, planId } = before;
     if (shared) {
       // While a plan from a link is open, the rest waits until it is closed or kept.
@@ -830,7 +876,18 @@ export class Planner {
     this.backup.update();
     if (lost && this.movedTo) this.offerGroup(this.movedTo);
     else if (lost && wasOpen) this.offerBack(lost);
-    else if (this.sharing?.open) this.reportReturn();
+    else if (this.sharing?.open) {
+      this.reportReturn();
+      if (wasDraft && !this.isDraft) this.reportDraft();
+    }
+  }
+
+  /** Says who kept or discarded the draft that is on screen. */
+  private reportDraft() {
+    const { myId, log } = this.sharing!;
+    const last = log.findLast((e) => e.id === this.state.planId);
+    if (!last || last.who === myId || (last.what !== 'kept' && last.what !== 'discarded')) return;
+    this.say(`${last.by || 'Someone'} ${last.what} the changes to ${this.planName}.`);
   }
 
   /** Says that someone else brought back how the plans were, because nobody should miss that. */

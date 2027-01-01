@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
+import { cleanPlan, emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
 import { isSame } from '../../src/store/fields';
 import type { GroupContent } from '../../src/store/shared';
 import { GroupDoc } from '../../src/sync/GroupDoc';
@@ -40,7 +40,7 @@ function edit(content: GroupContent, random: () => number): GroupContent {
   const plan = plans.find((p) => p.id === id);
   const change = (patch: Partial<SavedPlan>) => ({
     ...content,
-    plans: plans.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    plans: plans.map((p) => (p.id === id ? cleanPlan(id, { ...p, ...patch }) : p)),
   });
   return pick([
     () => (plan ? content : { ...content, plans: [...plans, planFor(id, pick(PARTS), n)] }),
@@ -51,6 +51,8 @@ function edit(content: GroupContent, random: () => number): GroupContent {
     () => (plan?.site ? change({ nodes: toggled(plan.nodes, n % 10) }) : content),
     () => change({ site: null, nodes: [] }),
     () => change({ speed: pick([1, 2]) }),
+    // Filled in with how the factory is now.
+    () => change({ kept: null }),
     () => (plan ? change({ goals: editGoals(plan.goals, random) }) : content),
     () => change({ pos: { ironingot: { x: n, y: n } } }),
     () => ({ ...content }),

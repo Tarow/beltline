@@ -190,3 +190,40 @@ test('the map is searched by what factories use, and a match can be opened', asy
   await page.getByRole('button', { name: /^Place 1\s*Sulfur/ }).click();
   await expect(page).toHaveURL(/#\/map\/p1$/);
 });
+
+test('changes to a factory are tried out, discarded and kept', async ({ page }) => {
+  await page.evaluate(() => {
+    const plans = [{ id: 'rods', name: 'Rods', goals: [{ id: 'ironrod', text: '30' }], site: { x: -1200, y: 200 } }];
+    localStorage.setItem('beltline', JSON.stringify({ cur: 'rods', plans }));
+  });
+  await page.reload();
+  const row = page.getByRole('button', { name: /^Rods/ });
+  await goTo(page, 'Plans');
+  await row.click();
+  const amount = page.getByRole('textbox', { name: 'Iron Rod a minute' });
+  const change = async (to: string) => {
+    if (!(await amount.isVisible())) await openSetup(page);
+    await amount.fill(to);
+    await amount.press('Enter');
+  };
+  const keep = page.getByRole('button', { name: 'Keep changes' });
+  await expect(page.getByRole('heading', { name: 'Rods', level: 1 })).toBeVisible();
+  await expect(keep).toBeHidden();
+
+  await change('90');
+  await expect(keep).toBeInViewport();
+  await goTo(page, 'Plans');
+  await expect(row).toContainText('Changed');
+  await expect(row).toContainText('30 Iron Rod');
+  await page.reload();
+  await row.click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(keep).toBeHidden();
+
+  await change('60');
+  await keep.click();
+  await expect(page.getByRole('status').getByText('Kept the changes to Rods.')).toBeVisible();
+  await goTo(page, 'Plans');
+  await expect(row).toContainText('60 Iron Rod');
+  await expect(row).not.toContainText('Changed');
+});

@@ -112,6 +112,7 @@ describe('on the map', () => {
     const other = ben.addPlan('Other', 'ironingot');
     await soon(() => expect(ada.plans).toContain('Other'));
     ada.planner.change({ nodes: [1, 2, 7] });
+    ada.planner.keepDraft();
     ben.planner.change({ site: { x: 5, y: 5 }, nodes: [7] });
     [ada, ben].forEach((p) => p.planner.flush());
     await soon(() => {
@@ -124,6 +125,7 @@ describe('on the map', () => {
     const wire = ben.addPlan('Wire', 'wire');
     await soon(() => expect(ada.plans).toContain('Wire'));
     ada.planner.supply.setSources('wire', [{ from: wire }]);
+    ada.planner.keepDraft();
     ada.planner.flush();
     await soon(() => expect(ben.planner.network.takers('wire', wire)[0]?.factory.id).toBe(id));
   });

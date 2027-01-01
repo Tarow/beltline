@@ -69,9 +69,14 @@ export function Plans({ plans }: { plans: PlansView }) {
               <PlanRow key={row.id} row={row} plans={plans}>
                 <Icons icons={row.icons} size={42} />
                 <span class="grow">
-                  <span class="block strong">{row.name}</span>
+                  <span class="block strong">
+                    {row.name}
+                    {row.isDraft && <span class="draft-tag">Changed</span>}
+                  </span>
                   <span class="clip block small soft">{row.products}</span>
-                  <span class={`clip block small ${row.isShort ? 'alert-text' : 'soft'}`}>{row.status}</span>
+                  {row.status && (
+                    <span class={`clip block small ${row.isShort ? 'alert-text' : 'soft'}`}>{row.status}</span>
+                  )}
                 </span>
               </PlanRow>
             ))}

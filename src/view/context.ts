@@ -1,10 +1,10 @@
 import { hasKey, isFluid, isRaw, itemIcon, itemName, POWER, sourceLabel } from '../core/catalog';
 import { ceilHundredths, countOf, formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, TINY } from '../core/solver';
-import type { ItemId, PlanNode, Production, Rates } from '../types';
+import type { ItemId, PlanNode, Production, Rates, Solution } from '../types';
 import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
 import { layoutChart, type ChartLayout } from '../chart/layout';
-import type { Derived, Planner } from '../planner/Planner';
+import type { Before, Derived, Planner } from '../planner/Planner';
 import type { Supply } from '../planner/PlanNetwork';
 import { NOTICEABLE } from '../plan/flows';
 import { NARROW_WIDTH, type Tab } from '../planner/state';
@@ -35,6 +35,8 @@ export interface ViewContext extends Derived {
   supplies: Record<ItemId, Supply>;
   /** Raw materials the plan takes itself. */
   raws: ItemId[];
+  /** What can be limited: the raw materials, and everything that is only imported. */
+  limited: ItemId[];
   limits: Rates;
 }
 
@@ -59,6 +61,8 @@ export function createContext(planner: Planner, derived: Derived): ViewContext {
     if (supply) supplies[id] = supply;
   });
   const shape = order.map((id) => [id, Object.keys(nodes[id].ins), nodes[id].from.map((m) => m.id), nodes[id].goal]);
+  const isImported = (id: ItemId) => isBroughtIn(derived.imports, id) && nodes[id].brought > TINY;
+  const raws = order.filter((id) => isRaw(id) && !nodes[id].made && nodes[id].rate > TINY && !isImported(id));
   return {
     ...derived,
     planner,
@@ -76,17 +80,16 @@ export function createContext(planner: Planner, derived: Derived): ViewContext {
     focus: known(state.hover) ?? open,
     uses,
     supplies,
-    raws: order.filter(
-      (id) => isRaw(id) && !nodes[id].made && nodes[id].rate > TINY && !isBroughtIn(derived.imports, id),
-    ),
+    raws,
+    limited: [...raws, ...order.filter(isImported)],
     limits: planner.limits(),
   };
 }
 
-/** How much more of a raw material the plan needs than there is. */
-export const overLimit = ({ raws, limits, nodes }: ViewContext, id: ItemId) => {
-  if (!raws.includes(id) || limits[id] === undefined) return 0;
-  const over = nodes[id].rate - limits[id];
+/** How much more of a raw material or an import the plan needs than there is. */
+export const overLimit = ({ limited, limits, nodes }: ViewContext, id: ItemId) => {
+  if (!limited.includes(id) || limits[id] === undefined) return 0;
+  const over = ownRate(nodes[id]) - limits[id];
   return over > NOTICEABLE ? over : 0;
 };
 /** "12 short" for a part there isn't enough of, or an empty text. */
@@ -102,6 +105,12 @@ export const originText = (ctx: ViewContext, id: ItemId) => {
 };
 /** How much is made or mined here, or comes in if nothing is. By-products from other steps aren't part of it. */
 export const ownRate = (node: PlanNode) => (node.rate > TINY ? node.rate : node.brought);
+/** How much comes from the ground or from other factories. Raw materials can be dug up here and come in as well. */
+export const inputRate = ({ nodes }: Solution, id: ItemId) => {
+  const node = nodes[id];
+  if (!node) return 0;
+  return node.made ? node.brought : Math.max(0, node.want - node.from.reduce((sum, { q }) => sum + q, 0));
+};
 /** Whether some of it comes in, and the rest is made or mined here. */
 export const isPartlyIn = ({ imports }: ViewContext, node: PlanNode) =>
   node.brought > TINY && node.rate > TINY && !isBroughtIn(imports, node.id);
@@ -119,11 +128,25 @@ export const percent = (fraction: number) => `${formatAmount(fraction * 100)}%`;
 /** Whether a step runs on as many machines as it needs at 100%, so nobody has picked a number or a speed for it. */
 export const isPlain = ({ need, count }: Production) => count === Math.max(1, Math.ceil(need - 1e-9));
 /** "9.3 Constructors", rounded up so that it is never too few. How to spread that over machines is up to the player. */
-export const machinesText = (made: Production) => {
-  const { need, count, recipe } = made;
-  if (!isPlain(made)) return countOf(count, recipe.machine);
-  const amount = need < 1 ? ceilHundredths(need) : Math.ceil(need * 10 - 1e-6) / 10;
-  return `${formatAmount(amount)} ${nounFor(amount, recipe.machine)}`;
+export const machinesText = (made: Production) =>
+  isPlain(made)
+    ? `${machinesNumber(made)} ${nounFor(machineAmount(made), made.recipe.machine)}`
+    : countOf(made.count, made.recipe.machine);
+const machineAmount = ({ need }: Production) => (need < 1 ? ceilHundredths(need) : Math.ceil(need * 10 - 1e-6) / 10);
+const machinesNumber = (made: Production) => formatAmount(isPlain(made) ? machineAmount(made) : made.count);
+/** "3 → 6 Refineries" for a step that a draft changes, or just how it is. */
+export const changedMachinesText = (ctx: ViewContext, id: ItemId, text: string) => {
+  const made = ctx.nodes[id].made!;
+  if (!ctx.before) return text;
+  const was = ctx.before.solution.nodes[id]?.made;
+  if (was && was.recipe !== made.recipe) return text;
+  const number = was ? machinesNumber(was) : '0';
+  return number === machinesNumber(made) ? text : `${number} → ${text}`;
+};
+/** What a draft changes: how it was, or an empty text if it is still the same. */
+export const wasText = (ctx: ViewContext, now: string, was: (before: Before) => string) => {
+  const text = ctx.before ? was(ctx.before) : now;
+  return text === now ? '' : text;
 };
 /** The same with the speed, if someone has set it: "4 Constructors at 221%". */
 export const pacedText = (made: Production) => machinesText(made) + (isPlain(made) ? '' : ` at ${percent(made.clock)}`);

@@ -3,7 +3,7 @@ import { CARD_HEIGHT, CARD_WIDTH, GAP, type RoutedBelt } from '../chart/layout';
 import { isRaw, itemIcon, itemName, POWER } from '../core/catalog';
 import { formatAmount } from '../core/format';
 import { TINY } from '../core/solver';
-import type { ItemId } from '../types';
+import type { ItemId, PlanNode } from '../types';
 import {
   lanesText,
   machinesText,
@@ -12,6 +12,7 @@ import {
   ownRate,
   shortageText,
   unitOf,
+  wasText,
   type ViewContext,
 } from './context';
 import { readersOf, saidOf } from './people';
@@ -113,6 +114,9 @@ function spreadOut(labels: BeltLabel[]) {
   return placed;
 }
 
+/** What its card says of a part: what is made here or comes in, or else what there is as a by-product. */
+const shownRate = (node: PlanNode) => (ownRate(node) > TINY ? ownRate(node) : node.want + node.spare);
+
 function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: ItemId) => void) {
   const { planner, state, nodes, open, focus, supplies } = ctx;
   const node = nodes[id];
@@ -120,7 +124,10 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
   const own = ownRate(node);
   const isMainSource = own > TINY;
   const isLeftover = !isMainSource && node.want < TINY;
-  const rate = formatAmount(isMainSource ? own : node.want + node.spare);
+  const rate = formatAmount(shownRate(node));
+  const was = wasText(ctx, rate, ({ solution: { nodes: kept } }) =>
+    kept[id] ? formatAmount(shownRate(kept[id])) : '0',
+  );
   const shortage = shortageText(ctx, id);
   const readers = readersOf(ctx, id);
   const supply = supplies[id];
@@ -156,11 +163,13 @@ function buildCard(ctx: ViewContext, stage: Stage, id: ItemId, selectPart: (id: 
     y: stage.cards[id].y - CARD_HEIGHT / 2,
     rate,
     unit: id === POWER ? 'MW' : '/min',
+    was,
     note: describe(),
     isWarning: isLeftover || !!overLimit(ctx, id) || !!supply?.short,
     label: [
       itemName(id),
       `${rate} ${unitOf(id)}`,
+      was && `was ${was}`,
       made && machinesText(made),
       ...lanes,
       shortage,

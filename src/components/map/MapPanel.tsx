@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trapFocus } from '../../planner/FocusKeeper';
 import type { Item } from '../../view';
+import { DraftBar } from '../Draft';
 import { SwitchTrack } from '../ui/controls';
 import { SearchField } from '../ui/fields';
 import { Icon } from '../ui/Icon';
@@ -192,6 +193,7 @@ function SelectedFactory({ factory, spots, settle }: SelectedFactoryProps) {
     <>
       <h2>{factory.makes}</h2>
       {factory.progress && <p class="soft lead">{factory.progress}</p>}
+      {factory.draft && <DraftBar draft={factory.draft} />}
       {trial && (
         <>
           <p class="soft lead">{trial.lead}</p>
@@ -208,7 +210,7 @@ function SelectedFactory({ factory, spots, settle }: SelectedFactoryProps) {
           )}
         </>
       )}
-      <button type="button" class={`${trial ? 'filled' : 'primary'} wide`} onClick={factory.open}>
+      <button type="button" class={`${trial || factory.draft ? 'filled' : 'primary'} wide`} onClick={factory.open}>
         Open plan
       </button>
       {hasRaws && (

@@ -1,4 +1,6 @@
+import type { ComponentChildren } from 'preact';
 import type { Item, Part } from '../view';
+import { DraftBar, Was } from './Draft';
 import { AmountField } from './ui/fields';
 import { RadioDot, SettingButtons } from './ui/controls';
 import { Icon } from './ui/Icon';
@@ -11,7 +13,7 @@ type SetupView = Part<'setup'>;
 export function SetupPanel({ setup }: { setup: SetupView }) {
   return (
     <div class="setup float">
-      <SetupContent setup={setup} />
+      <SetupContent setup={setup}>{setup.draft && <DraftBar draft={setup.draft} />}</SetupContent>
     </div>
   );
 }
@@ -33,16 +35,20 @@ export function SetupDrawer({ setup }: { setup: SetupView }) {
         </span>
         <Icon name="chevron" />
       </button>
+      {setup.draft && !setup.isOpen && <DraftBar draft={setup.draft} />}
       {setup.isOpen && (
         <div class="setup-unfolded">
           <SetupContent setup={setup} />
+          {/* Not above the fields, which would move away from under a finger. */}
+          {setup.draft && <DraftBar draft={setup.draft} />}
         </div>
       )}
     </div>
   );
 }
 
-function SetupContent({ setup }: { setup: SetupView }) {
+/** @param children what stays in sight with the totals */
+function SetupContent({ setup, children }: { setup: SetupView; children?: ComponentChildren }) {
   return (
     <>
       <h2 class="only-said">What to make</h2>
@@ -78,20 +84,46 @@ function SetupContent({ setup }: { setup: SetupView }) {
         <SettingButtons settings={setup.settings} />
       </div>
 
-      {setup.spares.length > 0 && (
-        <div class="spares">
-          <h3>Left over /min</h3>
-          {setup.spares.map((spare) => (
-            <button key={spare.name} type="button" class="ghost panel-row" onClick={spare.open}>
-              <ItemIcon at={spare.icon} size={32} />
-              <span class="grow">{spare.name}</span>
-              <span class="strong">{spare.amount}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <Totals setup={setup} />
+      <InOut title="In /min" rows={setup.ins} />
+      <InOut title="Out /min" rows={setup.outs} />
+      <Totals setup={setup}>{children}</Totals>
     </>
+  );
+}
+
+function InOut({ title, rows }: { title: string; rows: SetupView['ins'] }) {
+  if (!rows.length) return null;
+  return (
+    <div class="in-out">
+      <h3>{title}</h3>
+      {rows.map((row) => {
+        const content = (
+          <>
+            <ItemIcon at={row.icon} size={32} />
+            <span class="grow">
+              <span class="split">
+                <span class="tight">{row.name}</span>
+                <span class="strong nowrap">
+                  <Was was={row.was} />
+                  {row.amount}
+                </span>
+              </span>
+              {row.note && <span class="block small soft tight">{row.note}</span>}
+              {row.shortage && <span class="block small alert-text tight">{row.shortage}</span>}
+            </span>
+          </>
+        );
+        return row.open ? (
+          <button key={row.name} type="button" class="ghost panel-row" onClick={row.open}>
+            {content}
+          </button>
+        ) : (
+          <div key={row.name} class="panel-row">
+            {content}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -99,15 +131,18 @@ function Goal({ goal }: { goal: Item<SetupView['goals']> }) {
   return (
     <div class="goal">
       <ItemIcon at={goal.icon} size={48} />
-      <button
-        type="button"
-        class="ghost goal-name"
-        onClick={goal.change}
-        aria-label={`Change product, now ${goal.name}`}
-      >
-        <span>{goal.name}</span>
-        <Icon name="chevron" />
-      </button>
+      <span class="goal-title">
+        <button
+          type="button"
+          class="ghost goal-name"
+          onClick={goal.change}
+          aria-label={`Change product, now ${goal.name}`}
+        >
+          <span>{goal.name}</span>
+          <Icon name="chevron" />
+        </button>
+        {goal.was && <span class="soft small nowrap">was {goal.was}</span>}
+      </span>
       <span class="goal-amount">
         <span class="stepper">
           <button type="button" class="filled" onClick={goal.less} disabled={goal.atMin} aria-label="Make less">
@@ -134,8 +169,10 @@ function Goal({ goal }: { goal: Item<SetupView['goals']> }) {
   );
 }
 
+const WasTotal = ({ was }: { was: string }) => (was ? <span class="soft small nowrap block">was {was}</span> : null);
+
 /** What is missing, and what the whole factory takes. Stays in sight while the panel scrolls. */
-function Totals({ setup }: { setup: SetupView }) {
+function Totals({ setup, children }: { setup: SetupView; children?: ComponentChildren }) {
   return (
     <div class="totals">
       {setup.alerts.length > 0 && (
@@ -155,6 +192,7 @@ function Totals({ setup }: { setup: SetupView }) {
         <span>
           <span class="total">{setup.machines}</span>
           <span class="soft small nowrap">{setup.machinesNoun}</span>
+          <WasTotal was={setup.was.machines} />
         </span>
         <button
           type="button"
@@ -167,12 +205,15 @@ function Totals({ setup }: { setup: SetupView }) {
             MW
             <Icon name="chevron" />
           </span>
+          <WasTotal was={setup.was.power} />
         </button>
         <span>
           <span class="total">{setup.ore}</span>
           <span class="soft small nowrap">raw/min</span>
+          <WasTotal was={setup.was.ore} />
         </span>
       </div>
+      {children}
     </div>
   );
 }
