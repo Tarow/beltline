@@ -1,5 +1,4 @@
 import type { Point, Viewport } from '../../types';
-import { NODES } from '../../data/world';
 import type { MapFrame, MapMode } from '../../planner/MapController';
 import type { ViewContext } from '../context';
 
@@ -49,7 +48,6 @@ export function frameMap(
   };
   const world = () => fit(LAND, 100);
   const home = () => (subject?.length ? fit(subject, 420) : world());
-  const fitFactory = (at: Point, nodeIndexes: number[]) => fit([at, ...nodeIndexes.map((i) => NODES[i])], 420);
 
   const view = state.mapView === 'world' ? world() : (state.mapView ?? home());
   const free = narrow
@@ -64,7 +62,6 @@ export function frameMap(
     clamp,
     world,
     home,
-    fitFactory,
     isClear: (p) => {
       const { x, y } = toScreen(p);
       return x > free.left && x < free.right && y > free.top && y < free.bottom;

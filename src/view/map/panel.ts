@@ -42,8 +42,7 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
         }
       : null,
     overview: mode === 'overview' ? buildOverview(ctx, scene) : null,
-    search: mode === 'looking' ? buildSearch(ctx, scene) : null,
-    factory: mode === 'factory' ? buildFactory(ctx, scene) : null,
+    factory: mode === 'overview' ? null : buildFactory(ctx, scene),
     allOres: {
       name: mode === 'overview' ? 'All ores' : 'Other ores',
       isOn: allOres,
@@ -52,7 +51,8 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
     hasUsedNodes: Object.keys(owners).length > 0,
     hasUnbuilt: factories.some((f) => {
       const { done, total } = planner.network.progress(f.id);
-      return !!f.at && done < total;
+      const isTrial = mode === 'trial' && f.id === state.planId;
+      return !!f.at && !isTrial && done < total;
     }),
   };
 }
@@ -185,21 +185,23 @@ function listFound({ map }: ViewContext['planner'], found: Found[]) {
   ].filter((group) => group.rows.length);
 }
 
-/** Where the selected plan can go. */
-function buildSearch(ctx: ViewContext, { frame, suggestions }: Scene) {
+/** Where a quick plan can go. */
+function buildTrial(ctx: ViewContext, { suggestions }: Scene) {
   const { planner, state, nodeUse } = ctx;
   return {
     lead: explainSearch(ctx, suggestions),
     /** Without a spot to suggest, for people who don't point at the map. */
-    inMiddle: suggestions.length ? null : () => planner.map.placeInMiddle(),
-    keepPlace: state.finding ? () => planner.map.keepPlace() : null,
-    needs: nodeUse.needs.map((n) => buildNeed(ctx, frame, n)),
-    mining: buildMining(ctx, frame),
+    inMiddle: suggestions.length || state.site ? null : () => planner.map.placeInMiddle(),
+    picking:
+      state.site && nodeUse.needs.length
+        ? { isOn: state.autoNodes, toggle: () => planner.map.pickForMe(!state.autoNodes) }
+        : null,
   };
 }
 
-/** The selected factory: what it takes from nodes, and what goes in and out. */
-function buildFactory(ctx: ViewContext, { frame, trades }: Scene) {
+/** The selected plan: what it takes from nodes, and what goes in and out. */
+function buildFactory(ctx: ViewContext, scene: Scene) {
+  const { frame, trades } = scene;
   const { planner, state, nodeUse, targets, mining } = ctx;
   const { needs, output } = nodeUse;
   const extractors = mining.items.find((m) => m.id === 'water')?.machines[0].count;
@@ -209,26 +211,27 @@ function buildFactory(ctx: ViewContext, { frame, trades }: Scene) {
   const [first, second, ...more] = targets.map((t) => amountText(t.id, t.rate));
   return {
     makes: [first, second, more.length && `${more.length} more`].filter(Boolean).join(', '),
-    progress: progressText(planner, state.planId),
+    trial: frame.mode === 'trial' ? buildTrial(ctx, scene) : null,
+    progress: frame.mode === 'trial' ? '' : progressText(planner, state.planId),
     open: () => planner.setState({ page: null, selected: false }),
     lead: explainNodes(ctx),
     sharedText: explainShared(ctx),
     needs: needs.map((n) => {
       const got = output[n.id] ?? 0;
+      const need = buildNeed(ctx, frame, n);
+      if (!state.site) return { ...need, use: null };
+      const use = { percent: Math.min(100, (got / n.rate) * 100), isCovered: covers(got, n.rate), isUndecided: !got };
       return {
-        ...buildNeed(ctx, frame, n),
+        ...need,
+        use,
         text: got
           ? covers(got, n.rate)
             ? shortAmount(n.rate)
             : `${shortAmount(got)} of ${shortAmount(n.rate)}`
           : `0 of ${shortAmount(n.rate)}`,
-        percent: Math.min(100, (got / n.rate) * 100),
-        isCovered: covers(got, n.rate),
-        isUndecided: !got,
       };
     }),
     water: extractors ? `${needs.length ? 'Plus ' : ''}${countOf(extractors, 'water extractor')}` : '',
-    pickNearest: planner.map.nearestNodes() ? () => planner.map.pickNearest() : null,
     /** Only when the nodes give more, or less, than the plan takes. */
     makeMost: canChange ? () => planner.makeMost() : null,
     mining: buildMining(ctx, frame),
@@ -246,11 +249,10 @@ const buildNeed = ({ planner, state: { ore } }: ViewContext, frame: MapFrame, { 
 });
 
 /** The miners, how fast they may run and what that costs. Null if nothing is mined. */
-function buildMining({ planner, state, nodeUse, mining }: ViewContext, { view, mode }: MapFrame) {
+function buildMining({ planner, state, nodeUse, mining }: ViewContext, { view }: MapFrame) {
   if (!nodeUse.needs.length) return null;
   const { miner, minerSpeed } = state;
-  const change = (patch: { miner: MinerTier } | { minerSpeed: number }) =>
-    planner.change({ ...patch, mapView: view, spot: null });
+  const change = (patch: { miner: MinerTier } | { minerSpeed: number }) => planner.change({ ...patch, mapView: view });
   const miners = nodeUse.needs.some((n) => !isFluid(n.id))
     ? ([1, 2, 3] as MinerTier[]).map((tier) => ({
         name: `Mk.${tier}`,
@@ -272,7 +274,7 @@ function buildMining({ planner, state, nodeUse, mining }: ViewContext, { view, m
         if (s !== minerSpeed) change({ minerSpeed: s });
       },
     })),
-    text: mode === 'factory' ? describeMining(mining) : '',
+    text: state.site ? describeMining(mining) : '',
   };
 }
 
@@ -291,7 +293,7 @@ function describeTrade({ planner, state }: ViewContext, { item, other, isIncomin
     ...label(item),
     text: `${formatAmount(rate)} ${isIncoming ? 'from' : 'to'} ${other.name}`,
     shortage: short ? `${formatAmount(short)} short` : '',
-    distance: other.at ? formatDistance(distance(state.site!, other.at)) : 'Quick plan',
+    distance: !other.at ? 'Quick plan' : state.site ? formatDistance(distance(state.site, other.at)) : '',
     open: () => void planner.map.openFactory(other.id),
   };
 }
@@ -347,13 +349,14 @@ function explainSearch({ nodeUse }: ViewContext, suggestions: Suggestion[]) {
   if (!needs.length) return 'No nodes needed. Select any place on the map.';
   if (!suggestions.length) return 'No free nodes left for this plan.';
   if (suggestions[0].short) return 'Not enough free nodes.';
-  return 'Or select any place on the map.';
+  return 'Select a spot, or any place on the map.';
 }
 
 function explainNodes({ state, nodeUse }: ViewContext) {
   const { nodes } = state;
   const { needs, output } = nodeUse;
-  const site = state.site!;
+  const { site } = state;
+  if (!site) return '';
   const used = nodes.filter((i) => needs.some((n) => n.id === NODES[i].item));
   const spare = nodes.length - used.length;
 

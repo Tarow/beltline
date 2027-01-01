@@ -138,6 +138,7 @@ export function buildPins(
 
   const pins = placed.map(({ factory, at }, i) => {
     const isMine = factory.id === state.planId;
+    const isTrial = isMine && state.isTrial;
     const placement = placements[i];
     const visitors = visitorsOf(ctx, factory.id);
     const progress = planner.network.progress(factory.id);
@@ -157,13 +158,12 @@ export function buildPins(
       side: placement.side,
       isBare: placement.isBare,
       isDot: placement.isDot,
-      isFaint: matches ? !matches.has(factory.id) : isMine && state.finding,
+      isFaint: !!matches && !matches.has(factory.id),
+      isTrial,
       isBuilt: progress.done === progress.total,
-      label: `${isMine ? '' : 'Select '}${factory.name}, ${progressText(planner, factory.id).toLowerCase()}${saidOf(visitors)}${isMine ? '. Arrow keys move it.' : ''}`,
+      label: `${isMine ? '' : 'Select '}${factory.name}, ${isTrial ? 'on trial' : progressText(planner, factory.id).toLowerCase()}${saidOf(visitors)}${isMine ? '. Arrow keys move it.' : ''}`,
       open: () => {
         if (!isMine) planner.map.openFactory(factory.id);
-        // Of the factory that another place is looked for, it is the old one.
-        else if (state.finding) planner.map.keepPlace();
       },
       reveal: (e: FocusEvent) => planner.map.revealFocused(e, at),
       nudge: (dx: number, dy: number) => {

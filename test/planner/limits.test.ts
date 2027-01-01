@@ -4,7 +4,17 @@ import { ALTERNATES } from '../../src/core/catalog';
 import { formatAmount } from '../../src/core/format';
 import type { Goal } from '../../src/plan/content';
 import type { PlannerState } from '../../src/planner/state';
-import { alertsOf, alertTexts, detailsOf, goal, listOf, newPlanner, nodeOf, plannerWith } from '../helpers';
+import {
+  alertsOf,
+  alertTexts,
+  detailsOf,
+  goal,
+  listOf,
+  newPlanner,
+  nodeOf,
+  plannerWith,
+  takeNearest,
+} from '../helpers';
 
 const EVERY_ALTERNATE = Object.fromEntries(ALTERNATES.map((r) => [r.name, 1]));
 
@@ -145,7 +155,7 @@ describe('making the most of what there is', () => {
   test('a limit that was cleared over what the map gives stays cleared', () => {
     const site = { x: 0, y: 0 };
     const planner = plannerWith({ name: 'x', goals: [goal('motor', 1)], have: { ironore: 15 }, site });
-    planner.map.pickNearest();
+    takeNearest(planner);
     planner.makeMost();
     const iron = () => buildView(planner).limits!.rows.find((r) => r.name === 'Iron Ore')!;
     iron().type('');

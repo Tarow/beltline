@@ -2,6 +2,7 @@ import { textOf } from '../core/plain';
 import type { ItemId } from '../types';
 import {
   cleanName,
+  isPlaced,
   newId,
   packPlan,
   unpackPlan,
@@ -40,14 +41,23 @@ const shapeOf = (content: PlanContent, name: string) =>
   textOf([
     name,
     {
-      ...packPlan({ ...content, site: null, miner: 2, minerSpeed: 1, built: {}, pos: {} }),
+      ...packPlan({
+        ...content,
+        site: null,
+        isTrial: false,
+        autoNodes: false,
+        miner: 2,
+        minerSpeed: 1,
+        built: {},
+        pos: {},
+      }),
       bring: Object.keys(content.bring).sort(),
       // Links round these.
       pace: Object.fromEntries(Object.entries(content.pace).map(([id, v]) => [id, v.toFixed(2)])),
     },
   ]);
 const progressOf = ({ built, pos }: PlanContent) => textOf([built, pos]);
-const placeOf = ({ site, miner, minerSpeed }: PlanContent) => (site ? textOf([site, miner, minerSpeed]) : '');
+const placeOf = (plan: PlanContent) => (isPlaced(plan) ? textOf([plan.site, plan.miner, plan.minerSpeed]) : '');
 
 function factsOf<T extends UncheckedPlan>(plans: T[]): Facts<T>[] {
   const facts = plans.map((plan) => {
@@ -114,7 +124,7 @@ export function mergePlans(existing: SavedPlan[], incoming: UncheckedPlan[]): Me
   });
 
   // A node belongs to one factory, and what is here already goes first.
-  const usedNodes = new Set(existing.flatMap((p) => p.nodes));
+  const usedNodes = new Set(existing.filter(isPlaced).flatMap((p) => p.nodes));
   const freeOf = (nodes: number[]) => nodes.filter((n) => !usedNodes.has(n));
   const added = theirs
     .filter((a) => !twins.has(a))
@@ -139,7 +149,7 @@ export function mergePlans(existing: SavedPlan[], incoming: UncheckedPlan[]): Me
     let changed = false;
     if (a.place && !ours.place) {
       const { site, nodes, miner, minerSpeed } = a.content;
-      Object.assign(plan, { site, nodes: freeOf(nodes), miner, minerSpeed });
+      Object.assign(plan, { site, isTrial: false, autoNodes: false, nodes: freeOf(nodes), miner, minerSpeed });
       changed = true;
     }
     if (Object.keys(a.content.built).length && !Object.keys(plan.built).length) {

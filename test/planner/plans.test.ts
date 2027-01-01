@@ -108,16 +108,18 @@ describe('converting', () => {
     const planner = plannerWith(wire('A'));
     const main = () => buildHeader(createContext(planner, planner.derive())).main;
     planner.openPage('plans');
-    listOf(planner).quick[0].addToMap();
+    listOf(planner).quick[0].tryOnMap();
     expect(planner.isOnMap).toBe(true);
     planner.showTab('flow');
-    expect(main()!.label).toBe('Add to map');
+    expect(main()!.label).toBe('Try on map');
     main()!.run();
     planner.map.place({ x: 0, y: 0 });
     planner.showTab('flow');
+    expect(main()!.label, 'a trial is not a place yet').toBe('Try on map');
+    planner.map.settle();
     expect(main()!.label).toBe('Show on map');
     planner.undo();
-    expect(main()!.label).toBe('Add to map');
+    expect(main()!.label).toBe('Try on map');
   });
 
   test.each(['open', 'closed'])('a factory that is %s can be taken off the map, and undo puts it back', (which) => {
@@ -129,11 +131,11 @@ describe('converting', () => {
     choose(planner, 'Works', 'Take off the map');
     planner.flush();
     const stored = () => planner.store.load().plans[1];
-    expect(stored()).toMatchObject({ site: null, nodes: [], built, ...links });
+    expect(stored()).toMatchObject({ ...placed, isTrial: true, nodes: [209], built, ...links });
     expect(choicesOf(planner, 'Works').map((c) => c.name)).toEqual(['Rename', 'Copy as quick plan', 'Delete']);
     planner.state.toast!.action!.run();
     planner.flush();
-    expect(stored()).toMatchObject({ ...placed, nodes: [209], built });
+    expect(stored()).toMatchObject({ ...placed, isTrial: false, nodes: [209], built });
   });
 
   test('a copy is a new quick plan with nothing built', () => {

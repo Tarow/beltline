@@ -20,7 +20,7 @@ interface MapPanelProps {
 /** Next to the map, or below it on a small screen. */
 export function MapPanel({ map, isNarrow }: MapPanelProps) {
   const { panel } = map;
-  const { overview, search, factory, allOres, overlay } = panel;
+  const { overview, factory, allOres, overlay } = panel;
   const box = useRef<HTMLElement>(null);
   const overviewTop = useRef(0);
   const isOverview = !!overview && !overview.part;
@@ -49,8 +49,7 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
       >
         {overlay && <IconButton icon="cross" label="Close" class="side-close" onClick={overlay.close} />}
         {overview && <Overview overview={overview} />}
-        {search && <Search search={search} spots={map.spots} isNarrow={isNarrow} />}
-        {factory && <SelectedFactory factory={factory} />}
+        {factory && <SelectedFactory factory={factory} spots={map.spots} settle={isNarrow ? null : map.settle} />}
         <div class="part">
           <button type="button" class="switch-row" onClick={allOres.toggle} role="switch" aria-checked={allOres.isOn}>
             <span>{allOres.name}</span>
@@ -180,48 +179,36 @@ function PartFactories({ part }: { part: NonNullable<OverviewView['part']> }) {
   );
 }
 
-interface SearchProps {
-  search: NonNullable<PanelView['search']>;
+interface SelectedFactoryProps {
+  factory: FactoryView;
   spots: MapView['spots'];
-  isNarrow: boolean;
+  /** On a small screen, the button for it is on the map. */
+  settle: MapView['settle'];
 }
-function Search({ search, spots, isNarrow }: SearchProps) {
-  return (
-    <>
-      <h2>Where to build?</h2>
-      <p class="soft lead">{search.lead}</p>
-      {spots.length > 0 && <Spots spots={spots} isNarrow={isNarrow} />}
-      {search.inMiddle && (
-        <div class="acts keep">
-          <button type="button" class="filled" onClick={search.inMiddle}>
-            Put it in the middle
-          </button>
-        </div>
-      )}
-      {search.keepPlace && (
-        <div class="acts keep">
-          <button type="button" class="filled" onClick={search.keepPlace}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {search.needs.length > 0 && <h3>Raw materials /min</h3>}
-      {search.needs.map((need) => (
-        <Need key={need.name} need={need} />
-      ))}
-      {search.mining && <MinerSettings mining={search.mining} />}
-    </>
-  );
-}
-
-function SelectedFactory({ factory }: { factory: NonNullable<PanelView['factory']> }) {
-  const { pickNearest, makeMost } = factory;
+function SelectedFactory({ factory, spots, settle }: SelectedFactoryProps) {
+  const { trial, makeMost } = factory;
   const hasRaws = factory.needs.length > 0 || factory.lead || factory.water;
   return (
     <>
       <h2>{factory.makes}</h2>
-      <p class="soft lead">{factory.progress}</p>
-      <button type="button" class="primary wide" onClick={factory.open}>
+      {factory.progress && <p class="soft lead">{factory.progress}</p>}
+      {trial && (
+        <>
+          <p class="soft lead">{trial.lead}</p>
+          {spots.length > 0 && <Spots spots={spots} />}
+          {trial.inMiddle && (
+            <button type="button" class="filled wide" onClick={trial.inMiddle}>
+              Put it in the middle
+            </button>
+          )}
+          {settle && (
+            <button type="button" class="primary wide" onClick={settle}>
+              Place here
+            </button>
+          )}
+        </>
+      )}
+      <button type="button" class={`${trial ? 'filled' : 'primary'} wide`} onClick={factory.open}>
         Open plan
       </button>
       {hasRaws && (
@@ -230,21 +217,26 @@ function SelectedFactory({ factory }: { factory: NonNullable<PanelView['factory'
           {factory.lead && <p class="soft lead">{factory.lead}</p>}
           {factory.sharedText && <p class="alert-text small">{factory.sharedText}</p>}
           {factory.needs.map((need) => (
-            <Need key={need.name} need={need} use={need} />
+            <Need key={need.name} need={need} />
           ))}
           {factory.water && <p class="soft water">{factory.water}</p>}
-          {(pickNearest || makeMost) && (
+          {trial?.picking && (
+            <button
+              type="button"
+              class="switch-row"
+              onClick={trial.picking.toggle}
+              role="switch"
+              aria-checked={trial.picking.isOn}
+            >
+              <span>Pick nodes for me</span>
+              <SwitchTrack isOn={trial.picking.isOn} />
+            </button>
+          )}
+          {makeMost && (
             <div class="acts">
-              {pickNearest && (
-                <button type="button" class="filled" onClick={pickNearest}>
-                  Pick for me
-                </button>
-              )}
-              {makeMost && (
-                <button type="button" class="filled" onClick={makeMost}>
-                  Max output
-                </button>
-              )}
+              <button type="button" class="filled" onClick={makeMost}>
+                Max output
+              </button>
             </div>
           )}
           {factory.mining && <MinerSettings mining={factory.mining} />}
@@ -258,11 +250,11 @@ function SelectedFactory({ factory }: { factory: NonNullable<PanelView['factory'
 
 type FactoryView = NonNullable<PanelView['factory']>;
 interface NeedProps {
-  need: Item<NonNullable<PanelView['search']>['needs']>;
-  /** What the nodes give of it, once the factory has a place. */
-  use?: Pick<Item<FactoryView['needs']>, 'isCovered' | 'isUndecided' | 'percent'>;
+  need: Item<FactoryView['needs']>;
 }
-function Need({ need, use }: NeedProps) {
+function Need({ need }: NeedProps) {
+  /** What the nodes give of it, once there is a place. */
+  const { use } = need;
   const isShort = use && !use.isCovered && !use.isUndecided;
   return (
     <button

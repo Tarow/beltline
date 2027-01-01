@@ -6,6 +6,7 @@ import type { NodeOwners } from '../map/siting';
 import {
   automaticName,
   contentOf,
+  isPlaced,
   packPlan,
   toTargets,
   unpackPlan,
@@ -72,8 +73,8 @@ export class PlanNetwork {
       name: title || automaticName(goals),
       plan,
       targets: toTargets(goals),
-      at: site,
-      nodes: site ? nodes : [],
+      at: isPlaced(plan) ? site : null,
+      nodes: isPlaced(plan) ? nodes : [],
       products: goals.map((g) => g.id),
     };
   }

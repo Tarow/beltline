@@ -35,10 +35,10 @@ test('loading the page again stays on the same view', async ({ page }) => {
   await page.reload();
   await expect(tab(page, 'Build list')).toHaveAttribute('aria-pressed', 'true');
   await page.goto('/#/map/rods');
-  await expect(page.getByRole('heading', { name: 'Where to build?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Spot 1,/ })).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/#\/map\/rods$/);
-  await expect(page.getByRole('heading', { name: 'Where to build?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Spot 1,/ })).toBeVisible();
 });
 
 test('back closes a dialog and stays on the view', async ({ page }) => {

@@ -25,23 +25,23 @@ const scaleFor = (k: number, narrow: boolean) => {
 export function buildSurface(ctx: ViewContext, scene: Scene) {
   const { planner, state, others, nodeUse, width, narrow, dark } = ctx;
   const { frame, factories, links, trades, suggestions, found } = scene;
-  const { site, spot, miner, minerSpeed, newAt } = state;
+  const { site, miner, minerSpeed, newAt } = state;
   const { view, mode, ore } = frame;
-  const preview = spot === null ? null : (suggestions[spot] ?? null);
   planner.map.paint(view, width, frame.height, dark);
   const toMap = (p: Point) => scaled(p, view.k);
 
   // With nothing selected, no node is more useful than another.
   const wanted = mode === 'overview' && state.allOres ? new Set(ITEMS_ON_MAP) : new Set(nodeUse.needs.map((n) => n.id));
-  const chosen = new Set(mode === 'looking' ? preview?.nodes : state.nodes);
-  const nodes = buildNodes(ctx, frame, { chosen, wanted, highlighted: ore, isPreview: !!preview });
+  const chosen = new Set(state.nodes);
+  const nodes = buildNodes(ctx, frame, { chosen, wanted, highlighted: ore });
   const matches = found && new Set(found.map((f) => f.factory.id));
+  const spots = buildSpots(ctx, frame, suggestions, others, trades);
   const { pins, covered } = buildPins(
     ctx,
     frame,
     factories,
     nodes,
-    suggestions.map((s) => toMap(s.at)),
+    spots.filter((s) => !s.isOn),
     matches,
   );
 
@@ -58,17 +58,13 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
           opacity: ore && node.item !== ore ? 0.08 : isMany ? 0.3 : opacity,
         };
       });
-  const ownLines = () => {
-    if (preview) return linesTo(preview.at, preview.nodes, 0.6);
-    return mode === 'factory' ? linesTo(site!, state.nodes, 0.9) : [];
-  };
 
   return {
     ref: planner.map.ref,
     canvasRef: planner.map.canvasRef,
     height: frame.height,
     view,
-    cursor: state.mapBusy ? 'grabbing' : mode === 'looking' ? 'crosshair' : 'grab',
+    cursor: state.mapBusy ? 'grabbing' : mode === 'trial' ? 'crosshair' : 'grab',
     nodes: nodes.map((n) => ({ ...n, isCovered: covered.has(n.index) })),
     selectNode: (index: number) => selectNode(ctx, index, mode),
     showTip: (index: number) => planner.map.showTip(index),
@@ -78,12 +74,14 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
     lines: [
       // As faint as the nodes, which this plan can't use.
       ...buildOreLines(frame, others, ore ? 0.08 : 0.3),
-      ...ownLines(),
+      ...(site ? linesTo(site, state.nodes, mode === 'trial' ? 0.6 : 0.9) : []),
     ],
     roads: buildRoads(ctx, frame, links, matches),
     pointers: buildPointers(planner, view.k),
     pins,
-    spots: buildSpots(ctx, frame, suggestions, others, trades),
+    spots,
+    /** Makes the place that is tried out final. */
+    settle: mode === 'trial' && site ? () => planner.map.settle() : null,
     /** Where a new factory can go. */
     offer: newAt && {
       ...toMap(newAt),

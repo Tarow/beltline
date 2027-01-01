@@ -38,6 +38,8 @@ const PARTS: Record<string, string | null> = {
   pace: 'speed',
   speed: 'speed',
   site: 'at',
+  isTrial: 'at',
+  autoNodes: 'at',
   nodes: 'at',
   built: 'built',
   bring: 'links',

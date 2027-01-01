@@ -27,8 +27,8 @@ describe('the app', () => {
     expect(button(/^Heavy Modular Frame, 4 a minute/)).toBeTruthy();
     await user.click(button('Build list'));
     expect(screen.getByRole('region', { name: 'Build list' })).toBeTruthy();
-    await user.click(button('Add to map'));
-    expect(screen.getByRole('heading', { name: 'Where to build?' })).toBeTruthy();
+    await user.click(button('Try on map'));
+    expect(screen.getByRole('heading', { name: '4 Heavy Modular Frame, 10 Motor' })).toBeTruthy();
   });
 
   test('changes an amount by typing and with the buttons, and undoes it', async () => {
@@ -113,10 +113,11 @@ describe('the app', () => {
     await expect.poll(isLost, { message: 'after the details' }).toBe(false);
     planner.map.openFactory('big');
     planner.map.place({ x: 0, y: 0 });
+    planner.map.settle();
     await press(await screen.findByRole('button', { name: /^More for/ }));
     await press(button('Take off the map'));
     await press(document.querySelector<HTMLElement>('.toast-action')!);
-    expect(planner.state.site).not.toBeNull();
+    expect(planner.state).toMatchObject({ site: { x: 0, y: 0 }, isTrial: false });
     await expect.poll(isLost, { message: 'after undoing on the map' }).toBe(false);
   });
 

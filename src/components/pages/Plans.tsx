@@ -130,9 +130,9 @@ function PlanRow({ row, plans, isLine = false, children }: PlanRowProps) {
       ) : (
         <NameField text={row.draft} plans={plans} />
       )}
-      {'addToMap' in row && row.draft === null && (
-        <button type="button" class="ghost add-to-map" onClick={row.addToMap}>
-          Add to map
+      {'tryOnMap' in row && row.draft === null && (
+        <button type="button" class="ghost try-on-map" onClick={row.tryOnMap}>
+          Try on map
         </button>
       )}
       <Menu label={`More for ${row.name}`} choices={row.more} />

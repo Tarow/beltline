@@ -30,7 +30,7 @@ export class PlanLibrary {
 
   constructor(private readonly planner: Planner) {}
 
-  /** @param site where on the map it goes. Without one it is a quick plan. */
+  /** @param site where on the map to try it out */
   start(item: ItemId, amount?: number, site: Point | null = null) {
     const { planner } = this;
     planner.flush();
@@ -39,6 +39,8 @@ export class PlanLibrary {
       ...emptyPlan([firstGoal(item, amount)]),
       miner: planner.state.gear.miner,
       site,
+      isTrial: !!site,
+      autoNodes: !!site,
     };
     const plan: SavedPlan = { id: newId(), name: '', ...packPlan(content) };
     planner.write({ ...data, plans: [...data.plans, plan] });
@@ -92,6 +94,8 @@ export class PlanLibrary {
       id: newId(),
       name: `${name} copy`.slice(0, MAX_NAME),
       site: null,
+      isTrial: false,
+      autoNodes: false,
       nodes: [],
       built: {},
     };
@@ -99,25 +103,17 @@ export class PlanLibrary {
     planner.setState({ deleted: null });
   }
 
-  /** Turns a factory into a quick plan. Its links, amounts and ticked steps stay. */
+  /** Turns a factory into a quick plan that keeps its place as a trial. */
   takeOffMap(id: string, name: string) {
     const { planner } = this;
     const undoWith = (undo: () => void) => planner.say(`${name} is a quick plan now.`, { label: 'Undo', run: undo });
     if (id === planner.state.planId) {
-      planner.change({ site: null, nodes: [] });
-      if (planner.isOnMap) planner.map.offerPlace(null);
+      planner.change({ isTrial: true });
       undoWith(() => planner.undo());
       return;
     }
-    const plan = planner.store.load().plans.find((p) => p.id === id);
-    if (!plan) return;
-    const { site, nodes } = plan;
-    this.patchStored(id, { site: null, nodes: [] });
-    undoWith(() => {
-      // Someone else may have found another place for it since.
-      const isStillOff = planner.store.load().plans.some((p) => p.id === id && !p.site);
-      if (isStillOff) this.patchStored(id, { site, nodes });
-    });
+    this.patchStored(id, { isTrial: true });
+    undoWith(() => this.patchStored(id, { isTrial: false }));
   }
 
   remove(id: string, name: string) {

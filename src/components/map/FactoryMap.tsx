@@ -11,7 +11,6 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
   const { view, tip, scale } = map;
   const mine = map.pins.filter((p) => p.isMine);
   const others = map.pins.filter((p) => !p.isMine);
-  const chosenSpot = map.spots.find((s) => s.isOn);
   return (
     <div class="stage" style={{ height: `${map.height}px` }}>
       <div class="map" ref={map.ref} style={{ cursor: map.cursor }}>
@@ -35,18 +34,20 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
                 </button>
               ),
           )}
-          {map.spots.map((spot) => (
-            <button
-              key={spot.number}
-              type="button"
-              class={`spot ${spot.isOn ? 'on' : ''}`}
-              onClick={spot.look}
-              aria-label={spot.label}
-              style={{ left: `${spot.x}px`, top: `${spot.y}px` }}
-            >
-              {spot.number}
-            </button>
-          ))}
+          {map.spots
+            .filter((s) => !s.isOn)
+            .map((spot) => (
+              <button
+                key={spot.number}
+                type="button"
+                class="spot"
+                onClick={spot.pick}
+                aria-label={spot.label}
+                style={{ left: `${spot.x}px`, top: `${spot.y}px` }}
+              >
+                {spot.number}
+              </button>
+            ))}
           {/* In this order the keyboard goes from the factory to its nodes, and then to the other factories. */}
           {mine.map((pin) => (
             <Pin key={pin.id} pin={pin} />
@@ -78,9 +79,9 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
           </div>
         )}
       </div>
-      {isNarrow && chosenSpot && (
-        <button type="button" class="here" onClick={chosenSpot.build}>
-          Build here
+      {isNarrow && map.settle && (
+        <button type="button" class="here" onClick={map.settle}>
+          Place here
         </button>
       )}
       <div class="stage-controls float">
@@ -137,7 +138,8 @@ function Pin({ pin }: { pin: Item<MapView['pins']> }) {
     pin.isBare && !pin.isDot && 'bare',
     pin.isMine && 'mine',
     pin.isFaint && 'faint',
-    !pin.isBuilt && 'planned',
+    pin.isTrial && 'trial',
+    !pin.isBuilt && !pin.isTrial && 'planned',
   ];
   return (
     <button

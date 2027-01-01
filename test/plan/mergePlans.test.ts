@@ -232,9 +232,11 @@ test('without a place, another miner speed makes it another plan', () => {
 test('an added plan gives up the nodes that another plan here uses', () => {
   const planner = newPlanner();
   const goals = [goal('ironingot', 60)];
+  add(planner, [{ name: 'Trial', goals, site: { x: 9, y: 9 }, isTrial: true, nodes: [209] }]);
   add(planner, [{ id: 'a', name: 'Mine', goals, site: { x: 0, y: 0 }, nodes: [209] }]);
   add(planner, [{ id: 'b', name: 'Theirs', goals, site: { x: 500, y: 0 }, nodes: [209, 210] }]);
   expect(planner.store.load().plans.map((p) => [p.name, p.nodes])).toEqual([
+    ['Trial', [209]],
     ['Mine', [209]],
     ['Theirs', [210]],
   ]);

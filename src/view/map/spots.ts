@@ -10,11 +10,11 @@ import type { Trade } from './trades';
 /** The best places for the plan on screen. */
 export function findSpots({ planner, state, nodeUse, owners }: ViewContext, trades: Trade[]): Suggestion[] {
   const { needs } = nodeUse;
-  const { miner, minerSpeed, site: current } = state;
+  const { miner, minerSpeed } = state;
   if (!needs.length) return [];
   const connected = trades.flatMap(({ other }) => (other.at ? [{ x: other.at.x, y: other.at.y }] : []));
-  return planner.cache.get(['sites', needs, owners, miner, minerSpeed, current, connected], () =>
-    suggestSites({ needs, owners, miner, speed: minerSpeed, current, connected }),
+  return planner.cache.get(['sites', needs, owners, miner, minerSpeed, connected], () =>
+    suggestSites({ needs, owners, miner, speed: minerSpeed, connected }),
   );
 }
 
@@ -38,13 +38,11 @@ export function buildSpots(
       label: `Spot ${i + 1}, ${name}`,
       text: s.short ? 'Closest, but not enough ore' : `${countOf(s.count, 'node')} within ${formatDistance(s.reach)}`,
       way: reference ? `${formatDistance(distance(reference.at!, s.at))} to ${reference.name}` : '',
-      isOn: state.spot === i,
-      look: () => {
-        planner.setState({ spot: i });
-        planner.map.glideTo(frame.fitFactory(s.at, s.nodes));
+      isOn: state.site?.x === s.at.x && state.site.y === s.at.y,
+      pick: () => {
+        planner.map.place(s.at, s.nodes);
         planner.map.scrollIntoView();
       },
-      build: () => planner.map.place(s.at, s.nodes),
     };
   });
 }

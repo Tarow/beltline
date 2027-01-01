@@ -63,7 +63,7 @@ test('a link opens the same plan somewhere else, and it is only kept when asked'
 test('the map is in sight after scrolling down another view', async ({ page }) => {
   await page.getByRole('button', { name: 'Build list' }).click();
   await page.locator('.fp').evaluate((app) => (app.scrollTop = app.scrollHeight));
-  await page.getByRole('button', { name: 'Add to map' }).click();
+  await page.getByRole('button', { name: 'Try on map' }).click();
   await expect(page.locator('.map')).toBeInViewport({ ratio: 0.5 });
 });
 
@@ -111,17 +111,16 @@ test('a card can be dragged, and undo puts it back', async ({ page, isMobile }) 
 });
 
 test('a plan can be taken off the map, and undo puts it back', async ({ page }) => {
-  await page.getByRole('button', { name: 'Add to map' }).click();
+  await page.getByRole('button', { name: 'Try on map' }).click();
   await page.getByRole('button', { name: /^Spot 1,/ }).click();
-  await page.getByRole('button', { name: 'Build here' }).click();
+  await page.getByRole('button', { name: 'Place here' }).click();
   const pin = page.locator('[data-pin=mine]');
   await expect(pin).toBeVisible();
   await page.getByRole('button', { name: /^More for/ }).click();
   await page.getByRole('button', { name: 'Take off the map' }).click();
-  await expect(page.locator('.pin')).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'No factories yet' })).toBeVisible();
+  await expect(page.locator('.pin.trial')).toBeVisible();
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  await expect(page.locator('.pin')).toBeVisible();
+  await expect(page.locator('.pin:not(.trial)')).toBeVisible();
 });
 
 test('an empty place on the map takes a new factory, and a click elsewhere leaves it', async ({ page, isMobile }) => {
@@ -135,6 +134,7 @@ test('an empty place on the map takes a new factory, and a click elsewhere leave
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-pin=mine]')).toContainText('Cable');
   await expect(page).toHaveURL(/#\/map\/\w+$/);
+  await page.getByRole('button', { name: 'Place here' }).click();
   await click(80);
   await expect(page).toHaveURL(/#\/map$/);
   await page.getByRole('button', { name: /^Select Cable/ }).click();
@@ -143,10 +143,15 @@ test('an empty place on the map takes a new factory, and a click elsewhere leave
   await expect(page.getByRole('button', { name: 'Show on map' })).toBeVisible();
 });
 
-test('the map suggests a place, builds there and keeps it', async ({ page }) => {
-  await page.getByRole('button', { name: 'Add to map' }).click();
+test('the map suggests a place, which is tried out, placed and kept', async ({ page }) => {
+  await page.getByRole('button', { name: 'Try on map' }).click();
   await page.getByRole('button', { name: /^Spot 1,/ }).click();
-  await page.getByRole('button', { name: 'Build here' }).click();
+  await expect(page.locator('.pin.trial')).toBeVisible();
+  await page.getByRole('button', { name: 'Open plan' }).click();
+  await page.getByRole('button', { name: 'Try on map' }).click();
+  await expect(page.locator('.pin.trial')).toBeVisible();
+  await page.getByRole('button', { name: 'Place here' }).click();
+  await expect(page.locator('.pin.trial')).toBeHidden();
   await expect(page.locator('[data-pin=mine]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Raw materials' })).toBeVisible();
   await page.reload();
@@ -154,7 +159,7 @@ test('the map suggests a place, builds there and keeps it', async ({ page }) => 
 });
 
 test('nothing is wider than the screen', async ({ page }) => {
-  for (const tab of ['Flowchart', 'Build list', 'Add to map']) {
+  for (const tab of ['Flowchart', 'Build list', 'Try on map']) {
     await page.getByRole('button', { name: tab, exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }

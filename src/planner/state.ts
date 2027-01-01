@@ -150,10 +150,6 @@ export interface PlannerState extends Snapshot {
 
   mapView: Viewport | 'world' | null;
   mapBusy: boolean;
-  /** Looking for another place while the factory stays where it is. */
-  finding: boolean;
-  /** The suggested place being looked at, by its place in the list. */
-  spot: number | null;
   /** The empty place that was selected, where a new factory can go. */
   newAt: Point | null;
   /** The only ore to highlight. */
@@ -222,8 +218,6 @@ export const CLOSED_DIALOG = {
 
 /** The map when nothing is going on there. */
 export const FRESH_MAP = {
-  finding: false,
-  spot: null,
   newAt: null,
   ore: null,
   tip: null,

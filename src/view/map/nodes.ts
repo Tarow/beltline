@@ -19,8 +19,6 @@ export interface NodeLayer {
   chosen: Set<number>;
   wanted: Set<ItemId>;
   highlighted: ItemId | null;
-  /** The chosen nodes are only a suggestion. */
-  isPreview: boolean;
 }
 export interface MapNode {
   index: number;
@@ -51,7 +49,7 @@ function describeNode({ planner, state: { miner, minerSpeed }, owners }: ViewCon
 /** The nodes in or near the part that is in sight. */
 export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number }, layer: NodeLayer): MapNode[] {
   const { planner, state, width, owners } = ctx;
-  const { chosen, wanted, highlighted, isPreview } = layer;
+  const { chosen, wanted, highlighted } = layer;
   const { view, mode, height, covered } = frame;
   const { k } = view;
   const tile = [Math.floor(view.x / TILE), Math.floor(view.y / TILE)];
@@ -73,7 +71,6 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
     miner,
     minerSpeed,
     mode,
-    isPreview,
   ];
 
   return planner.cache.latest('map nodes', key, () => {
@@ -91,8 +88,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
         if (highlighted && n.item !== highlighted) return 0.18;
         if (isOn) return isWanted ? 1 : 0.5;
         if (isUsed) return 0.4;
-        if (!isWanted) return 0.45;
-        return isPreview ? 0.4 : 1;
+        return isWanted ? 1 : 0.45;
       };
       const isInSight = x > covered && x < width && y > 0 && y < height;
       return {
@@ -119,7 +115,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
 export function selectNode({ planner, state, nodeUse, owners }: ViewContext, index: number, mode: MapMode) {
   const n = NODES[index];
   const owner = planner.network.find(owners[index]);
-  if (mode === 'looking' || (mode === 'overview' && !owner)) planner.map.placeNear(n);
+  if ((mode === 'trial' && !state.site) || (mode === 'overview' && !owner)) planner.map.placeNear(n);
   else if (state.nodes.includes(index)) planner.map.toggleNode(index);
   else if (owner)
     planner.say(`${owner.name} uses this node.`, {
@@ -142,14 +138,14 @@ const beltNote = ({ state, mining }: ViewContext, n: ResourceNode) => {
 };
 
 /** The note next to the node under the pointer. */
-export function buildTip(ctx: ViewContext, { view, mode, covered }: MapFrame) {
+export function buildTip(ctx: ViewContext, { view, covered }: MapFrame) {
   const { state, nodeUse, owners, width } = ctx;
   if (state.tip === null) return null;
   const n = NODES[state.tip];
   const isMine = state.nodes.includes(n.index);
   const isWanted = nodeUse.needs.some((need) => need.id === n.item);
   const explain = () => {
-    if (mode !== 'factory' || isWanted) return '';
+    if (!state.site || isWanted) return '';
     if (isMine) return 'No longer needed.';
     return n.index in owners ? '' : 'Not needed here.';
   };
@@ -160,8 +156,6 @@ export function buildTip(ctx: ViewContext, { view, mode, covered }: MapFrame) {
     isBelow: y < 170,
     title: nodeName(n),
     rate: `${describeNode(ctx, n)}${n.well ? ', part of a well' : beltNote(ctx, n)}`,
-    note: [mode === 'factory' && state.site && `${formatDistance(distance(n, state.site))} away.`, explain()]
-      .filter(Boolean)
-      .join(' '),
+    note: [state.site && `${formatDistance(distance(n, state.site))} away.`, explain()].filter(Boolean).join(' '),
   };
 }

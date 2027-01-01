@@ -51,7 +51,7 @@ export const saidOf = (faces: Face[]) =>
 /** Factories that someone else is dragging are where that person has them. */
 export function whereDragged(planner: Planner, factories: Factory[]): Factory[] {
   const carried = new Map(othersOf(planner).flatMap((p) => (p.carried && p.plan ? [[p.plan, p.carried]] : [])));
-  return carried.size ? factories.map((f) => ({ ...f, at: carried.get(f.id) ?? f.at })) : factories;
+  return carried.size ? factories.map((f) => ({ ...f, at: f.at && (carried.get(f.id) ?? f.at) })) : factories;
 }
 
 /** Pointers are drawn on their own, because they move far more often than anything else changes. */

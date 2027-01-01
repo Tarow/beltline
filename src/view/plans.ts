@@ -15,7 +15,7 @@ const QUICK_SHOWN = 5;
 
 /** What is rarely done with a plan. Most of it is seen in the list. */
 export function listPlanActions(planner: ViewContext['planner'], { id, name, at }: Factory) {
-  const { library, map, state, isOnMap } = planner;
+  const { library, state, isOnMap } = planner;
   const there = (run: () => void) => () => {
     if (state.page !== 'plans') planner.openPage('plans');
     run();
@@ -24,7 +24,6 @@ export function listPlanActions(planner: ViewContext['planner'], { id, name, at 
   return [
     { name: 'Rename', run: there(() => library.startRenaming(id, name)) },
     { name: 'Copy as quick plan', run: there(() => library.copy(id, name)) },
-    ...(at && isOnMap && !state.finding ? [{ name: 'Find another place', run: () => map.findPlace() }] : []),
     ...(at ? [{ name: 'Take off the map', run: () => library.takeOffMap(id, name) }] : []),
     { name: 'Delete', run: isOnMap ? remove : there(remove) },
   ];
@@ -72,7 +71,7 @@ export function buildPlans(ctx: ViewContext) {
       title: isNamed ? row.name : row.products,
       products: isNamed ? row.products : '',
       purpose: customers.length ? `for ${joinNames(customers.map((f) => f.name))}` : '',
-      addToMap: () => void planner.map.openFactory(factory.id),
+      tryOnMap: () => void planner.map.openFactory(factory.id),
     };
   };
 

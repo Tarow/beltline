@@ -40,8 +40,12 @@ interface PlanBase {
   speed: number;
   /** Raw materials at hand, a minute. */
   have: Rates;
-  /** Where the factory stands. A plan without a place is a quick plan. */
+  /** Where the factory stands. */
   site: Point | null;
+  /** The place is only tried out. The plan is still a quick plan, and its nodes are free for others. */
+  isTrial: boolean;
+  /** During a trial, the nearest nodes are picked again after every change, until one is chosen by hand. */
+  autoNodes: boolean;
   /** Nodes that feed the factory, by their place in `NODES`. */
   nodes: number[];
   miner: MinerTier;
@@ -96,6 +100,8 @@ export const emptyPlan = (goals: Goal[]): PlanContent => ({
   speed: 1,
   have: {},
   site: null,
+  isTrial: false,
+  autoNodes: false,
   nodes: [],
   miner: DEFAULT_MINER,
   minerSpeed: 1,
@@ -114,6 +120,8 @@ export const contentOf = ({
   speed,
   have,
   site,
+  isTrial,
+  autoNodes,
   nodes,
   miner,
   minerSpeed,
@@ -129,6 +137,8 @@ export const contentOf = ({
   speed,
   have,
   site,
+  isTrial,
+  autoNodes,
   nodes,
   miner,
   minerSpeed,
@@ -141,6 +151,9 @@ export function packPlan(plan: PlanContent): StoredPlan {
   });
   return { ...contentOf(plan), rec, nodes: plan.site ? plan.nodes : [] };
 }
+
+/** Whether it is a factory on the map. Any other plan is a quick plan. */
+export const isPlaced = ({ site, isTrial }: Pick<PlanBase, 'site' | 'isTrial'>) => !!site && !isTrial;
 
 /** What comes from outside, as the solver needs to know it. */
 export const incomingOf = ({ bring, partly }: Pick<PlanBase, 'bring' | 'partly'>): Incoming =>
@@ -235,6 +248,7 @@ export function unpackPlan(plan: UncheckedPlan): PlanContent {
   const bring = cleanImports(plan.bring, goals);
   const partly = cleanRecord(plan.partly, (v, id): v is number => !!bring[id] && isNumber(v) && v > 0 && v <= MAX_RATE);
   const site = cleanSite(plan.site);
+  const isTrial = !!site && plan.isTrial === true;
   return {
     goals,
     rec: cleanRecipes(plan.rec),
@@ -242,6 +256,8 @@ export function unpackPlan(plan: UncheckedPlan): PlanContent {
     partly,
     speed: SPEEDS.find((s) => s === plan.speed) ?? 1,
     site,
+    isTrial,
+    autoNodes: isTrial && plan.autoNodes === true,
     nodes: site ? cleanNodes(plan.nodes) : [],
     miner: plan.miner === 1 || plan.miner === 3 ? plan.miner : DEFAULT_MINER,
     minerSpeed: SPEEDS.find((s) => s === plan.minerSpeed) ?? 1,

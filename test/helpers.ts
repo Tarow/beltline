@@ -69,6 +69,8 @@ export const mapOf = (planner: Planner) => {
 };
 /** The panel about the factory that is selected on the map. */
 export const factoryOf = (planner: Planner) => mapOf(planner).panel.factory!;
+/** Gives a factory the nearest free nodes, as one step to undo. */
+export const takeNearest = (planner: Planner) => planner.change({ nodes: planner.map.nearestNodes()! });
 export const listOf = (planner: Planner) => {
   planner.setState({ page: null, tab: 'list' });
   return buildView(planner).list!;

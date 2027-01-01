@@ -71,7 +71,7 @@ test.each([
 
 test('from a plan to the map and back, each factory that is selected is one step', async () => {
   start('#/plans/rods/flowchart');
-  await user.click(await screen.findByRole('button', { name: 'Add to map' }));
+  await user.click(await screen.findByRole('button', { name: 'Try on map' }));
   await at('#/map/rods');
   expect(document.title).toBe('Rods - Beltline');
   planner.map.openFactory('more');

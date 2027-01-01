@@ -105,8 +105,6 @@ interface SuggestOptions {
   owners: NodeOwners;
   miner: MinerTier;
   speed?: number;
-  /** Where the factory stands already, which is not suggested again. */
-  current?: Point | null;
   /** Connected factories. Of two places that are about as good, the one closer to these comes first. */
   connected?: Point[];
 }
@@ -115,14 +113,7 @@ interface SuggestOptions {
  * The three tightest places for a factory. Tries every node the plan could use as a starting point and moves to the
  * middle of what it would take from there.
  */
-export function suggestSites({
-  needs,
-  owners,
-  miner,
-  speed = 1,
-  current,
-  connected = [],
-}: SuggestOptions): Suggestion[] {
+export function suggestSites({ needs, owners, miner, speed = 1, connected = [] }: SuggestOptions): Suggestion[] {
   const pick = (at: Point) => pickNodes(needs, at, owners, miner, speed);
   const settle = (start: Point) => {
     let at = start;
@@ -171,7 +162,7 @@ export function suggestSites({
 
   const best: Suggestion[] = [];
   found.forEach((f) => {
-    if (best.length === MAX_SUGGESTIONS || (current && distance(current, f.at) < 400)) return;
+    if (best.length === MAX_SUGGESTIONS) return;
     if (best.every((b) => distance(b.at, f.at) > 700 && !f.nodes.some((i) => b.nodes.includes(i)))) best.push(f);
   });
   // Plans that need most of the map have only one sensible answer.

@@ -10,7 +10,7 @@ const NEEDS = [
 ];
 
 test('suggested places stand on land and cover the plan', () => {
-  const sites = suggestSites({ needs: NEEDS, owners: {}, miner: 2, current: null });
+  const sites = suggestSites({ needs: NEEDS, owners: {}, miner: 2 });
   expect(sites).toHaveLength(3);
   for (const site of sites) {
     expect(isDry(site.at)).toBe(true);
@@ -24,7 +24,7 @@ test('suggested places stand on land and cover the plan', () => {
 });
 
 test('nodes of other factories are left alone', () => {
-  const [site] = suggestSites({ needs: NEEDS, owners: {}, miner: 2, current: null });
+  const [site] = suggestSites({ needs: NEEDS, owners: {}, miner: 2 });
   const owners: NodeOwners = Object.fromEntries(site.nodes.map((i) => [i, 'other']));
   const { nodes } = pickNodes(NEEDS, site.at, owners, 2);
   expect(nodes.filter((i) => site.nodes.includes(i))).toEqual([]);

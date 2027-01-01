@@ -16,6 +16,7 @@ import {
   planById,
   plannerWith,
   shareWithOther,
+  takeNearest,
 } from '../helpers';
 
 const nodesOf = (item: ItemId, count: number) => NODES.filter((n) => n.item === item).slice(0, count);
@@ -43,45 +44,142 @@ const steel = (id: string, patch: object = {}) => ({
   ...patch,
 });
 
-test('"Pick for me" takes the nearest free nodes once, and can be undone', () => {
+test('the nearest nodes leave out those of other factories, and can be undone', () => {
   const planner = plannerWith(steel('a'), steel('b'));
   const [a, b] = planner.state.plans.map((p) => p.id);
-  const pick = () => factoryOf(planner).pickNearest;
   expect(planner.state.nodes).toEqual([]);
-  pick()!();
+  takeNearest(planner);
   const { nodes } = planner.state;
-  expect(factoryOf(planner).needs[0].isCovered).toBe(true);
-  expect(pick(), 'nothing nearer is left to pick').toBeNull();
+  expect(factoryOf(planner).needs[0].use!.isCovered).toBe(true);
+  expect(planner.map.nearestNodes(), 'nothing nearer is left to pick').toBeNull();
   planner.undo();
   expect(planner.state.nodes).toEqual([]);
   planner.redo();
 
   planner.openPlan(b);
   expect(planner.derive().owners).toEqual(Object.fromEntries(nodes.map((i) => [i, a])));
-  pick()!();
+  takeNearest(planner);
   expect(planner.state.nodes.length).toBeGreaterThan(0);
   expect(planner.state.nodes.filter((i) => nodes.includes(i))).toEqual([]);
 });
 
 test('nodes only change when someone changes them', () => {
   const planner = plannerWith(steel('a'));
-  planner.map.pickNearest();
+  takeNearest(planner);
   const { nodes } = planner.state;
   planner.change({ goals: [goal('ironingot', 6000)] });
   expectSaneView(planner);
-  expect(factoryOf(planner).needs[0].isCovered).toBe(false);
+  expect(factoryOf(planner).needs[0].use!.isCovered).toBe(false);
   planner.map.place(at(0, 0));
   expectSaneView(planner);
   expect(planner.state.nodes).toEqual(nodes);
 });
 
-test('a suggested place brings its nodes, any other place none', () => {
+test('a new place takes the nearest nodes, suggested or not', () => {
   const planner = plannerWith(steel('a', { site: null }));
   planner.map.place(at(0, 0));
-  expect(planner.state.nodes).toEqual([]);
+  expect(factoryOf(planner).needs[0].use!.isCovered).toBe(true);
   planner.undo();
-  mapOf(planner).spots[0].build();
-  expect(factoryOf(planner).needs[0].isCovered).toBe(true);
+  expect(planner.state.nodes).toEqual([]);
+  mapOf(planner).spots[0].pick();
+  expect(factoryOf(planner).needs[0].use!.isCovered).toBe(true);
+});
+
+describe('a place on trial', () => {
+  const mine = (planner: Planner) => mapOf(planner).pins.find((p) => p.isMine);
+
+  test('shows its pin and nodes only with its plan, and reserves nothing', () => {
+    const planner = plannerWith(steel('a', { site: null }), steel('b'));
+    const [a, b] = planner.state.plans.map((p) => p.id);
+    expect(factoryOf(planner)).toMatchObject({ trial: {}, progress: '', needs: [{ use: null }] });
+    expect(mapOf(planner).settle).toBeNull();
+    mapOf(planner).spots[0].pick();
+    const { nodes, site } = planner.state;
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(mapOf(planner).spots.map((s) => s.isOn)).toEqual([true, false, false]);
+    expect(mine(planner)).toMatchObject({ isTrial: true, label: expect.stringContaining('on trial') as string });
+    expect(planner.network.find(a)).toMatchObject({ at: null, nodes: [] });
+    expectSaneView(planner);
+
+    planner.map.showAll();
+    expect(buildView(planner).map!.pins.map((p) => p.name)).toEqual(['B']);
+    planner.map.openFactory(b);
+    expect(planner.derive().owners).toEqual({});
+
+    planner.map.openFactory(a);
+    expect(planner.state).toMatchObject({ site, nodes, isTrial: true });
+  });
+
+  test('has its nodes picked again after every change, until one is chosen by hand', () => {
+    const planner = plannerWith(steel('a', { site: null }), steel('b'));
+    const [a, b] = planner.state.plans.map((p) => p.id);
+    const picking = () => factoryOf(planner).trial!.picking!;
+    mapOf(planner).spots[0].pick();
+    const { nodes, site } = planner.state;
+    const nearest = () => planner.map.nearestNodes();
+
+    const finish = planner.beginDrag();
+    planner.setState({ site: at(0, 0) });
+    const moved = planner.state.nodes;
+    expect(moved, 'already during the drag').not.toEqual(nodes);
+    finish();
+    planner.undo();
+    expect(planner.state).toMatchObject({ site, nodes });
+    planner.redo();
+    expect(planner.state.nodes).toEqual(moved);
+    planner.change({ goals: [goal('ironingot', 3000)] });
+    expect(planner.state.nodes.length).toBeGreaterThan(moved.length);
+    expect(nearest()).toBeNull();
+
+    const [first, ...rest] = planner.state.nodes;
+    planner.openPage('plans');
+    planner.flush();
+    expect(planById(planner, a).nodes, 'also behind another page').toEqual([first, ...rest]);
+    planner.openPlan(b);
+    planner.change({ nodes: [first] });
+    planner.map.openFactory(a);
+    expect(planner.state.nodes, 'another factory has taken one since').not.toContain(first);
+
+    mapOf(planner).selectNode(planner.state.nodes[0]);
+    const byHand = planner.state.nodes;
+    expect(picking().isOn).toBe(false);
+    planner.map.place(at(900, 900));
+    expect(planner.state.nodes).toEqual(byHand);
+    picking().toggle();
+    expect(nearest()).toBeNull();
+    expect(planner.state.nodes).not.toEqual(byHand);
+
+    mapOf(planner).settle!();
+    const placed = planner.state.nodes;
+    planner.setState({ site: at(0, 0) });
+    expect(planner.state.nodes, 'a factory keeps its nodes').toEqual(placed);
+  });
+
+  test('can be moved with nodes chosen by hand, and is only final once it is placed', () => {
+    const planner = plannerWith(steel('a', { site: null }), steel('b'));
+    const [a, b] = planner.state.plans.map((p) => p.id);
+    mapOf(planner).spots[0].pick();
+    const { nodes } = planner.state;
+    const [first, ...rest] = nodes;
+    mapOf(planner).selectNode(first);
+    expect(planner.state.nodes).toEqual(rest);
+    planner.map.place(at(0, 0));
+    expect(planner.state).toMatchObject({ site: at(0, 0), nodes: rest, isTrial: true });
+    mapOf(planner).settle!();
+    expect(planner.state.isTrial).toBe(false);
+    expect(mapOf(planner)).toMatchObject({ settle: null, spots: [], panel: { factory: { trial: null } } });
+    expect(mine(planner)!.isTrial).toBe(false);
+    planner.undo();
+    expect(planner.state).toMatchObject({ site: at(0, 0), isTrial: true });
+    planner.redo();
+    planner.openPlan(b);
+    expect(planner.derive().owners).toEqual(Object.fromEntries(rest.map((i) => [i, a])));
+  });
+
+  test('says so when a factory has taken one of its nodes', () => {
+    const planner = plannerWith(steel('a', { isTrial: true, nodes: [209] }), steel('b', { nodes: [209] }));
+    expect(factoryOf(planner).sharedText).toBe('1 node also used by B');
+  });
 });
 
 test('a plan that is taken off the map gives its nodes back, and undo puts it there again', () => {
@@ -90,11 +188,13 @@ test('a plan that is taken off the map gives its nodes back, and undo puts it th
   const pins = () => buildView(planner).map!.pins.map((p) => p.name);
   planner.map.openFactory(a);
   choose(planner, 'Take off the map');
-  expect(planner.state).toMatchObject({ page: 'map', selected: false, site: null, nodes: [] });
+  expect(planner.state, 'its place stays as a trial').toMatchObject({ selected: true, isTrial: true, nodes: [209] });
+  expect(pins().sort()).toEqual(['A', 'B']);
+  planner.map.offerPlace(null);
   expect(planner.derive().owners).toEqual({});
   expect(pins()).toEqual(['B']);
   planner.state.toast!.action!.run();
-  expect(planner.state.nodes).toEqual([209]);
+  expect(planner.state).toMatchObject({ isTrial: false, nodes: [209] });
   expect(pins().sort()).toEqual(['A', 'B']);
 });
 
@@ -107,7 +207,7 @@ describe('without a selected factory', () => {
   test('all factories are the same, and one can be selected and left again', () => {
     const planner = plannerWith(steel('a', { nodes: [209] }), steel('b'), steel('c', { site: null }));
     const map = overview(planner);
-    expect(map.panel).toMatchObject({ overview: { title: '2 factories', newPlan: null }, factory: null, search: null });
+    expect(map.panel).toMatchObject({ overview: { title: '2 factories', newPlan: null }, factory: null });
     expect(map.pins.map((p) => [p.name, p.isMine])).toEqual([
       ['A', false],
       ['B', false],
@@ -280,7 +380,8 @@ describe('without a selected factory', () => {
       newAt: null,
       goals: [goal('motor', 30)],
       site: at(100, 200),
-      nodes: [],
+      isTrial: true,
+      autoNodes: true,
     });
     expect(planner.state.plans).toHaveLength(2);
   });
@@ -301,7 +402,7 @@ test('a selected factory is edited on the map, and undo works there and in the p
   const planner = plannerWith(steel('a'), steel('b'));
   const [a] = planner.state.plans.map((p) => p.id);
   planner.map.openFactory(a);
-  factoryOf(planner).pickNearest!();
+  takeNearest(planner);
   const { nodes } = planner.state;
   expect(buildView(planner).header.undo).not.toBeNull();
   factoryOf(planner).open();
@@ -317,7 +418,7 @@ test('a selected factory is edited on the map, and undo works there and in the p
 
 test('ores without a node are not decided, and only picked nodes that give too little are short', () => {
   const planner = plannerWith(steel('a', { goals: [goal('steelingot', 300)] }));
-  const needs = () => factoryOf(planner).needs.map((n) => [n.text, n.isCovered, n.isUndecided]);
+  const needs = () => factoryOf(planner).needs.map((n) => [n.text, n.use!.isCovered, n.use!.isUndecided]);
   expect(needs()).toEqual([
     ['0 of 300', false, true],
     ['0 of 300', false, true],
@@ -576,7 +677,7 @@ test('a run of arrow keys moves the factory in one step to undo', () => {
 test('faster miners give more per node, need fewer nodes, and can be undone', () => {
   const planner = newPlanner({ goals: [goal('ironingot', 2400)], site: at(-681, -1326) });
   const speeds = () => factoryOf(planner).mining!.speeds;
-  const pick = () => factoryOf(planner).pickNearest!();
+  const pick = () => takeNearest(planner);
   pick();
   const { length } = planner.state.nodes;
   expect(speeds().map((s) => [s.name, s.isOn])).toEqual([
@@ -588,7 +689,7 @@ test('faster miners give more per node, need fewer nodes, and can be undone', ()
   speeds()[3].pick();
   pick();
   expect(planner.state.nodes.length).toBeLessThan(length);
-  expect(factoryOf(planner).needs[0].isCovered).toBe(true);
+  expect(factoryOf(planner).needs[0].use!.isCovered).toBe(true);
   expect(factoryOf(planner).mining!.text).toMatch(/^[\d,]+ MW, \d+ power shards, up to 2[0-9]+%$/);
   expectSaneView(planner);
   planner.undo();
@@ -634,7 +735,7 @@ test('miners count toward the power once the factory has a place', () => {
   expect(buildView(planner).power!.note).toContain('Without miners and extractors');
   planner.change({ site: at(-681, -1326) });
   expect(planner.derive().power, 'unknown until it has nodes').toBe(alone);
-  planner.map.pickNearest();
+  takeNearest(planner);
   const { power, mining } = planner.derive();
   expect(power).toBeCloseTo(alone + mining.power, 9);
   const dialog = buildView(planner).power!;

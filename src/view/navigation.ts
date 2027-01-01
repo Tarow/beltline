@@ -1,3 +1,4 @@
+import { isPlaced } from '../plan/content';
 import type { Page, Tab } from '../planner/state';
 import type { Planner } from '../planner/Planner';
 import { writeRoute, type Route } from '../planner/routes';
@@ -103,7 +104,7 @@ export function buildHeader(ctx: ViewContext) {
       page || state.shared
         ? null
         : {
-            label: state.site ? 'Show on map' : 'Add to map',
+            label: isPlaced(state) ? 'Show on map' : 'Try on map',
             run: () => void planner.map.openFactory(state.planId),
           },
     share: share(),

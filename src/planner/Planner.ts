@@ -94,6 +94,22 @@ export interface Derived {
   power: number;
 }
 
+/** What the nearest nodes of a plan follow from. */
+const NODE_CAUSES: (keyof PlannerState)[] = [
+  'autoNodes',
+  'site',
+  'goals',
+  'rec',
+  'preset',
+  'bring',
+  'partly',
+  'speed',
+  'miner',
+  'minerSpeed',
+  'owned',
+  'plans',
+];
+
 /**
  * The app's state and everything that changes it. The state is only replaced, never changed in place, and every change
  * calls `onChange`. `buildView` in src/view turns it into what the components show.
@@ -190,6 +206,7 @@ export class Planner {
 
   setState(patch: Partial<PlannerState>) {
     this.state = { ...this.state, ...patch };
+    if (NODE_CAUSES.some((key) => key in patch)) this.map.followNodes();
     this.window.startAtTop();
     this.comparison.follow();
     this.scheduleSave();
@@ -329,8 +346,6 @@ export class Planner {
       [from]: this.state[from].slice(0, -1),
       [to]: [...this.state[to], now],
       toast: null,
-      finding: false,
-      spot: null,
       tip: null,
     });
     if (this.isOnMap && siteBefore !== JSON.stringify(this.state.site)) this.map.showFactory();
@@ -590,7 +605,7 @@ export class Planner {
   }
   /** Keeps a shared plan as one of your own. Its place was in the world of whoever sent it. */
   adopt() {
-    this.setState({ shared: false, site: null, nodes: [] });
+    this.setState({ shared: false, site: null, isTrial: false, autoNodes: false, nodes: [] });
     this.save();
     clearLink();
   }

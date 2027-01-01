@@ -2,6 +2,7 @@ import { NODES } from '../../data/world';
 import type { Suggestion } from '../../map/siting';
 import type { MapFrame, MapMode } from '../../planner/MapController';
 import type { Factory } from '../../planner/PlanNetwork';
+import { isPlaced } from '../../plan/content';
 import type { ViewContext } from '../context';
 import { whereDragged } from '../people';
 import { findPart, searchFactories, type Found } from '../search';
@@ -17,7 +18,7 @@ export interface Scene {
   links: Link[];
   /** What goes in and out of the selected factory. */
   trades: Trade[];
-  /** The best places for the selected plan, while it looks for one. */
+  /** The best places for the selected plan, until it is placed. */
   suggestions: Suggestion[];
   /** What matches the search or the selected part, or null without one. */
   found: Found[] | null;
@@ -25,17 +26,17 @@ export interface Scene {
 
 export function readScene(ctx: ViewContext): Scene {
   const { planner, state, others, nodeUse } = ctx;
-  const { site, ore, finding } = state;
-  // A plan looks for a place either for the first time, or while the old one stays put.
-  const mode: MapMode = !planner.isPlanOpen ? 'overview' : !site || finding ? 'looking' : 'factory';
-  const selected = mode === 'overview' ? [] : [planner.network.current()];
+  const { site, ore } = state;
+  const mode: MapMode = !planner.isPlanOpen ? 'overview' : isPlaced(state) ? 'factory' : 'trial';
+  // A place that is only tried out is shown as well, but just here.
+  const selected = mode === 'overview' ? [] : [{ ...planner.network.current(), at: site }];
   const all = [...selected, ...others];
   // One's own drag counts, and not where someone else has it.
   const factories = planner.map.isDragging
     ? [...selected, ...whereDragged(planner, others)]
     : whereDragged(planner, all);
   const trades = tradesOf(findLinks(ctx, all), state.planId);
-  const subject = mode === 'factory' ? [site!, ...state.nodes.map((i) => NODES[i])] : null;
+  const subject = site ? [site, ...state.nodes.map((i) => NODES[i])] : null;
   const find = () => {
     const { mapPart, mapQuery } = state;
     const placed = factories.filter((f) => f.at);
@@ -55,7 +56,7 @@ export function readScene(ctx: ViewContext): Scene {
     factories,
     links: findLinks(ctx, factories),
     trades,
-    suggestions: mode === 'looking' ? findSpots(ctx, trades) : [],
+    suggestions: mode === 'trial' ? findSpots(ctx, trades) : [],
     found: mode === 'overview' ? find() : null,
   };
 }
