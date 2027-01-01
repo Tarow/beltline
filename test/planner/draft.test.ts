@@ -80,7 +80,8 @@ test('discarding goes back to the kept version, also after another visit', () =>
   setup().draft!.discard();
   expect(planner.state).toMatchObject({ goals: [goal('turbofuel', 100)], bring: FUEL.bring, miner: 2 });
   expect(setup().draft).toBeNull();
-  planner.state.toast!.action!.run();
+  expect(planner.state.toast).toBeNull();
+  planner.undo();
   expect(planner.state).toMatchObject({ goals: [goal('turbofuel', 200)], bring: {}, miner: 3 });
   expect(setup().draft).not.toBeNull();
 });
@@ -88,7 +89,8 @@ test('discarding goes back to the kept version, also after another visit', () =>
 test('keeping can be undone', () => {
   make(200);
   setup().draft!.keep();
-  planner.state.toast!.action!.run();
+  expect(planner.state.toast).toBeNull();
+  planner.undo();
   expect(setup().draft).not.toBeNull();
   setup().draft!.discard();
   expect(setup().goals[0].text).toBe('100');

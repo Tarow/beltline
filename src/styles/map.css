@@ -265,7 +265,7 @@
   opacity: 1;
 }
 .map .spot,
-:is(.side, .setup) .num {
+.places .num {
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -283,7 +283,7 @@
   height: 40px;
   box-shadow: 0 0 0 3px var(--tile);
 }
-:is(.side, .setup) .on .num {
+.places .on .num {
   background: var(--accentInk);
   color: var(--chipInk);
 }
@@ -341,37 +341,102 @@
 .side h3 {
   margin-bottom: 4px;
 }
-:is(.side, .setup) .spots {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 18px;
+.places {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: var(--centre);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(660px, 100% - 344px);
+  padding: 10px;
+  border-radius: 16px;
 }
-:is(.side, .setup) .choice {
+/* The details of a part take the right side. */
+.fp:has(.details.is-beside) .places {
+  max-width: calc(100% - 732px);
+}
+.is-narrow .places {
+  max-width: calc(100% - 24px);
+}
+.places .lead {
+  margin: 0 4px 8px;
+  font-size: 14px;
+}
+.places .lead:last-child {
+  margin-bottom: 0;
+}
+.places .spots {
+  display: flex;
+  gap: 6px;
+}
+.places .choice {
+  flex: 1 1 auto;
+  min-width: 0;
   border-radius: 12px;
   background: var(--fill);
 }
-:is(.side, .setup) .choice.on {
+.places .choice.on {
   background: var(--top);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-:is(.side, .setup) .look {
+.places .look {
   width: 100%;
+  height: 100%;
   min-height: 54px;
   padding: 8px 10px;
   display: flex;
   align-items: center;
   gap: 10px;
   border-radius: 12px;
+  line-height: 1.3;
 }
-:is(.side, .setup) .look b,
-:is(.side, .setup) .look .soft,
+.places .look b,
+.places .look .soft,
 .side .link .soft {
   display: block;
   line-height: 1.3;
 }
-:is(.side, .setup) .look .soft,
 .side .link .soft {
   font-size: 14px;
+}
+.places .look > span:last-child {
+  min-width: 0;
+}
+.places .look .soft {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.places .look b {
+  font-weight: 600;
+}
+/* There, the map needs the room more. */
+.is-narrow .places:has(.spots) .lead,
+.is-narrow .places .look .soft {
+  display: none;
+}
+.is-narrow .places {
+  padding: 6px;
+}
+.is-narrow .places .look {
+  min-height: 44px;
+  padding: 4px 8px;
+  gap: 8px;
+  font-size: 15px;
+}
+.places .num {
+  width: 28px;
+  height: 28px;
+}
+.places .wide {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  text-align: center;
 }
 .side b {
   font-weight: 600;
@@ -385,16 +450,6 @@
   font-size: 13px;
   line-height: 1.35;
 }
-.places {
-  margin-bottom: 18px;
-}
-.places .spots {
-  margin-bottom: 0;
-}
-.setup .places {
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
 .stack-buttons {
   margin-top: 16px;
 }
@@ -402,9 +457,6 @@
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
-}
-.nodes-lead {
-  margin-top: 6px;
 }
 :is(.side, .setup) .part {
   margin-top: 16px;
@@ -522,6 +574,9 @@
 }
 :is(.side, .setup) .miners {
   margin-top: 10px;
+}
+:is(.side, .setup) .part > .miners {
+  margin-top: 0;
 }
 :is(.side, .setup) .miners summary {
   min-height: 40px;

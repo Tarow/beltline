@@ -1,5 +1,6 @@
 import type { Item, Part } from '../../view';
 import { onArrowKey } from '../ui/events';
+import { Places } from './PlanOnMap';
 import { Pointers } from './Pointers';
 import { Faces } from '../ui/Faces';
 import { Icon } from '../ui/Icon';
@@ -82,6 +83,7 @@ export function FactoryMap({ map }: { map: MapView }) {
           </div>
         )}
       </div>
+      <Places map={map} />
       {map.settle && (
         <button type="button" class="here" onClick={map.settle}>
           Place here

@@ -1,37 +1,34 @@
 import { formatAmount } from '../../core/format';
 import type { ScaleResult } from '../../core/optimizer';
-import type { Target } from '../../types';
 import type { Planner } from '../../planner/Planner';
 import { label, overLimit, ownRate, RATE_COLOR, type ViewContext } from '../context';
 import { freeFor } from '../draft';
-import { describeMost, mostFor } from '../most';
+import { describeMost, findMost } from '../most';
 
 const RECALCULATE_AFTER_MS = 300;
 
 interface Search {
   latest: { key: string; result: ScaleResult | null } | null;
   timer?: ReturnType<typeof setTimeout>;
-  /** The mix of products that amounts were last scaled from, so that scaling again starts there and not from rounded amounts. */
-  scaledFrom: { goals: string; targets: Target[] } | null;
 }
 const searches = new WeakMap<Planner, Search>();
 const searchOf = (planner: Planner) => {
-  const search = searches.get(planner) ?? { latest: null, scaledFrom: null };
+  const search = searches.get(planner) ?? { latest: null };
   searches.set(planner, search);
   return search;
 };
 
-/** The raw materials and imports the player has, and the most that can be made from them. */
+/** The most of each raw material and import that the plan should take, and what that is enough for. */
 export function buildLimits(ctx: ViewContext) {
-  const { planner, state, targets, nodes, limited, limits } = ctx;
+  const { planner, state, nodes, limited, limits } = ctx;
   const { preset, speed, owned, rec, typed } = state;
   const search = searchOf(planner);
-  const start = search.scaledFrom?.goals === JSON.stringify(state.goals) ? search.scaledFrom.targets : targets;
+  const { start, have, find } = findMost(ctx);
   const recipeNames = Object.entries(rec).map(([id, r]) => [id, r?.name]);
-  const key = JSON.stringify([start, limits, ctx.imports, preset, speed, owned, recipeNames]);
+  const key = JSON.stringify([start, have, ctx.imports, preset, speed, owned, recipeNames]);
 
   const calculate = () => {
-    search.latest = { key, result: mostFor(ctx, start, limits) };
+    search.latest = { key, result: find() };
     return search.latest.result;
   };
   // On big plans this takes a moment, so while someone is typing it waits for a pause.
@@ -44,21 +41,6 @@ export function buildLimits(ctx: ViewContext) {
       planner.setState({});
     }, RECALCULATE_AFTER_MS);
   const result = isStale ? search.latest!.result : calculate();
-
-  const isSame = (to: Target[]) => to.every((g, i) => Math.abs(g.rate - targets[i].rate) < 0.005);
-  const apply = () => {
-    const to = calculate()?.to;
-    if (!to) {
-      planner.commitLimit();
-      return;
-    }
-    const goals = state.goals.map((g, i) => ({ ...g, text: String(to[i].rate) }));
-    search.scaledFrom = { goals: JSON.stringify(goals), targets: start };
-    planner.setState({ typed: null });
-    planner.change({ goals, have: limits });
-    planner.close();
-    planner.settle();
-  };
 
   return {
     rows: limited.map((id) => {
@@ -78,7 +60,6 @@ export function buildLimits(ctx: ViewContext) {
     }),
     text: result?.to ? `Enough for ${describeMost(result)}` : result ? describeMost(result) : '',
     isStale,
-    apply,
-    canApply: isStale || (!!result?.to && !isSame(result.to)),
+    done: () => planner.close(),
   };
 }

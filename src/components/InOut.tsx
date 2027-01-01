@@ -23,8 +23,14 @@ export function InOut({ title, rows }: { title: string; rows: Rows }) {
                   {row.amount}
                 </span>
               </span>
-              {row.note && <span class="block small soft tight">{row.note}</span>}
-              {row.shortage && <span class="block small alert-text tight">{row.shortage}</span>}
+              {/* On one line, so that the rows below stay where they are. */}
+              {(row.note || row.shortage) && (
+                <span class="block small soft tight">
+                  {row.note}
+                  {row.note && row.shortage && ', '}
+                  {row.shortage && <span class="alert-text">{row.shortage}</span>}
+                </span>
+              )}
               {row.coverage && (
                 <ShareBar
                   percent={row.coverage.percent}

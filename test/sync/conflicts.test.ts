@@ -133,12 +133,11 @@ describe('on the map', () => {
     const { ada, ben, id } = await atFactory();
     ada.addPlan('Other');
     ada.planner.library.takeOffMap(id, 'Smelter');
-    const undo = ada.planner.state.toast!.action!.run;
     await soon(() => expect(ben.planner.state.isTrial).toBe(true));
     ben.planner.change({ site: { x: 900, y: 900 }, isTrial: false, nodes: [50] });
     ben.planner.flush();
     await soon(() => expect(planById(ada.planner, id).nodes).toEqual([50]));
-    undo();
+    ada.planner.undo();
     expect(planById(ada.planner, id)).toMatchObject({ site: { x: 900, y: 900 }, isTrial: false, nodes: [50] });
   });
   test('deleting a plan that waits behind the map of someone else changes nothing there', async () => {

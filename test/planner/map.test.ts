@@ -196,7 +196,8 @@ test('a plan that is taken off the map gives its nodes back, and undo puts it th
   planner.map.offerPlace(null);
   expect(planner.derive().owners).toEqual({});
   expect(pins()).toEqual(['B']);
-  planner.state.toast!.action!.run();
+  planner.map.openFactory(a);
+  planner.undo();
   expect(planner.state).toMatchObject({ isTrial: false, nodes: [209] });
   expect(pins().sort()).toEqual(['A', 'B']);
 });
@@ -622,24 +623,23 @@ test('a deleted supplier leaves a note', () => {
 test('chosen nodes show what they could make, without becoming limits', () => {
   const planner = withNodes(5, 2);
   const output = nodesOf('ironore', 2).reduce((sum, n) => sum + nodeOutput(n, 2), 0);
-  factoryOf(planner).most!();
+  factoryOf(planner).most!.run!();
   expect(planner.state).toMatchObject({ dialog: null, goals: [goal('ironingot', output)] });
-  expect(planner.state.toast!.text).toBe(`${output} Iron Ingot /min. Iron Ore runs out first.`);
+  expect(planner.state.toast, 'the amounts say it all').toBeNull();
   expect(planner.state.have, 'nodes can change, so they are not kept').toEqual({});
-  planner.state.toast!.action!.run();
+  planner.undo();
   expect(planner.state.goals).toEqual([goal('ironingot', 5)]);
 });
 
 test('"Max output" takes an ore without a node as unlimited', () => {
   const planner = newPlanner({ goals: [goal('steelpipe', 20)], site: at(0, 0) });
-  expect(factoryOf(planner).most, 'nothing to go by yet').toBeNull();
+  expect(factoryOf(planner).most!.run, 'nothing to go by yet').toBeNull();
   const [iron] = nodesOf('ironore', 1);
   planner.change({ nodes: [iron.index] });
-  factoryOf(planner).most!();
+  factoryOf(planner).most!.run!();
   const row = (name: string) => factoryOf(planner).ins.find((r) => r.name === name)!;
   expect(row('Iron Ore').coverage).toMatchObject({ isEnough: true, percent: 100 });
   expect(row('Coal')).toMatchObject({ note: 'No node yet', shortage: '' });
-  expect(planner.state.toast!.text).toContain('Iron Ore runs out first');
 });
 
 test('"Max output" counts what a supplier has free, and leaves nothing short', () => {
@@ -654,11 +654,10 @@ test('"Max output" counts what a supplier has free, and leaves nothing short', (
   const mine = { id: 'm', name: 'Mine', goals: [goal('ironore', 90)], site: at(500, 0) };
   const coal = nodesOf('coal', 2).map((n) => n.index);
   for (const planner of [plannerWith(taker(10, coal), mine), plannerWith(taker(900, []), mine)]) {
-    factoryOf(planner).most!();
+    factoryOf(planner).most!.run!();
     expect(planner.state.goals).toEqual([goal('steelingot', 90)]);
-    expect(planner.state.toast!.text).toBe('90 Steel Ingot /min. Iron Ore runs out first.');
     expect(factoryOf(planner).ins.map((r) => r.shortage)).toEqual(['', '']);
-    expect(factoryOf(planner).most).toBeNull();
+    expect(factoryOf(planner).most!.run).toBeNull();
   }
 });
 
@@ -786,7 +785,7 @@ test('faster miners give more per node, need fewer nodes, and can be undone', ()
 
 test('"Max output" is done once the plan makes as much as rounding allows', () => {
   const planner = withNodes(60, 1);
-  const makeMost = () => factoryOf(planner).most;
+  const makeMost = () => factoryOf(planner).most!.run;
   planner.change({ goals: [goal('motor', 1)] });
   planner.change({
     goals: [goal('motor', 1)],
@@ -799,15 +798,15 @@ test('"Max output" is done once the plan makes as much as rounding allows', () =
 test('"Max output" is done once the smallest product is rounded, whatever the others could still give', () => {
   const planner = withNodes(60, 1);
   planner.change({ goals: [goal('screws', 300), goal('ironrod', 100)], nodes: [209], minerSpeed: 2.5 });
-  factoryOf(planner).most!();
-  expect(factoryOf(planner).most).toBeNull();
+  factoryOf(planner).most!.run!();
+  expect(factoryOf(planner).most!.run).toBeNull();
 });
 
 test('"Max output" counts what faster miners give', () => {
   const planner = withNodes(5, 2);
   planner.change({ minerSpeed: 2 });
   const output = nodesOf('ironore', 2).reduce((sum, n) => sum + nodeOutput(n, 2, 2), 0);
-  factoryOf(planner).most!();
+  factoryOf(planner).most!.run!();
   expect(planner.state.goals).toEqual([goal('ironingot', output)]);
 });
 
@@ -863,22 +862,28 @@ test('the build list says so when the nodes give too little', () => {
   expect(alertsOf(planner).some((a) => JSON.stringify(a).includes('Iron Ore'))).toBe(true);
 });
 
-test('a factory that is deleted on the map is gone there, and can be brought back', () => {
+test('a factory that is deleted from its map can be brought back from the list of plans', () => {
   const planner = plannerWith(
     { name: 'One', goals: [goal('cable', 30)], site: at(0, 0) },
     { name: 'Two', goals: [goal('wire', 30)], site: at(500, 0) },
   );
-  const { planId } = planner.state;
-  planner.map.openFactory(planId);
-  const names = () => mapOf(planner).pins.map((p) => p.name);
-  const remove = buildView(planner).header.more!.choices.find((c) => c.name === 'Delete')!;
-  const { view } = mapOf(planner);
-  remove.run();
-  expect(planner.isOnMap).toBe(true);
-  expect(planner.isPlanOpen).toBe(false);
-  expect(mapOf(planner).view, 'the map stays where it was').toEqual(view);
-  expect(names()).toEqual(['Two']);
-  expect(planner.state.toast?.text).toBe('Deleted One.');
-  planner.state.toast!.action!.run();
-  expect(names().sort()).toEqual(['One', 'Two']);
+  mapOf(planner);
+  choose(planner, 'Delete');
+  expect(planner.state).toMatchObject({ page: 'plans', toast: null });
+  expect(planner.state.plans.map((p) => p.name)).toEqual(['Two']);
+  const { deleted } = buildView(planner).plans!;
+  expect(deleted!.label).toBe('Deleted One.');
+  deleted!.undo();
+  expect(planner.state.plans.map((p) => p.name)).toEqual(['One', 'Two']);
+});
+
+test('the panel is the same in every view of a plan, with what only the map has at its end', () => {
+  const planner = plannerWith(steel('a', { nodes: [209] }));
+  const panelAt = (tab: 'flow' | 'list' | 'map') => {
+    planner.setState({ page: null, tab, width: 1440, height: 900 });
+    const { ins, outs, most, settings } = buildView(planner).setup;
+    return JSON.stringify([ins.map((r) => ({ ...r, showNodes: null, isOn: false })), outs, !!most, settings]);
+  };
+  expect(panelAt('list')).toBe(panelAt('flow'));
+  expect(panelAt('map')).toBe(panelAt('flow'));
 });

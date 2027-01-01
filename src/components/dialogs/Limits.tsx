@@ -18,7 +18,7 @@ export function Limits({ limits }: { limits: Part<'limits'> }) {
             </span>
             <AmountField
               text={row.text}
-              label={`${row.name} you have a minute`}
+              label={`${row.name} a minute at most`}
               placeholder="No limit"
               onType={row.type}
               onCommit={row.commit}
@@ -31,8 +31,8 @@ export function Limits({ limits }: { limits: Part<'limits'> }) {
         <p aria-live="polite" class={limits.isStale ? 'is-stale' : ''}>
           {limits.text}
         </p>
-        <button type="button" class="primary" onClick={limits.apply} disabled={!limits.canApply}>
-          Max output
+        <button type="button" class="primary" onClick={limits.done}>
+          Done
         </button>
       </div>
     </Dialog>

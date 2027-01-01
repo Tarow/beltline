@@ -119,7 +119,7 @@ test('a plan can be taken off the map, and undo puts it back', async ({ page }) 
   await page.getByRole('button', { name: /^More for/ }).click();
   await page.getByRole('button', { name: 'Take off the map' }).click();
   await expect(page.locator('.pin.trial')).toBeVisible();
-  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.pin:not(.trial)')).toBeVisible();
 });
 
@@ -179,11 +179,38 @@ test('nodes that are selected in the world become a factory that makes the most 
   await page.getByRole('button', { name: 'New factory from 2 nodes' }).click();
   await page.getByRole('textbox', { name: 'Search products' }).fill('steel pipe');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status').getByText('320 Steel Pipe /min. Iron Ore runs out first.')).toBeVisible();
   await expect(page).toHaveURL(/#\/plans\/\w+\/map$/);
-  // Fails if the message covers it.
   await page.getByRole('button', { name: 'Place here' }).click();
   await expect(page.locator('.pin.trial')).toBeHidden();
+  await openSetup(page);
+  await expect(page.getByRole('textbox', { name: 'Steel Pipe a minute' })).toHaveValue('320');
+});
+
+test('the panel stays in place from one view to the next, and when nodes are picked', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'On a phone it is folded away');
+  const tops = () =>
+    page.evaluate(() => {
+      const parts = document.querySelectorAll(
+        '.setup :is(.goal, .goal-actions button, .setting, .in-out, .in-out .panel-row)',
+      );
+      return [...parts].map((e) => [e.textContent.slice(0, 12), Math.round(e.getBoundingClientRect().top)]);
+    });
+  const show = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await show('Map');
+  await page.getByRole('button', { name: /^Spot 1,/ }).click();
+  const before = await tops();
+  for (const name of ['Flowchart', 'Build list', 'Map']) {
+    await show(name);
+    expect(await tops(), name).toEqual(before);
+  }
+  const pick = page.getByRole('switch', { name: 'Pick nodes for me' });
+  await pick.scrollIntoViewIfNeeded();
+  const { y } = (await pick.boundingBox())!;
+  for (const isOn of ['false', 'true']) {
+    await pick.click();
+    await expect(pick).toHaveAttribute('aria-checked', isOn);
+    expect((await pick.boundingBox())!.y).toBe(y);
+  }
 });
 
 test('the map suggests a place, which is tried out, placed and kept', async ({ page }) => {
@@ -264,7 +291,7 @@ test('changes to a factory are tried out, discarded and kept', async ({ page }) 
 
   await change('60');
   await keep.click();
-  await expect(page.getByRole('status').getByText('Kept the changes to Rods.')).toBeVisible();
+  await expect(keep).toBeHidden();
   await goTo(page, 'Plans');
   await expect(row).toContainText('60 Iron Rod');
   await expect(row).not.toContainText('Changed');

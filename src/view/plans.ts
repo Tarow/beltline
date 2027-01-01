@@ -14,17 +14,16 @@ const QUICK_SHOWN = 5;
 
 /** What is rarely done with a plan. Most of it is seen in the list. */
 export function listPlanActions(planner: ViewContext['planner'], { id, name, at }: Factory) {
-  const { library, state, isOnMap } = planner;
+  const { library, state } = planner;
   const there = (run: () => void) => () => {
     if (state.page !== 'plans') planner.openPage('plans');
     run();
   };
-  const remove = () => library.remove(id, name);
   return [
     { name: 'Rename', run: there(() => library.startRenaming(id, name)) },
     { name: 'Copy as quick plan', run: there(() => library.copy(id, name)) },
     ...(at ? [{ name: 'Take off the map', run: () => library.takeOffMap(id, name) }] : []),
-    { name: 'Delete', run: isOnMap ? remove : there(remove) },
+    { name: 'Delete', run: there(() => library.remove(id, name)) },
   ];
 }
 

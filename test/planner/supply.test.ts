@@ -381,6 +381,6 @@ test('a part that becomes a product says that it is no longer imported', () => {
   expect(planner.state.toast).toBeNull();
   planner.change({ goals: [goal('cable', 60), goal('wire', 30)] });
   expect(planner.state.toast?.text).toBe('Wire is made here now and no longer imported.');
-  planner.state.toast!.action!.run();
+  planner.undo();
   expect(planner.state).toMatchObject({ bring, goals: [goal('cable', 60)] });
 });

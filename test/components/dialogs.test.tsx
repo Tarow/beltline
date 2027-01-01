@@ -18,13 +18,14 @@ afterEach(cleanup);
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const motor = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Motor a minute' });
 
-test('raw materials at hand set how much can be made', async () => {
+test('a limit is set without changing any amount, and holds for the max output', async () => {
   await user.click(button(/^Limits/));
-  await user.type(screen.getByRole('textbox', { name: 'Copper Ore you have a minute' }), '160{Enter}');
-  const most = button('Max output');
-  await expect.poll(() => most).toHaveProperty('disabled', false);
-  await user.click(most);
+  await user.type(screen.getByRole('textbox', { name: 'Copper Ore a minute at most' }), '160');
+  await user.click(button('Done'));
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(planner.state.have).toEqual({ copperore: 160 });
+  expect(motor().value).toBe('10');
+  await user.click(button('Max output'));
   expect(motor().value).toBe('20');
 });
 

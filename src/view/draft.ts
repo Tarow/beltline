@@ -30,7 +30,7 @@ export function buildInOut(ctx: ViewContext, selectPart: (id: ItemId) => void) {
       if (now <= NOTICEABLE && was <= NOTICEABLE) return [];
       const unit = id === POWER ? ' MW' : '';
       const amount = formatAmount(now) + unit;
-      const coverage = isOnMap && rateOf === inputRate ? coverageOf(ctx, id) : null;
+      const coverage = rateOf === inputRate ? coverageOf(ctx, id) : null;
       const isOre = isOnMap && rateOf === inputRate && ctx.nodeUse.needs.some((n) => n.id === id);
       const open = solution.nodes[id] ? () => selectPart(id) : null;
       /** Lets its nodes stand out on the map. */

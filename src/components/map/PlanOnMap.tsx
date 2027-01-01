@@ -5,12 +5,12 @@ import type { MapView } from './FactoryMap';
 import { Nodes } from './Nodes';
 import { Spots } from './Spots';
 
-/** Where a quick plan can go. */
+/** Where a quick plan can go. On the map itself, because the panel is the same in every view of a plan. */
 export function Places({ map }: { map: MapView }) {
   const { places } = map.panel;
   if (!places) return null;
   return (
-    <div class="places">
+    <div class="places float" role="group" aria-label="Places for this plan">
       <p class="soft lead">{places.lead}</p>
       {map.spots.length > 0 && <Spots spots={map.spots} />}
       {places.inMiddle && (
@@ -49,7 +49,6 @@ export function MapKey({ panel }: { panel: MapView['panel'] }) {
 export function BelowMap({ map, setup }: { map: MapView; setup: Part<'setup'> }) {
   return (
     <section class="float side low" aria-label="About the map">
-      <Places map={map} />
       <InOut title="Nodes /min" rows={setup.ins.flatMap((r) => (r.showNodes ? [{ ...r, open: r.showNodes }] : []))} />
       {setup.nodes && <Nodes nodes={setup.nodes} />}
       <MapKey panel={map.panel} />

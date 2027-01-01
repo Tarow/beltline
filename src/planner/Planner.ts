@@ -76,6 +76,7 @@ const SAVE_DELAY_MS = 400;
 const TYPING_PAUSE_MS = 600;
 const NUDGE_PAUSE_MS = 1000;
 const TOAST_MS = 20_000;
+const UNDO_BUTTON = '[aria-label=Undo]';
 const APP_TITLE = 'Beltline';
 /** What others did longer ago isn't news. */
 const REPORT_MS = 60_000;
@@ -306,7 +307,7 @@ export class Planner {
     this.setState({ ...patch, past, future: [], toast: null });
     if (replaced.length) {
       const text = `${joinNames(replaced.map(itemName))} ${replaced.length > 1 ? 'are' : 'is'} made here now and no longer imported.`;
-      this.say(text, { label: 'Undo', run: () => this.undo() });
+      this.say(text);
     }
   }
 
@@ -340,17 +341,13 @@ export class Planner {
   keepDraft() {
     this.commitAmount();
     this.change({ kept: designOf(this.state) });
-    this.sayDraft('Kept');
+    this.focus.rescue(UNDO_BUTTON);
   }
   /** Goes back to the factory as it was kept. What is built, its name and its place stay. */
   discardDraft() {
     this.setState({ draft: null, typing: null });
     this.change(contentOf(keptOf(this.state)));
-    this.sayDraft('Discarded');
-  }
-  private sayDraft(done: string) {
-    this.say(`${done} the changes to ${this.planName}.`, { label: 'Undo', run: () => this.undo() });
-    this.focus.rescue('.toast-action');
+    this.focus.rescue(UNDO_BUTTON);
   }
 
   get canUndo() {
@@ -811,7 +808,10 @@ export class Planner {
     this.setState({ open: id, hover: null, dialog: null, ...patch });
   }
 
-  /** One short line at the bottom, with an action if there is a next step. */
+  /**
+   * One short line at the bottom, for what can't be seen otherwise. It only offers to undo what the arrows in the header
+   * don't: they are for everything in the plan that is open.
+   */
   say(text: string, action?: Toast['action']) {
     this.setState({ toast: { text, action } });
     this.releaseToast();

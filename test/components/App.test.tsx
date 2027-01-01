@@ -117,7 +117,8 @@ describe('the app', () => {
     planner.map.settle();
     await press(await screen.findByRole('button', { name: /^More for/ }));
     await press(button('Take off the map'));
-    await press(document.querySelector<HTMLElement>('.toast-action')!);
+    expect(document.querySelector('.toast-action'), 'the arrows undo it').toBeNull();
+    await press(button('Undo'));
     expect(planner.state).toMatchObject({ site: { x: 0, y: 0 }, isTrial: false });
     await expect.poll(isLost, { message: 'after undoing on the map' }).toBe(false);
   });

@@ -209,6 +209,6 @@ test('above an on-screen keyboard, a dialog fits in what is left', async ({ page
   };
   expect(await inSight(dialog)).toBe(true);
   await page.getByRole('textbox', { name: /^Copper Ore/ }).focus();
-  for (const button of ['Close', 'Max output'])
+  for (const button of ['Close', 'Done'])
     expect(await inSight(dialog.getByRole('button', { name: button }))).toBe(true);
 });

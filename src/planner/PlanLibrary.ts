@@ -104,10 +104,12 @@ export class PlanLibrary {
   /** Turns a factory into a quick plan that keeps its place as a trial, and its draft. */
   takeOffMap(id: string, name: string) {
     const { planner } = this;
-    const undoWith = (undo: () => void) => planner.say(`${name} is a quick plan now.`, { label: 'Undo', run: undo });
+    const text = `${name} is a quick plan now.`;
+    const undoWith = (run: () => void) => planner.say(text, { label: 'Undo', run });
     if (id === planner.state.planId) {
       planner.change({ isTrial: true });
-      undoWith(() => planner.undo());
+      if (planner.isPlanOpen) planner.say(text);
+      else undoWith(() => planner.undo());
       return;
     }
     const kept = planner.store.load().plans.find((p) => p.id === id)?.kept ?? null;
@@ -157,8 +159,9 @@ export class PlanLibrary {
       planner.setState({ page, mapView });
     }
     planner.setState({ deleted: { plans: removed, label } });
-    if (planner.isOnMap) planner.say(label, { label: 'Undo', run: () => this.restore() });
-    planner.focus.rescue(planner.isOnMap ? '.toast-action' : '.page-note button');
+    // The list of plans says so itself.
+    if (planner.state.page !== 'plans') planner.say(label);
+    planner.focus.rescue('.page-note button');
   }
   restore() {
     const { planner } = this;

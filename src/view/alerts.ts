@@ -63,7 +63,7 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
   const overLimits = limited
     .filter((id) => overLimit(ctx, id) && !supplies[id]?.short)
     .map((id) =>
-      alert(id, overLimit(ctx, id), `you have ${formatAmount(limits[id])}/min`, () => planner.openDialog('limits')),
+      alert(id, overLimit(ctx, id), `limited to ${formatAmount(limits[id])}/min`, () => planner.openDialog('limits')),
     );
   const fromNodes = nodeLacks(nodeUse)
     .filter(({ id }) => !overLimit(ctx, id))

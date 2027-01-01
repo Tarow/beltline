@@ -14,6 +14,8 @@ const PHONE_SHARE = 0.46;
 const LOW_HEIGHT = 600;
 /** What such a phone needs for its bars and the start of that panel. */
 const LOW_REST = 180;
+/** What the places for a quick plan cover at the top of the map. */
+const PLACES_HEIGHT = 110;
 /** The part of the world that has land on it. */
 const LAND = [
   { x: -2950, y: -3100 },
@@ -39,6 +41,9 @@ export function frameMap(
   const padding = narrow
     ? { left: 30, right: 30, top: height < 340 ? 40 : 74, bottom: height < 340 ? 64 : 84 }
     : { left: covered + 52, right: width - right + 56, top: 76, bottom: 96 };
+  // Below the places to choose from.
+  const places = mode === 'trial' && !narrow ? PLACES_HEIGHT : 0;
+  padding.top += places;
   const middle = { x: (padding.left + width - padding.right) / 2, y: (padding.top + height - padding.bottom) / 2 };
 
   const fitZoom = (w: number, h: number) =>
@@ -58,7 +63,7 @@ export function frameMap(
   const view = state.mapView === 'world' ? world() : (state.mapView ?? home());
   const free = narrow
     ? { left: 50, right: width - 50, top: 24, bottom: height - 84 }
-    : { left: covered + 50, right: right - 60, top: 36, bottom: height - 90 };
+    : { left: covered + 50, right: right - 60, top: 36 + places, bottom: height - 90 };
   const toScreen = (p: Point) => ({ x: view.x + p.x, y: view.y + p.y });
   const shiftInto = (v: number, low: number, high: number) => Math.max(low - v, Math.min(high - v, 0));
   return {

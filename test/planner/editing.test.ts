@@ -398,10 +398,10 @@ test('the buttons keep an amount within what can be planned', () => {
   expect(planner.state.goals).toEqual([goal('wire', 100_000)]);
 });
 
-test('a note that offers to undo goes away with the next drag, which is another step', () => {
+test('a note about one step goes away with the next drag, which is another step', () => {
   const planner = plannerWith({ name: 'A', goals: [goal('wire', 10)], site: { x: 0, y: 0 } });
   planner.library.takeOffMap(planner.state.planId, 'A');
-  expect(planner.state.toast?.action).toBeTruthy();
+  expect(planner.state.toast).toMatchObject({ text: 'A is a quick plan now.', action: undefined });
   planner.beginDrag()({ pos: { wire: { x: 100, y: 100 } } });
   expect(planner.state.toast).toBeNull();
 });

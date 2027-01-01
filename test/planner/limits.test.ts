@@ -18,11 +18,11 @@ import {
 
 const EVERY_ALTERNATE = Object.fromEntries(ALTERNATES.map((r) => [r.name, 1]));
 
-/** Sets what there is and has the planner make the most of it. */
+/** Sets limits and has the planner make the most of them. */
 const makeMost = (goals: Goal[], state: Partial<PlannerState>) => {
   const planner = plannerWith({ name: 'x', goals });
-  planner.setState({ ...state, dialog: 'limits' });
-  buildView(planner).limits!.apply();
+  planner.setState(state);
+  buildView(planner).setup.most!.run!();
   return planner;
 };
 const amounts = (planner: ReturnType<typeof plannerWith>) => planner.state.goals.map((g) => g.text);
@@ -96,8 +96,8 @@ describe('making the most of what there is', () => {
 
   test('keeps the proportions when it is done again with more', () => {
     const planner = makeMost([goal('heavymodularframe', 4), goal('motor', 10)], { have: { ironore: 5 } });
-    planner.setState({ dialog: 'limits', have: { ironore: 1275 } });
-    buildView(planner).limits!.apply();
+    planner.setState({ have: { ironore: 1275 } });
+    buildView(planner).setup.most!.run!();
     expect(amounts(planner)).toEqual(['4', '10']);
   });
 
@@ -114,7 +114,9 @@ describe('making the most of what there is', () => {
     const limits = () => buildView(planner).limits!;
     expect(limits().rows.find((r) => r.name === 'Crude Oil')!.note).toBe('Needs 180. Oil has 500 free');
     expect(limits().text).toBe('Enough for 222.22 Turbofuel /min. Crude Oil runs out first.');
-    limits().apply();
+    limits().done();
+    expect(amounts(planner), 'a limit alone changes no amount').toEqual(['100']);
+    buildView(planner).setup.most!.run!();
     expect(amounts(planner)).toEqual(['222.22']);
 
     planner.change({ goals: [goal('turbofuel', 250)] });
@@ -166,7 +168,7 @@ describe('making the most of what there is', () => {
     const site = { x: 0, y: 0 };
     const planner = plannerWith({ name: 'x', goals: [goal('ironingot', 5)], have: { ironore: 15 }, site });
     takeNearest(planner);
-    buildView(planner).setup.most!();
+    buildView(planner).setup.most!.run!();
     expect(amounts(planner)).toEqual(['15']);
     expect(planner.state.have).toEqual({ ironore: 15 });
   });
@@ -174,10 +176,7 @@ describe('making the most of what there is', () => {
   test('says so when nothing can be made', () => {
     const planner = plannerWith({ name: 'x', goals: [goal('steelbeam', 10)] });
     planner.setState({ dialog: 'limits', have: { coal: 0 } });
-    expect(buildView(planner).limits).toMatchObject({
-      text: "There isn't enough Coal to make anything.",
-      canApply: false,
-    });
+    expect(buildView(planner).limits!.text).toBe("There isn't enough Coal to make anything.");
   });
 });
 
@@ -383,5 +382,5 @@ test('speeds are only offered once they make a difference', () => {
 
 test('a plan says by how much it goes over what there is', () => {
   const planner = plannerWith({ name: 'x', goals: [goal('ironingot', 111)], have: { ironore: 100 } });
-  expect(alertsOf(planner)).toMatchObject([{ text: 'Iron Ore: 11 short', note: 'you have 100/min' }]);
+  expect(alertsOf(planner)).toMatchObject([{ text: 'Iron Ore: 11 short', note: 'limited to 100/min' }]);
 });
