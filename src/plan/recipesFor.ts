@@ -1,6 +1,7 @@
 import { DEFAULT_RECIPE, POWER } from '../core/catalog';
 import { findBestRecipes } from '../core/optimizer';
-import type { ItemId, Pace, RecipeChoice, Target, Unlocked } from '../types';
+import { solve } from '../core/solver';
+import type { ItemId, Pace, RecipeChoice, Solution, Target, Unlocked } from '../types';
 import { type PlanContent, incomingOf } from './content';
 
 type Choices = Pick<PlanContent, 'preset' | 'rec' | 'bring' | 'partly' | 'speed'>;
@@ -26,4 +27,24 @@ export const recipesFor = (plan: Choices, targets: Target[], owned: Unlocked): R
   const fuel = fuelOf(plan.rec);
   if (plan.preset === 'standard') return fuel;
   return findBestRecipes(targets, incomingOf(plan), owned, plan.preset, plan.speed, fuel);
+};
+
+/** Whether both make everything the same way. */
+export const hasSameRecipes = (a: Solution, b: Solution) =>
+  Object.values(a.nodes).every((n) => n.made?.recipe === b.nodes[n.id]?.made?.recipe);
+
+/** What a plan is set to once these recipes are picked by hand: the automatic choice that comes to the same, or a mix. */
+export const presetFor = (
+  plan: Choices,
+  rec: RecipeChoice,
+  targets: Target[],
+  owned: Unlocked,
+): Pick<PlanContent, 'preset' | 'rec'> => {
+  if (!isMix(rec)) return { preset: 'standard', rec };
+  const solutionOf = (recipes: RecipeChoice) => solve(targets, recipes, incomingOf(plan));
+  const picked = solutionOf(rec);
+  const preset = (['standard', 'ore', 'machines'] as const).find((p) =>
+    hasSameRecipes(solutionOf(recipesFor({ ...plan, rec, preset: p }, targets, owned)), picked),
+  );
+  return preset ? { preset, rec: fuelOf(rec) } : { preset: 'custom', rec };
 };

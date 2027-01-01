@@ -136,9 +136,13 @@
 
 .ways-header {
   display: flex;
-  justify-content: space-between;
+  gap: 9px;
   margin: 22px 0 8px;
   padding-right: 16px;
+}
+.way-raw {
+  min-width: 52px;
+  text-align: right;
 }
 .ways-header h3 {
   font-weight: 500;

@@ -1,7 +1,6 @@
 import { buildView } from '../../src/view';
 import { describe, expect, test } from 'vitest';
 import { ALTERNATES } from '../../src/core/catalog';
-import { formatAmount } from '../../src/core/format';
 import type { Goal } from '../../src/plan/content';
 import type { PlannerState } from '../../src/planner/state';
 import {
@@ -203,15 +202,15 @@ test('a recipe says when it leads to another one that is not unlocked', () => {
 test('ways to make it are only offered once they differ, and none twice', () => {
   const planner = newPlanner({ goals: [goal('ironplate', 60)] });
   const ways = () => buildView(planner).setup.ways.map((w) => w.name);
-  const shown = () => buildView(planner).setup.ways.map((w) => w.amount);
+  const shown = () => buildView(planner).setup.ways.map((w) => w.ore);
   expect(ways()).toEqual([]);
   planner.setState({ owned: { 'Pure Iron Ingot': 1 } });
-  expect(ways()).toEqual(['Standard', 'Least raw material']);
+  expect(ways()).toEqual(['Standard', 'Least raw']);
   expect(new Set(shown()).size).toBe(2);
   detailsOf(planner, 'ironingot')
     .recipes.find((r) => r.name === 'Pure Iron Ingot')!
     .pick();
-  expect(ways()).toContain('Your own mix');
+  expect(ways(), 'the same as the least raw').toEqual(['Standard', 'Least raw']);
 });
 
 test('going back to the usual recipe leaves no mix of your own behind', () => {
@@ -222,7 +221,7 @@ test('going back to the usual recipe leaves no mix of your own behind', () => {
       .pick();
   const ways = () => buildView(planner).setup.ways.map((w) => w.name);
   pick('Adhered Iron Plate');
-  expect(ways()).toContain('Your own mix');
+  expect(ways()).toContain('Custom');
   planner.change({ bring: { reinforcedironplate: [] } });
   expect(ways(), 'the part is not made here').toEqual([]);
   planner.change({ bring: {} });
@@ -238,46 +237,77 @@ test('a number of machines only counts for the recipe it was set for', () => {
     .recipes.find((r) => r.name === 'Cast Screws')!
     .pick();
   planner.change({ pace: { screws: 0.4 } });
-  const { ways, waysUnit } = buildView(planner).setup;
-  expect(waysUnit, 'as many machines either way').toBe('Raw /min');
-  ways.find((w) => w.name === 'Standard')!.pick();
+  buildView(planner)
+    .setup.ways.find((w) => w.name === 'Standard')!
+    .pick();
   expect(buildView(planner).setup.machines).toBe(usual);
   expect(planner.state.pace).toEqual({});
 });
 
 test('the way with the least raw material shows how much that is', () => {
   const planner = newPlanner({ goals: [goal('modularframe', 2)], owned: EVERY_ALTERNATE });
-  const least = buildView(planner).setup.ways.find((w) => w.name === 'Least raw material')!;
+  const least = buildView(planner).setup.ways.find((w) => w.name === 'Least raw')!;
   least.pick();
-  expect(least.amount).toBe(`${formatAmount(planner.derive().solution.ore)} raw`);
+  expect(least.ore).toBe(buildView(planner).setup.ore);
 });
 
-test('a mix of your own that is also the one with the fewest machines is only there once', () => {
+test('unlocking a recipe that was picked by hand selects the way that now comes to the same', () => {
   const planner = newPlanner({ goals: [goal('reinforcedironplate', 5)] });
   detailsOf(planner, 'screws')
     .recipes.find((r) => r.name === 'Cast Screws')!
     .pick();
-  planner.setState({ owned: { 'Cast Screws': 1 } });
-  const ways = () => buildView(planner).setup.ways.map((w) => w.name);
-  expect(ways()).toEqual(['Standard', 'Your own mix']);
-  planner.change({ preset: 'standard' });
-  expect(ways()).toEqual(['Standard', 'Fewest machines']);
+  expect(planner.state.preset).toBe('custom');
+  detailsOf(planner, 'screws').recipes.find((r) => r.unlock)!.unlock!();
+  expect(planner.state).toMatchObject({ preset: 'machines', rec: {} });
+  expect(buildView(planner).setup.ways.map((w) => w.name)).toEqual(['Standard', 'Fewest machines']);
 });
 
-test('the way with the least raw material shows its machines if nothing takes fewer', () => {
+test('the way with the least raw material is the only one if nothing takes fewer machines', () => {
   const planner = newPlanner({ goals: [goal('motor', 10)], owned: { 'Pure Iron Ingot': 1 } });
-  expect(buildView(planner).setup.ways.map((w) => [w.name, w.amount])).toEqual([
+  expect(buildView(planner).setup.ways.map((w) => [w.name, w.machines])).toEqual([
     ['Standard', '61'],
-    ['Least raw material', '57'],
+    ['Least raw', '57'],
   ]);
 });
 
-test('where only the raw material differs, the ways show that', () => {
-  const planner = newPlanner({ goals: [goal('reinforcedironplate', 5)], owned: { 'Steel Screws': 1 } });
-  const { ways, waysUnit } = buildView(planner).setup;
-  expect(ways.map((w) => w.name)).toEqual(['Standard', 'Least raw material']);
-  expect(waysUnit).toBe('Raw /min');
-  expect(new Set(ways.map((w) => w.amount)).size).toBe(2);
+test('recipes picked by hand select the way that comes to the same, and only then', () => {
+  const planner = newPlanner({
+    goals: [goal('encasedindustrialbeam', 20)],
+    owned: { 'Encased Industrial Pipe': 1 },
+  });
+  const pick = (id: string, name: string) =>
+    detailsOf(planner, id)
+      .recipes.find((r) => r.name === name)!
+      .pick();
+  const rows = () => buildView(planner).setup.ways.map((w) => [w.isOn, w.name, w.machines, w.ore]);
+  const onLeast = [
+    [false, 'Standard', '22', '840'],
+    [true, 'Least raw', '22', '660'],
+  ];
+
+  buildView(planner)
+    .setup.ways.find((w) => w.name === 'Least raw')!
+    .pick();
+  expect(rows()).toEqual(onLeast);
+  pick('encasedindustrialbeam', 'Encased Industrial Beam');
+  expect(planner.state.preset).toBe('standard');
+  pick('encasedindustrialbeam', 'Encased Industrial Pipe');
+  expect(rows()).toEqual(onLeast);
+
+  pick('steelpipe', 'Iron Pipe');
+  expect(rows()).toEqual([
+    [false, 'Standard', '22', '840'],
+    [false, 'Least raw', '22', '660'],
+    [true, 'Custom', '33', '780'],
+  ]);
+  planner.setAmount(0, 40);
+  expect(planner.state.preset).toBe('custom');
+  planner.setAmount(0, 20);
+
+  pick('steelpipe', 'Steel Pipe');
+  expect(rows()).toEqual(onLeast);
+  planner.setAmount(0, 40);
+  expect(planner.state.preset).toBe('ore');
 });
 
 test('the build list says where a part comes from', () => {

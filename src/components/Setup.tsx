@@ -91,15 +91,25 @@ function SetupContent({ setup, map, children }: SetupContentProps) {
       {setup.ways.length > 0 && (
         <>
           <div class="ways-header soft small">
-            <h3>Recipes</h3>
-            <span>{setup.waysUnit}</span>
+            <h3 class="grow">Recipes</h3>
+            <span aria-hidden="true">Machines</span>
+            <span aria-hidden="true" class="way-raw">
+              Raw
+            </span>
           </div>
           <div role="group" aria-label="How to make it" class="choice-group ways">
             {setup.ways.map((way) => (
               <button key={way.name} type="button" aria-pressed={way.isOn} onClick={way.pick}>
                 <RadioDot isOn={way.isOn} isSmall />
                 <span class="grow">{way.name}</span>
-                <span class="strong">{way.amount}</span>
+                <span class="strong">
+                  {way.machines}
+                  <span class="only-said"> machines</span>
+                </span>
+                <span class="strong way-raw">
+                  {way.ore}
+                  <span class="only-said"> raw a minute</span>
+                </span>
               </button>
             ))}
           </div>

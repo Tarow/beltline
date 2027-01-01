@@ -13,7 +13,7 @@ import {
 import { formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
 import { isProduct } from '../plan/content';
-import { isMix, paceWith, swappedIn } from '../plan/recipesFor';
+import { paceWith, presetFor, swappedIn } from '../plan/recipesFor';
 import type { ItemId, PlanNode, Rates, Recipe } from '../types';
 import { NOTICEABLE } from '../plan/flows';
 import {
@@ -248,13 +248,15 @@ function buildRecipe(ctx: ViewContext, { id, made, rate }: PlanNode, recipe: Rec
         planner.change({ rec: swappedIn({ ...state.rec, [id]: recipe }), pace });
         return;
       }
-      const rec = swappedIn(others);
-      planner.change({ rec, preset: isMix(rec) ? 'custom' : 'standard', pace });
+      planner.change({ ...presetFor(state, swappedIn(others), targets, state.owned), pace });
     },
     unlock:
       isOn && recipe && isUnknown && !state.shared
         ? () => {
-            planner.change({ owned: { ...state.owned, [recipe.name]: 1 } });
+            const owned = { ...state.owned, [recipe.name]: 1 };
+            // Only now can an automatic choice come to the same as what was picked.
+            const choice = state.preset === 'custom' ? presetFor(state, state.rec, targets, owned) : {};
+            planner.change({ owned, ...choice });
             planner.focus.rescue();
             planner.say(`${recipe.name} is unlocked for all plans.`);
           }
