@@ -590,8 +590,13 @@ export class Planner {
     this.swapPlan(plan);
   }
 
+  /** Where the plan on screen was opened from. Null if the address led there. */
+  private cameFrom: 'plans' | 'map' | null = null;
+
   /** Puts another plan on screen, or the list if there is none. Save the one before first. */
   show(plan: SavedPlan | undefined) {
+    if (this.state.page === 'plans') this.cameFrom = 'plans';
+    else if (this.isOnMap) this.cameFrom = 'map';
     const { dialog, past, future, shared } = this.state;
     // Coming back from another page, the steps before can still be undone.
     const isBack = !!plan && !shared && isSame(this.planNow(), plan);
@@ -609,6 +614,7 @@ export class Planner {
 
   /** Saves this plan and opens another one, with the details of a part if one is given. */
   openPlan(id: string, item: ItemId | null = null) {
+    this.library.finishRenaming();
     this.commitAmount();
     this.flush();
     const plan = this.store.load().plans.find((p) => p.id === id);
@@ -620,6 +626,7 @@ export class Planner {
 
   /** Shows a plan someone shared, without touching the ones kept here. */
   visit(plan: UncheckedPlan) {
+    this.library.finishRenaming();
     this.commitAmount();
     this.flush();
     this.map.reset();
@@ -695,6 +702,7 @@ export class Planner {
     }
   }
   openPage(page: Page) {
+    this.library.finishRenaming();
     this.commitAmount();
     this.flush();
     this.map.reset();
@@ -711,6 +719,10 @@ export class Planner {
       hover: null,
     });
     this.focus.rescue('.page-name');
+  }
+  /** From the open plan to where it was opened from. */
+  leavePlan() {
+    this.openPage(this.cameFrom ?? (this.isOnMap ? 'map' : 'plans'));
   }
   /** A window that has to be closed first is on top of the view. */
   get hasTask() {

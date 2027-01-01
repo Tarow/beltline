@@ -3,6 +3,7 @@ import { Faces } from './ui/Faces';
 import { Icon } from './ui/Icon';
 import { IconButton } from './ui/IconButton';
 import { Menu } from './ui/Menu';
+import { NameField } from './ui/NameField';
 
 type NavView = Part<'nav'>;
 type HeaderView = Part<'header'>;
@@ -51,7 +52,7 @@ interface PageHeaderProps {
 }
 /** Where this is, with the way up, and how to look at it. */
 export function PageHeader({ header, company, world, isNarrow }: PageHeaderProps) {
-  const { parent, name, note, tabs, more, hasUndo, undo, redo, share, isTight } = header;
+  const { parent, name, rename, renaming, note, tabs, more, hasUndo, undo, redo, share, isTight } = header;
   return (
     <header class="page-header">
       <div class="where">
@@ -63,9 +64,19 @@ export function PageHeader({ header, company, world, isNarrow }: PageHeaderProps
             </a>
           </nav>
         )}
-        <h1 class="page-name clip" tabIndex={-1} title={name}>
-          {name}
-        </h1>
+        {renaming ? (
+          <NameField renaming={renaming} />
+        ) : (
+          // With the keyboard, it is in the menu.
+          <h1
+            class={`page-name clip ${rename ? 'is-editable' : ''}`}
+            tabIndex={-1}
+            title={name}
+            onClick={rename ?? undefined}
+          >
+            {name}
+          </h1>
+        )}
         {note && (
           <span role="status" class="soft small nowrap">
             {note}

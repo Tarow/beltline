@@ -3,7 +3,7 @@ import type { Planner } from '../planner/Planner';
 import { writeRoute, type Route } from '../planner/routes';
 import type { ViewContext } from './context';
 import { buildCompany, TIGHT_WIDTH } from './people';
-import { listPlanActions } from './plans';
+import { buildRenaming, listPlanActions } from './plans';
 import { buildSwitcher, wayToShare } from './worlds';
 
 const TABS: [Tab, string][] = [
@@ -56,6 +56,7 @@ export function buildHeader(ctx: ViewContext) {
   const { planner, state, tab, narrow } = ctx;
   const { page } = state;
   const { isPlanOpen } = planner;
+  const isOwn = isPlanOpen && !state.shared;
   const open = planner.sharing?.open;
   const isList = page === 'plans';
   const name = isPlanOpen ? planner.planName : PAGE_NAMES[page!];
@@ -81,6 +82,8 @@ export function buildHeader(ctx: ViewContext) {
     parent:
       isPlanOpen && narrow ? linkTo(planner, PAGE_NAMES.plans, { at: 'plans', world: planner.worlds.address }) : null,
     name,
+    rename: isOwn ? () => planner.library.startRenaming(state.planId, name) : null,
+    renaming: isOwn ? buildRenaming(planner, state.planId) : null,
     /** While another world is on its way. */
     note: state.isOpeningWorld ? 'Opening the world.' : '',
     tabs: page

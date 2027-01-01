@@ -158,8 +158,9 @@ export class PlanLibrary {
     }
     planner.setState({ deleted: { plans: removed, label } });
     // The list of plans says so itself.
-    if (planner.state.page !== 'plans') planner.say(label);
-    planner.focus.rescue('.page-note button');
+    const isOnList = planner.state.page === 'plans';
+    if (!isOnList) planner.say(label, { label: 'Undo', run: () => this.restore() });
+    planner.focus.rescue(isOnList ? '.page-note button' : '.toast-action');
   }
   restore() {
     const { planner } = this;

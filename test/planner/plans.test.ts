@@ -251,11 +251,53 @@ describe('the list of plans', () => {
     planner.openPage('plans');
     ['A', 'B'].forEach((name) => {
       choose(planner, name, 'Rename');
-      listOf(planner).typeName(`  New ${name} `);
-      listOf(planner).finishRenaming();
+      const typed = () =>
+        [...listOf(planner).factories, ...listOf(planner).quick].find((row) => row.renaming)!.renaming!;
+      typed().type(`  New ${name} `);
+      typed().finish();
     });
     planner.flush();
     expect(planner.store.load().plans.map((p) => p.name)).toEqual(['New A', 'New B']);
     expect(planner.planName).toBe('New A');
+  });
+
+  describe('renaming the open plan at its top', () => {
+    const header = (planner: Planner) => buildView(planner).header;
+    const rename = (planner: Planner, name: string) => {
+      header(planner)
+        .more!.choices.find((c) => c.name === 'Rename')!
+        .run();
+      header(planner).renaming!.type(name);
+    };
+    const open = () => plannerWith({ name: 'A', goals: [goal('wire', 1)] }, { name: 'B', goals: [goal('cable', 1)] });
+
+    test.each(['flow', 'list', 'map'] as const)('stays on the view: %s', (tab) => {
+      const planner = open();
+      planner.showTab(tab);
+      rename(planner, 'New');
+      header(planner).renaming!.finish();
+      expect(planner.state).toMatchObject({ page: null, tab, renaming: null });
+      expect(header(planner).name).toBe('New');
+    });
+
+    test('only a plan of your own can be renamed there', () => {
+      const planner = open();
+      expect(header(planner).rename).not.toBeNull();
+      planner.openPage('plans');
+      expect(header(planner).rename).toBeNull();
+      planner.visit({ goals: [goal('wire', 1)] });
+      expect(header(planner).rename).toBeNull();
+    });
+
+    test('keeps what was typed when something else opens', () => {
+      const planner = open();
+      rename(planner, 'New');
+      planner.openPlan(planner.state.plans[1].id);
+      expect(header(planner)).toMatchObject({ name: 'B', renaming: null });
+      rename(planner, 'Newer');
+      planner.openPage('plans');
+      expect(planner.state.renaming).toBeNull();
+      expect(planner.store.load().plans.map((p) => p.name)).toEqual(['New', 'Newer']);
+    });
   });
 });

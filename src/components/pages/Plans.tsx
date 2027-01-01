@@ -1,14 +1,11 @@
 import type { ComponentChildren } from 'preact';
-import { useContext } from 'preact/hooks';
 import type { Item, Part } from '../../view';
-import { MAX_NAME } from '../../plan/content';
-import { PanelContext } from '../PanelContext';
 import { ProductList, ProductSearch } from '../Products';
-import { textOf } from '../ui/events';
 import { SearchField } from '../ui/fields';
 import { Icon } from '../ui/Icon';
 import { ItemIcon } from '../ui/ItemIcon';
 import { Menu } from '../ui/Menu';
+import { NameField } from '../ui/NameField';
 
 type PlansView = Part<'plans'>;
 
@@ -66,7 +63,7 @@ export function Plans({ plans }: { plans: PlansView }) {
           </div>
           <ul class="plan-list float">
             {factories.map((row) => (
-              <PlanRow key={row.id} row={row} plans={plans}>
+              <PlanRow key={row.id} row={row}>
                 <Icons icons={row.icons} size={42} />
                 <span class="grow">
                   <span class="block strong">
@@ -91,7 +88,7 @@ export function Plans({ plans }: { plans: PlansView }) {
           </div>
           <ul class="plan-list float">
             {quick.map((row) => (
-              <PlanRow key={row.id} row={row} plans={plans} isLine>
+              <PlanRow key={row.id} row={row} isLine>
                 <Icons icons={row.icons} size={30} />
                 <span class="grow clip">
                   <span class="strong">{row.title}</span>{' '}
@@ -121,52 +118,25 @@ const Icons = ({ icons, size }: { icons: string[]; size: number }) => (
 
 interface PlanRowProps {
   row: Item<PlansView['factories']> | Item<PlansView['quick']>;
-  plans: PlansView;
   isLine?: boolean;
   children: ComponentChildren;
 }
-function PlanRow({ row, plans, isLine = false, children }: PlanRowProps) {
+function PlanRow({ row, isLine = false, children }: PlanRowProps) {
   return (
     <li class="plan-row" data-plan={row.id}>
-      {row.draft === null ? (
+      {row.renaming ? (
+        <NameField renaming={row.renaming} />
+      ) : (
         <button type="button" class={`ghost plan-open ${isLine ? 'is-line' : ''}`} onClick={row.open}>
           {children}
         </button>
-      ) : (
-        <NameField text={row.draft} plans={plans} />
       )}
-      {'tryOnMap' in row && row.draft === null && (
+      {'tryOnMap' in row && !row.renaming && (
         <button type="button" class="ghost try-on-map" onClick={row.tryOnMap}>
           Try on map
         </button>
       )}
       <Menu label={`More for ${row.name}`} choices={row.more} />
     </li>
-  );
-}
-
-function NameField({ text, plans }: { text: string; plans: PlansView }) {
-  const { focus } = useContext(PanelContext);
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      plans.finishRenaming();
-    } else if (e.key === 'Escape') {
-      e.stopPropagation();
-      plans.cancelRenaming();
-    }
-  };
-  return (
-    <input
-      type="text"
-      class="name-field"
-      ref={focus.inputRef}
-      value={text}
-      maxLength={MAX_NAME}
-      aria-label="Plan name"
-      onInput={(e) => plans.typeName(textOf(e))}
-      onBlur={plans.finishRenaming}
-      onKeyDown={onKeyDown}
-    />
   );
 }

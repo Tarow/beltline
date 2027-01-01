@@ -91,6 +91,24 @@
   outline: 2.5px solid var(--accent);
   outline-offset: -2px;
 }
+.page-name.is-editable {
+  cursor: text;
+}
+@media (hover: hover) {
+  .page-name.is-editable:hover {
+    background: var(--fill);
+  }
+}
+/* As high as the name, so that nothing below moves. */
+.where .name-field {
+  height: calc(1lh + 4px);
+  max-width: 360px;
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
 /* Only takes the focus so that screen readers say where this is. */
 .page-name:focus {
   outline: 0;

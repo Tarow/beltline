@@ -12,6 +12,7 @@ import {
   goal,
   listOf,
   mapOf,
+  MemoryStorage,
   newPlanner,
   planById,
   plannerWith,
@@ -870,19 +871,58 @@ test('the build list says so when the nodes give too little', () => {
   expect(alertsOf(planner).some((a) => JSON.stringify(a).includes('Iron Ore'))).toBe(true);
 });
 
-test('a factory that is deleted from its map can be brought back from the list of plans', () => {
-  const planner = plannerWith(
-    { name: 'One', goals: [goal('cable', 30)], site: at(0, 0) },
-    { name: 'Two', goals: [goal('wire', 30)], site: at(500, 0) },
-  );
-  mapOf(planner);
-  choose(planner, 'Delete');
-  expect(planner.state).toMatchObject({ page: 'plans', toast: null });
-  expect(planner.state.plans.map((p) => p.name)).toEqual(['Two']);
-  const { deleted } = buildView(planner).plans!;
-  expect(deleted!.label).toBe('Deleted One.');
-  deleted!.undo();
-  expect(planner.state.plans.map((p) => p.name)).toEqual(['One', 'Two']);
+describe('deleting the open factory', () => {
+  const twoFactories = () =>
+    plannerWith(
+      { name: 'One', goals: [goal('cable', 30)], site: at(0, 0) },
+      { name: 'Two', goals: [goal('wire', 30)], site: at(500, 0) },
+    );
+  const names = (planner: Planner) => planner.state.plans.map((p) => p.name);
+  const mapView = { k: 1, x: 5, y: 6 };
+
+  test.each(['map', 'list', 'flow'] as const)('goes back to the world it was opened from, from the view: %s', (tab) => {
+    const planner = twoFactories();
+    planner.openPage('map');
+    planner.setState({ mapView });
+    const { view } = (buildView(planner), planner.map.frame!);
+    planner.map.openFactory(planner.state.plans[0].id);
+    buildView(planner);
+    planner.showTab(tab);
+    buildView(planner);
+    choose(planner, 'Delete');
+    expect(planner.state).toMatchObject({ page: 'map', mapView: view, toast: { text: 'Deleted One.' } });
+    expect(names(planner)).toEqual(['Two']);
+    planner.state.toast!.action!.run();
+    expect(names(planner)).toEqual(['One', 'Two']);
+    expect(planner.state.page).toBe('map');
+  });
+
+  test('goes back to the list it was opened from, also from its map', () => {
+    const planner = twoFactories();
+    planner.openPage('plans');
+    planner.openPlan(planner.state.plans[0].id);
+    mapOf(planner);
+    choose(planner, 'Delete');
+    expect(planner.state).toMatchObject({ page: 'plans', toast: null });
+    const { deleted } = buildView(planner).plans!;
+    expect(deleted!.label).toBe('Deleted One.');
+    deleted!.undo();
+    expect(names(planner)).toEqual(['One', 'Two']);
+  });
+
+  test('stays on the map if the address led there', () => {
+    const storage = new MemoryStorage();
+    newPlanner({}, storage).library.add([
+      { name: 'One', goals: [goal('cable', 30)], site: at(0, 0) },
+      { name: 'Two', goals: [goal('wire', 30)], site: at(500, 0) },
+    ]);
+    const planner = newPlanner({}, storage);
+    const { id } = planner.state.plans[1];
+    planner.goTo({ at: 'plan', world: planner.worlds.address, id, tab: 'map' });
+    choose(planner, 'Delete');
+    expect(planner.state.page).toBe('map');
+    expect(names(planner)).toEqual(['One']);
+  });
 });
 
 test('the panel is the same in every view of a plan, with what only the map has at its end', () => {

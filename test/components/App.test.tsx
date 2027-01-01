@@ -228,6 +228,21 @@ describe('the app', () => {
     await user.pointer('[/MouseLeft]');
   });
 
+  test('a plan is renamed where it is open', async () => {
+    const name = () => screen.getByRole('heading', { level: 1 });
+    const before = name().textContent;
+    const rename = async (keys: string) => {
+      await user.click(button(`More for ${name().textContent}`));
+      await user.click(button('Rename'));
+      await user.keyboard(keys);
+    };
+    await rename('Other{Escape}');
+    expect(name().textContent).toBe(before);
+    await rename('Steel works{Enter}');
+    expect(name().textContent).toBe('Steel works');
+    await expect.poll(() => document.activeElement).toBe(name());
+  });
+
   test('the focus stays where the work is when what had it goes away', async () => {
     const focused = () => document.activeElement?.textContent;
     await user.click(inNav('Plans'));

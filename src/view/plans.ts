@@ -12,18 +12,35 @@ import { SEARCH_FROM, searchFactories } from './search';
 
 const QUICK_SHOWN = 5;
 
+/** The name of a plan while it is being typed, in its row or at the top of the open plan. */
+export function buildRenaming(planner: ViewContext['planner'], id: string) {
+  const { library, state } = planner;
+  const { renaming } = state;
+  if (renaming?.id !== id) return null;
+  return {
+    text: renaming.text,
+    type: (text: string) => planner.setState({ renaming: { id, text } }),
+    finish: () => library.finishRenaming(),
+    cancel: () => library.stopRenaming(),
+  };
+}
+
 /** What is rarely done with a plan. Most of it is seen in the list. */
 export function listPlanActions(planner: ViewContext['planner'], { id, name, at }: Factory) {
   const { library, state } = planner;
-  const there = (run: () => void) => () => {
+  const copy = () => {
     if (state.page !== 'plans') planner.openPage('plans');
-    run();
+    library.copy(id, name);
+  };
+  const remove = () => {
+    if (planner.isPlanOpen) planner.leavePlan();
+    library.remove(id, name);
   };
   return [
-    { name: 'Rename', run: there(() => library.startRenaming(id, name)) },
-    { name: 'Copy as quick plan', run: there(() => library.copy(id, name)) },
+    { name: 'Rename', run: () => library.startRenaming(id, name) },
+    { name: 'Copy as quick plan', run: copy },
     ...(at ? [{ name: 'Take off the map', run: () => library.takeOffMap(id, name) }] : []),
-    { name: 'Delete', run: there(() => library.remove(id, name)) },
+    { name: 'Delete', run: remove },
   ];
 }
 
@@ -50,8 +67,7 @@ export function buildPlans(ctx: ViewContext) {
       name,
       icons: plan.goals.slice(0, 2).map((g) => itemIcon(g.id)),
       products: plan.goals.map((g) => amountText(g.id, toRate(g.text))).join(', '),
-      /** The new name while it is being typed. */
-      draft: renaming?.id === id ? renaming.text : null,
+      renaming: buildRenaming(planner, id),
       open: () => void planner.openPlan(id),
       more: listPlanActions(planner, factory),
     };
@@ -101,9 +117,6 @@ export function buildPlans(ctx: ViewContext) {
     quickActions: spare > 1 ? [{ name: 'Delete all', run: () => library.removeQuick() }] : null,
     /** For the first plan, which is picked right on the page. */
     first: plans.length ? null : buildPicker(ctx, 'new'),
-    typeName: (text: string) => renaming && planner.setState({ renaming: { ...renaming, text } }),
-    finishRenaming: () => library.finishRenaming(),
-    cancelRenaming: () => library.stopRenaming(),
     note: state.note,
     deleted: deleted && { label: deleted.label, undo: () => library.restore() },
     startNew: () => {
