@@ -1,5 +1,5 @@
 import { decode, LINK_TOKEN } from '../plan/shareCode';
-import { STORAGE_KEY } from '../store/Store';
+import { INDEX_KEY, worldKey } from '../store/WorldIndex';
 import { clearLink, INVITE_TOKEN } from './address';
 import type { Planner } from './Planner';
 import { CLOSED_DIALOG, NARROW_WIDTH } from './state';
@@ -127,7 +127,9 @@ export class AppWindow {
     if (this.planner.group && this.planner.sharing?.isInvite(location.hash)) {
       const invite = location.hash;
       clearLink(INVITE_TOKEN);
-      this.planner.group.invited(invite);
+      const arrive = this.planner.router.hold();
+      await this.planner.group.join(invite);
+      arrive();
       return;
     }
     if (!location.hash.includes(LINK_TOKEN)) return;
@@ -149,6 +151,8 @@ export class AppWindow {
 
   /** Keeps up with changes made in another tab. */
   private readonly followOtherTab = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) this.planner.followStore();
+    const { planner } = this;
+    if (e.key === INDEX_KEY) planner.worlds.follow();
+    if (e.key === INDEX_KEY || e.key === worldKey(planner.worlds.open.id)) planner.followStore();
   };
 }

@@ -39,11 +39,11 @@ const pageTop = (page: Page) =>
 const topOf = (panel: Locator) => panel.evaluate((e) => e.scrollTop);
 
 const openPart = async (page: Page, name: string) => {
-  await page.goto('/#/plans/big/list');
+  await page.goto('/#/w/w/big/list');
   await page.locator('.step-main', { hasText: name }).first().click();
 };
 const openOverview = async (page: Page) => {
-  await page.goto('/#/map');
+  await page.goto('/#/w/w/map');
   await page.getByRole('button', { name: 'Overview' }).click();
 };
 const PHONES = [
@@ -64,7 +64,7 @@ const OVERLAYS: [string, string, (page: Page) => Promise<void>][] = [
     'where the power goes',
     '.dialog',
     async (page) => {
-      await page.goto('/#/plans/big/list');
+      await page.goto('/#/w/w/big/list');
       await page.locator('.setup-summary').click();
       await page.getByRole('button', { name: /^Power,/ }).click();
     },
@@ -103,12 +103,12 @@ test('a tap beside the details closes them, and so does going back', async ({ pa
   await expect(details).toBeVisible();
   await page.mouse.click(200, 20);
   await expect(details).toBeHidden();
-  await expect(page).toHaveURL(/#\/plans\/big\/list$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/big\/list$/);
   await page.locator('.step-main', { hasText: 'Iron Plate' }).first().click();
   await expect(details).toBeVisible();
   await page.goBack();
   await expect(details).toBeHidden();
-  await expect(page).toHaveURL(/#\/plans\/big\/list$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/big\/list$/);
 });
 
 test('from one part to the next, the details start at the top', async ({ page, hasTouch }) => {
@@ -128,7 +128,7 @@ test('going back closes the overview of the map, and its list is where it was le
   const panel = page.getByRole('region', { name: 'About the map' });
   await page.goBack();
   await expect(panel).toBeHidden();
-  await expect(page).toHaveURL(/#\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/map$/);
 
   await page.getByRole('button', { name: 'Overview' }).click();
   await page.getByRole('button', { name: /^All parts/ }).click();
@@ -144,14 +144,14 @@ test('going back closes the overview of the map, and its list is where it was le
 test('on a phone held sideways, a finger gets past the map and the flowchart', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'Needs a finger');
   await page.setViewportSize({ width: 740, height: 360 });
-  await page.goto('/#/plans/f1/map');
+  await page.goto('/#/w/w/f1/map');
   const below = page.getByRole('switch', { name: 'Other ores' });
   await expect(below).toBeAttached();
   const { y: end } = (await page.locator('.main-nav').boundingBox())!;
   for (let i = 0; i < 4; i++) await swipe(page, 370, end - 8, -200);
   await expect(below).toBeInViewport({ ratio: 1 });
 
-  await page.goto('/#/plans/big/flowchart');
+  await page.goto('/#/w/w/big/flowchart');
   await expect(page.locator('.chart')).toBeVisible();
   await page.locator('.fp').evaluate((app) => (app.scrollTop = app.scrollHeight));
   const { y } = (await page.locator('.chart').boundingBox())!;
@@ -159,7 +159,7 @@ test('on a phone held sideways, a finger gets past the map and the flowchart', a
 });
 
 test('the list of plans is where it was left', async ({ page }) => {
-  await page.goto('/#/plans');
+  await page.goto('/#/w/w');
   const row = page.getByRole('button', { name: /^Factory 11/ });
   const more = page.getByRole('button', { name: 'More for Factory 11' });
   await row.scrollIntoViewIfNeeded();
@@ -172,7 +172,7 @@ test('the list of plans is where it was left', async ({ page }) => {
 
 test('the open settings of a plan can be folded from far down', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'On a wide screen they are next to the plan');
-  await page.goto('/#/plans/big/list');
+  await page.goto('/#/w/w/big/list');
   const summary = page.locator('.setup-summary');
   await summary.click();
   await page.getByRole('button', { name: /^Power,/ }).scrollIntoViewIfNeeded();
@@ -183,7 +183,7 @@ test('the open settings of a plan can be folded from far down', async ({ page, i
 
 test('a menu is all in sight on a phone held sideways', async ({ page }) => {
   await page.setViewportSize({ width: 740, height: 360 });
-  await page.goto('/#/plans');
+  await page.goto('/#/w/w');
   for (const name of ['Factory 0', 'Factory 13']) {
     await page.getByRole('button', { name: `More for ${name}`, exact: true }).click();
     for (const choice of ['Rename', 'Delete'])
@@ -194,7 +194,7 @@ test('a menu is all in sight on a phone held sideways', async ({ page }) => {
 
 test('above an on-screen keyboard, a dialog fits in what is left', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto('/#/plans/big/list');
+  await page.goto('/#/w/w/big/list');
   await page.locator('.setup-summary').click();
   await page.getByRole('button', { name: /^Limits/ }).click();
   const dialog = page.getByRole('dialog');

@@ -7,9 +7,7 @@ export const ALL = 'all';
 /** One line in the history of a group: who did what to which plan. */
 export interface LogEntry {
   at: number;
-  /** The name of whoever did it. */
-  by: string;
-  /** Tells people apart who have the same name. */
+  /** The browser it was done in. Only for putting lines together, and for what was done elsewhere. */
   who: string;
   /** The plan, or `ALL` for what belongs to none. */
   id: string;
@@ -19,7 +17,7 @@ export interface LogEntry {
   /** What of it was changed, in the order of the alphabet. */
   fields: string[];
 }
-export type LoggedChange = Omit<LogEntry, 'at' | 'by' | 'who'>;
+export type LoggedChange = Omit<LogEntry, 'at' | 'who'>;
 
 /** Changes to the same plan within this time are one line. */
 const SAME_WORK_MS = 10 * 60_000;

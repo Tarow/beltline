@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { cleanPlan, emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
 import { isSame } from '../../src/store/fields';
-import type { GroupContent } from '../../src/store/shared';
+import type { WorldContent } from '../../src/store/world';
 import { GroupDoc } from '../../src/sync/GroupDoc';
 import { goal } from '../helpers';
 
@@ -13,7 +13,7 @@ const randomFrom = (seed: number) => () => {
 };
 const IDS = ['a', 'b', 'c', 'd'];
 const PARTS = ['ironplate', 'ironrod', 'motor'];
-const EMPTY: GroupContent = { plans: [], owned: {}, gear: { belt: 0, pipe: 0, miner: 2 } };
+const EMPTY: WorldContent = { plans: [], owned: {}, gear: { belt: 0, pipe: 0, miner: 2 } };
 const planFor = (id: string, item = 'cable', amount = 5): SavedPlan => ({
   id,
   name: id,
@@ -32,7 +32,7 @@ const toggled = (nodes: number[], node: number) =>
   nodes.includes(node) ? nodes.filter((n) => n !== node) : [...nodes, node].sort((a, b) => a - b);
 
 /** What people do to their plans, at random. */
-function edit(content: GroupContent, random: () => number): GroupContent {
+function edit(content: WorldContent, random: () => number): WorldContent {
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
   const id = pick(IDS);
   const n = 1 + Math.floor(random() * 100);
@@ -58,7 +58,7 @@ function edit(content: GroupContent, random: () => number): GroupContent {
     () => ({ ...content }),
   ])();
 }
-const isSameContent = (a: GroupContent, b: GroupContent) => isSame(a, b);
+const isSameContent = (a: WorldContent, b: WorldContent) => isSame(a, b);
 
 test('whatever people do, connected or not, all of them end up with the same plans', () => {
   for (let seed = 1; seed <= 60; seed++) {

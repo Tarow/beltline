@@ -5,7 +5,7 @@ import { SharingError, type Connection } from '../planner/sharing';
 import { FULL, OUTDATED, REFUSED, toToken } from './protocol';
 import { People } from './People';
 import { LOCAL, GroupDoc } from './GroupDoc';
-import type { Me } from './GroupList';
+import type { Me } from './People';
 
 const COPY_NAME = 'beltline-group-';
 /** Longest wait for a server that doesn't answer, before someone is told. */
@@ -24,9 +24,9 @@ const MAX_PAUSE_MS = 10_000;
 export const FULL_PAUSE_MS = 60_000;
 
 const REASONS: Partial<Record<Connection, string>> = {
-  refused: 'This invite link no longer works. Ask your friends for a new one.',
+  refused: 'This invite link no longer works. Ask for a new one.',
   outdated: 'The app has been updated. Load this page again first.',
-  full: 'These plans are too large for this server.',
+  full: 'This world is too large for this server.',
 };
 
 /** Whether the browser keeps databases. Some private windows don't. */

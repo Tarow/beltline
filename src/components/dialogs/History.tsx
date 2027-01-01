@@ -2,7 +2,7 @@ import type { Part } from '../../view';
 import { Dialog } from '../ui/Dialog';
 import { Problem } from '../ui/Problem';
 
-/** Who did what in a group, and the way back to an earlier day. */
+/** What was done in a group, and the way back to an earlier day. */
 export function History({ history }: { history: Part<'history'> }) {
   const { days, versions, earlier, pick, look, isBusy, error } = history;
   return (
@@ -51,13 +51,11 @@ export function History({ history }: { history: Part<'history'> }) {
           <section key={day} class="history-day">
             <h3>{day}</h3>
             <ul>
-              {entries.map(({ key, time, by, text, open }) => {
+              {entries.map(({ key, time, text, open }) => {
                 const content = (
                   <>
                     <span class="soft small">{time}</span>
-                    <span>
-                      <b>{by}</b> {text}
-                    </span>
+                    <span>{text}</span>
                   </>
                 );
                 return (

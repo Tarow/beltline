@@ -53,11 +53,16 @@ export async function copyText(text: string, field: HTMLInputElement | null) {
 
 export function buildOpenPlan({ planner, state }: ViewContext) {
   const { library } = planner;
+  const isInvite = state.dialog === 'invite';
+  const isBackup = !isInvite && state.page === 'settings';
+  /** Pasting works for invites too, where plans can be shared. */
+  const hint = planner.sharing ? 'Plan link, invite link or text' : 'Plan link or text';
   return {
-    title: state.page === 'settings' ? 'Open a backup' : 'Open a link or file',
-    isBackup: state.page === 'settings',
-    /** Pasting works for invites too, where plans can be shared. */
-    hint: planner.sharing ? 'Plan link, invite link or text' : 'Plan link or text',
+    title: isInvite ? 'Join a shared world' : isBackup ? 'Open a backup' : 'Open a link or file',
+    isBackup,
+    hasFile: !isInvite,
+    isBusy: state.isOpeningWorld,
+    hint: isInvite ? 'Invite link' : hint,
     text: state.openText,
     error: state.openError,
     type: (text: string) => planner.setState({ openText: text, openError: '' }),

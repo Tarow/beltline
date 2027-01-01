@@ -2,7 +2,7 @@ import { CARD_HEIGHT } from '../../src/chart/layout';
 import type { Planner } from '../../src/planner/Planner';
 import { buildView } from '../../src/view';
 import { MAX_NAME } from '../../src/plan/content';
-import { STORAGE_KEY } from '../../src/store/Store';
+import { worldKey } from '../../src/store/WorldIndex';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { DEFAULT_RECIPE, RECIPE_BY_NAME, RECIPES_BY_ITEM } from '../../src/core/catalog';
 import { ITEMS } from '../../src/data/recipes';
@@ -435,7 +435,7 @@ test('what another tab saved while the storage was full here is kept', () => {
   const [a, b, c] = planner.state.plans;
   planner.openPlan(a.id);
   const other = newPlanner({}, storage);
-  storage.limit = storage.getItem(STORAGE_KEY)!.length;
+  storage.limit = storage.getItem(worldKey(planner.worlds.open.id))!.length;
   planner.change({ have: { copperore: 60 } });
   planner.flush();
   expect(planner.state.saveFailing).toBe(true);

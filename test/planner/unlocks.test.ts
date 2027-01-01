@@ -30,8 +30,9 @@ test('unlocking a recipe can still be undone after a save brought others', () =>
 test('opening a backup adds to what a save has unlocked and what can be built', async () => {
   const planner = newPlanner({}, new MemoryStorage());
   planner.takeSettings({ 'Iron Wire': 1 }, { ...planner.state.gear, belt: 5, miner: 3 });
-  const file = { plans: [rods], owned: { 'Cast Screws': 1 }, gear: { belt: 1, pipe: 1, miner: 1 } };
-  await planner.library.openFile(new File([JSON.stringify(file)], 'plans.json'));
+  const { id, name } = planner.worlds.open;
+  const world = { id, name, plans: [rods], owned: { 'Cast Screws': 1 }, gear: { belt: 1, pipe: 1, miner: 1 } };
+  await planner.library.openFile(new File([JSON.stringify({ worlds: [world] })], 'plans.json'));
   planner.flush();
   expect(planner.store.load()).toMatchObject({
     owned: { 'Iron Wire': 1, 'Cast Screws': 1 },

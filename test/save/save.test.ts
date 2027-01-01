@@ -266,12 +266,12 @@ test('closing the window while a save is read lets go of it', async () => {
   expect(planner.state).toMatchObject({ importing: null, owned: {} });
 });
 
-test('a save that is still being read when a group opens does not end up in the group', async () => {
+test('a save that is still being read when another world opens does not end up there', async () => {
   const planner = uploading();
   let finish = null as unknown as (game: SavedGame) => void;
   planner.saveImport.read = () => new Promise((resolve) => (finish = resolve));
   const opening = planner.saveImport.open(file());
-  planner.openGroup(null);
+  planner.worlds.create('Other');
   finish(smallGame());
   await opening;
   expect(planner.state.owned).toEqual({});

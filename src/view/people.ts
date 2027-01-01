@@ -1,4 +1,3 @@
-import { joinNames } from '../core/format';
 import type { Colleague } from '../planner/presence';
 import type { Factory } from '../planner/PlanNetwork';
 import type { Planner } from '../planner/Planner';
@@ -7,34 +6,21 @@ import { nameOf } from '../store/log';
 import { describeConnection } from './connection';
 import type { ViewContext } from './context';
 
-/** White text can be read on all of them, and they stand out from the map in light and dark. */
+/** They stand out from the map in light and dark. */
 const COLORS = ['#1d6fdc', '#8347d6', '#0b7d6f', '#c02c7d', '#8a6100', '#4a6378', '#567314', '#b3392f'];
 
 /** Everyone else in the open group. Whoever does something else in the meantime comes last. */
 const othersOf = ({ sharing }: Planner) =>
   [...(sharing?.people ?? [])].sort((a, b) => Number(a.isAway) - Number(b.isAway));
 
-/** Some letters take several characters, such as a flag. */
-const lettersOf = (name: string) =>
-  'Segmenter' in Intl ? [...new Intl.Segmenter().segment(name)].map((s) => s.segment) : [...name];
-/** The first letter of a name, or two if someone else has the same one. */
-function initialsOf({ id, name }: Colleague, others: Colleague[]) {
-  const [first, second = ''] = lettersOf(name);
-  const isTaken = others.some((o) => o.id !== id && lettersOf(o.name)[0].toUpperCase() === first.toUpperCase());
-  return first.toUpperCase() + (isTaken ? second.toLowerCase() : '');
-}
-/** A colored dot with the first letter of a name. */
-const faceOf = (person: Colleague, _: number, others: Colleague[]) => ({
+/** A colored dot. */
+const faceOf = (person: Colleague) => ({
   id: person.id,
-  name: person.name,
-  initials: initialsOf(person, others),
   color: COLORS[person.color % COLORS.length],
   isAway: person.isAway,
 });
 export type Face = ReturnType<typeof faceOf>;
-/** Everyone with their face. The letters are the same wherever someone shows up. */
-const facesOf = (planner: Planner) =>
-  othersOf(planner).map((person, i, others) => ({ person, face: faceOf(person, i, others) }));
+const facesOf = (planner: Planner) => othersOf(planner).map((person) => ({ person, face: faceOf(person) }));
 
 const facesWhere = (planner: Planner, isIn: (person: Colleague) => boolean) =>
   facesOf(planner).flatMap(({ person, face }) => (isIn(person) ? [face] : []));
@@ -44,9 +30,9 @@ export const visitorsOf = ({ planner }: ViewContext, plan: string) => facesWhere
 /** Who has the details of a part open, in the plan that is on screen. */
 export const readersOf = ({ planner, state }: ViewContext, part: ItemId) =>
   state.shared ? [] : facesWhere(planner, (p) => p.plan === state.planId && p.part === part);
-/** ", Ben is here", for people who can't see the dots. */
-export const saidOf = (faces: Face[]) =>
-  faces.length ? `, ${joinNames(faces.map((f) => f.name))} ${faces.length > 1 ? 'are' : 'is'} here` : '';
+const describeOthers = (count: number) => (count > 1 ? `${count} other devices` : 'another device');
+/** ", open on another device", for people who can't see the dots. */
+export const saidOf = (faces: Face[]) => (faces.length ? `, open on ${describeOthers(faces.length)}` : '');
 
 /** Factories that someone else is dragging are where that person has them. */
 export function whereDragged(planner: Planner, factories: Factory[]): Factory[] {
@@ -85,7 +71,7 @@ export function buildCompany({ planner, state, width }: ViewContext) {
   const faces = facesWhere(planner, () => true);
   const present = faces.filter((f) => !f.isAway);
   const trouble = TROUBLE[open.connection];
-  const here = present.length ? `Here with ${joinNames(present.map((f) => f.name))}` : 'Nobody else is here';
+  const here = present.length ? `Also open on ${describeOthers(present.length)}` : 'Not open anywhere else';
   return {
     faces,
     /** At the list of plans, "Invite" opens the same. */

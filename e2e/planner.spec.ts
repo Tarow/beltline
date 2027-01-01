@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BIG_PLAN, keep, watchErrors } from './keep';
+import { BIG_PLAN, keep, replaceWith, watchErrors } from './keep';
 
 /** On a phone the settings are folded away. */
 const openSetup = async (page: Page) => {
@@ -127,7 +127,7 @@ test('an empty place on the map takes a new factory, and a click elsewhere stays
   page,
   isMobile,
 }) => {
-  await goTo(page, 'World');
+  await goTo(page, 'World map');
   const map = (await page.locator('.map').boundingBox())!;
   const click = (dx: number) =>
     page.mouse.click(map.x + map.width * (isMobile ? 0.5 : 0.6) + dx, map.y + map.height * 0.55);
@@ -136,18 +136,18 @@ test('an empty place on the map takes a new factory, and a click elsewhere stays
   await page.getByRole('textbox', { name: 'Search products' }).fill('20 cable');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-pin=mine]')).toContainText('Cable');
-  await expect(page).toHaveURL(/#\/plans\/\w+\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/\w+\/map$/);
   await page.getByRole('button', { name: 'Place here' }).click();
   await click(80);
-  await expect(page).toHaveURL(/#\/plans\/\w+\/map$/);
-  await goTo(page, 'World');
+  await expect(page).toHaveURL(/#\/w\/\w+\/\w+\/map$/);
+  await goTo(page, 'World map');
   await page.locator('.pin', { hasText: 'Cable' }).click();
   await expect(page.getByRole('heading', { name: 'Cable', level: 1 })).toBeVisible();
-  await expect(page).toHaveURL(/#\/plans\/\w+\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/\w+\/map$/);
 });
 
 test('nodes that are selected in the world become a factory that makes the most of them', async ({ page }) => {
-  await goTo(page, 'World');
+  await goTo(page, 'World map');
   await page.getByRole('switch', { name: 'Ore nodes' }).click();
   await page.locator('.fp').evaluate((app) => (app.scrollTop = 0));
   // Two next to each other, with nothing else that near.
@@ -179,7 +179,7 @@ test('nodes that are selected in the world become a factory that makes the most 
   await page.getByRole('button', { name: 'New factory from 2 nodes' }).click();
   await page.getByRole('textbox', { name: 'Search products' }).fill('steel pipe');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/#\/plans\/\w+\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/\w+\/map$/);
   await page.getByRole('button', { name: 'Place here' }).click();
   await expect(page.locator('.pin.trial')).toBeHidden();
   await openSetup(page);
@@ -237,38 +237,32 @@ test('nothing is wider than the screen', async ({ page }) => {
   }
 });
 
-test('without a server nothing asks to plan together', async ({ page }) => {
+test('without a server nothing asks to share a world', async ({ page }) => {
   await goTo(page, 'Plans');
   await expect(page.getByRole('button', { name: 'New plan' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Plan together' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Share world' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Other plans' })).toBeHidden();
 });
 
 test('the map is searched by what factories use, and a match can be opened', async ({ page, isMobile }) => {
-  await page.evaluate(() => {
-    const plans = ['sulfur', 'blackpowder', ...Array<string>(6).fill('ironplate')].map((id, i) => ({
-      id: `p${i}`,
-      name: `Place ${i}`,
-      goals: [{ id, text: '30' }],
-      site: { x: -2000 + 600 * i, y: 0 },
-    }));
-    localStorage.setItem('beltline', JSON.stringify({ plans }));
-  });
-  await page.reload();
-  await goTo(page, 'World');
+  const plans = ['sulfur', 'blackpowder', ...Array<string>(6).fill('ironplate')].map((id, i) => ({
+    id: `p${i}`,
+    name: `Place ${i}`,
+    goals: [{ id, text: '30' }],
+    site: { x: -2000 + 600 * i, y: 0 },
+  }));
+  await replaceWith(page, { plans });
+  await goTo(page, 'World map');
   if (isMobile) await page.getByRole('button', { name: 'Overview' }).click();
   await page.getByRole('textbox', { name: 'Search factories' }).fill('sulfur');
   await expect(page.locator('.pin.dot')).toHaveCount(6);
   await page.getByRole('button', { name: /^Place 1\s*Sulfur/ }).click();
-  await expect(page).toHaveURL(/#\/plans\/p1\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/p1\/map$/);
 });
 
 test('changes to a factory are tried out, discarded and kept', async ({ page }) => {
-  await page.evaluate(() => {
-    const plans = [{ id: 'rods', name: 'Rods', goals: [{ id: 'ironrod', text: '30' }], site: { x: -1200, y: 200 } }];
-    localStorage.setItem('beltline', JSON.stringify({ cur: 'rods', plans }));
-  });
-  await page.reload();
+  const plans = [{ id: 'rods', name: 'Rods', goals: [{ id: 'ironrod', text: '30' }], site: { x: -1200, y: 200 } }];
+  await replaceWith(page, { cur: 'rods', plans });
   const row = page.getByRole('button', { name: /^Rods/ });
   await goTo(page, 'Plans');
   await row.click();

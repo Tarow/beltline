@@ -19,6 +19,7 @@ export function Save({ save }: { save: SaveView }) {
           Imports your unlocked recipes, best miner, belt and pipe, and the factories you pick. Your plans stay as they
           are.
         </p>
+        {save.into && <p>{save.into}</p>}
         <p class="soft small">The save never leaves your browser.</p>
         <p class="soft small">
           Windows: <code>%LOCALAPPDATA%\FactoryGame\Saved\SaveGames</code>

@@ -14,6 +14,7 @@ import { ProductPicker } from './dialogs/ProductPicker';
 import { RecipeBook } from './dialogs/RecipeBook';
 import { Group } from './dialogs/Group';
 import { Share } from './dialogs/Share';
+import { World } from './dialogs/World';
 import { Flowchart } from './Flowchart';
 import { GuestBar } from './GuestBar';
 import { Missing } from './Missing';
@@ -62,7 +63,7 @@ function Screen({ view }: { view: View }) {
         style={{ '--centre': view.centre }}
       >
         <MainNav nav={view.nav} isNarrow={isNarrow} />
-        <PageHeader header={view.header} company={view.nav.company} isNarrow={isNarrow} />
+        <PageHeader header={view.header} company={view.nav.company} world={view.nav.world} isNarrow={isNarrow} />
         {view.guest && <GuestBar guest={view.guest} />}
         <main class="screen">
           {isNarrow && isPlan && (
@@ -103,6 +104,7 @@ function OpenDialog({ view }: { view: View }) {
   if (view.share) return <Share share={view.share} />;
   if (__SYNC__ && view.group) return <Group group={view.group} />;
   if (__SYNC__ && view.history) return <History history={view.history} />;
+  if (view.world) return <World world={view.world} />;
   if (view.save) return <Save save={view.save} />;
   if (view.openPlan) return <OpenPlan openPlan={view.openPlan} />;
   return null;

@@ -1,40 +1,20 @@
-import { cleanUnlocked } from '../core/catalog';
-import { BELT_SPEEDS, PIPE_SPEEDS } from '../data/buildCosts';
-import type { MinerTier, Unlocked } from '../types';
-import { cleanPlan, DEFAULT_MINER, type SavedPlan } from '../plan/content';
-import { mergeGear, mergePlanLists, mergeUnlocked } from './content';
-import type { SharedPlans } from './shared';
+import { newId } from '../plan/content';
+import { mergeGear, mergeUnlocked } from './content';
+import { isSame } from './fields';
+import { NO_GEAR } from './gear';
+import { EMPTY_WORLD, LocalWorld } from './LocalWorld';
+import type { WorldContent, WorldPlans } from './world';
+import { FIRST_NAME, WorldIndex, worldKey, type ListedWorld } from './WorldIndex';
 
-export const STORAGE_KEY = 'beltline';
-export const DAMAGED_KEY = `${STORAGE_KEY}-damaged`;
-
-/** What every plan goes by. */
-export interface Gear {
-  /** Best belt and pipe the player can build. 0 is not set. */
-  belt: number;
-  pipe: number;
-  /** What new plans start with. Each plan then has its own. */
-  miner: MinerTier;
-}
-export const NO_GEAR: Gear = { belt: 0, pipe: 0, miner: DEFAULT_MINER };
-/** What counts for all plans. */
-export type Settings = Pick<StoredData, 'owned' | 'gear' | 'dark'>;
-export interface StoredData {
-  /** The plan that was open last. Null in a browser that never had one. */
+/** The world that is open, and what counts for all of them. */
+export interface StoredData extends WorldContent {
+  /** The plan that was open last. Null in a world that never had one. */
   cur: string | null;
-  plans: SavedPlan[];
-  owned: Unlocked;
   /** Null follows the system. */
   dark: boolean | null;
-  gear: Gear;
 }
-const NOTHING: StoredData = { cur: null, plans: [], owned: {}, dark: null, gear: NO_GEAR };
-
-export const cleanGear = (gear?: Partial<Gear>): Gear => ({
-  belt: Number.isInteger(gear?.belt) && BELT_SPEEDS[gear!.belt! - 1] ? gear!.belt! : 0,
-  pipe: Number.isInteger(gear?.pipe) && PIPE_SPEEDS[gear!.pipe! - 1] ? gear!.pipe! : 0,
-  miner: gear?.miner === 1 || gear?.miner === 3 ? gear.miner : DEFAULT_MINER,
-});
+/** What counts for all plans. */
+export type Settings = Pick<StoredData, 'owned' | 'gear' | 'dark'>;
 
 /** Null when the browser doesn't allow it, such as in some private windows. */
 export const browserStorage = (): Storage | null => {
@@ -45,120 +25,132 @@ export const browserStorage = (): Storage | null => {
   }
 };
 
-function parse(text: string): StoredData | null {
-  try {
-    const data = JSON.parse(text) as Partial<StoredData> | null;
-    if (!Array.isArray(data?.plans)) return null;
-    const plans = data.plans
-      .filter((p) => p && typeof p.id === 'string' && Array.isArray(p.goals))
-      .map((p) => cleanPlan(p.id, p));
-    return {
-      cur: typeof data.cur === 'string' ? data.cur : null,
-      plans,
-      owned: cleanUnlocked(data.owned),
-      dark: typeof data.dark === 'boolean' ? data.dark : null,
-      gear: cleanGear(data.gear),
-    };
-  } catch {
-    return null;
-  }
-}
-
 /** Puts the settings that changed between `before` and `after` into the other ones. */
 export const mergeSettings = (before: Settings, after: Settings, other: Settings): Settings => ({
   owned: mergeUnlocked(before.owned, after.owned, other.owned),
   gear: mergeGear(before.gear, after.gear, other.gear),
   dark: after.dark === before.dark ? other.dark : after.dark,
 });
-/** Puts what changed between `before` and `after` into the other one. */
-export const mergeStored = (before: StoredData, after: StoredData, other: StoredData): StoredData => ({
-  ...after,
-  plans: mergePlanLists(before.plans, after.plans, other.plans),
-  ...mergeSettings(before, after, other),
-});
 
-/**
- * All plans, kept in the browser's local storage. Reads it again every time, because another tab may have changed it. What
- * it returns is never changed in place.
- */
+/** All worlds of this browser, one of which is open. */
 export class Store {
-  /** What could not be written. As long as this is set, it counts together with what another tab has stored since. */
-  private unsaved: StoredData | null = null;
-  /** The text that was read last and what it says, because checking many plans takes a while. */
-  private known: { text: string; data: StoredData | null } | null = null;
-  /** The text found in storage if it could not be read. A copy is kept under `DAMAGED_KEY`. */
-  damaged: string | null = null;
-  /** The group that is open. As long as there is one, its plans take the place of the ones kept here. */
-  shared: SharedPlans | null = null;
+  /** What is known about the open world. It stays when another tab has deleted it. */
+  private seen: ListedWorld;
+  /** Nothing was done in the open world yet, so it isn't on the list. */
+  private isNew = false;
+  /** Where the open world is kept if it is shared. */
+  shared: WorldPlans | null = null;
+  private readonly locals = new Map<string, LocalWorld>();
+  /** Whether everything was there when the page was loaded. */
+  readonly isSound: boolean;
 
-  constructor(private readonly storage: Storage | null) {}
+  constructor(
+    private readonly storage: Storage | null,
+    readonly index = new WorldIndex(storage),
+  ) {
+    const { worlds } = index.read();
+    this.isSound = !!worlds.length && !index.isDamaged && worlds.every((w) => w.shared || this.localAt(w.id).isSound);
+    const first = worlds.find((w) => !w.shared);
+    this.seen = first ?? this.begin();
+    // Another tab then begins with the same one.
+    if (!worlds.length) index.change({ last: this.seen.id });
+  }
+
+  /** A world that is only kept once something is done in it. */
+  private begin(): ListedWorld {
+    const { last, worlds } = this.index.read();
+    this.isNew = true;
+    return { id: (!worlds.length && last) || newId(), name: FIRST_NAME, plan: null, shared: null };
+  }
+
+  /** The world that is open. */
+  get world(): ListedWorld {
+    return (this.seen = this.index.find(this.seen.id) ?? this.seen);
+  }
+  /** Another tab has deleted it or left it. */
+  get isGone() {
+    return !this.isNew && !this.index.find(this.seen.id);
+  }
+
+  /** @param shared where it is kept if it is shared */
+  open(world: ListedWorld, shared: WorldPlans | null = null) {
+    this.seen = world;
+    this.isNew = false;
+    this.shared = shared;
+    this.index.change({ last: world.id });
+  }
+  /** For when no other world is left in this browser. */
+  openNew() {
+    this.shared = null;
+    if (!this.index.read().worlds.length) this.open(this.add(FIRST_NAME));
+    else this.seen = this.begin();
+  }
+  add(name: string, content: WorldContent = EMPTY_WORLD, id = newId()): ListedWorld {
+    const world = { id, name, plan: null, shared: null };
+    this.localAt(id).write(content);
+    this.index.put(world);
+    return world;
+  }
+  remove(id: string) {
+    this.index.remove(id);
+    this.forget(id);
+  }
+  /** Deletes what this browser itself has of a world. */
+  forget(id: string) {
+    this.locals.delete(id);
+    try {
+      this.storage?.removeItem(worldKey(id));
+    } catch {
+      /* Then it was never stored either. */
+    }
+  }
+  /** Keeps the open world even if nothing was done in it yet. */
+  keep() {
+    if (!this.isNew) return;
+    this.isNew = false;
+    if (this.index.find(this.seen.id)) return;
+    this.localAt(this.seen.id).write(EMPTY_WORLD);
+    this.index.put(this.seen);
+  }
+
+  /** A world in this browser. */
+  localAt(id: string): LocalWorld {
+    const known = this.locals.get(id) ?? new LocalWorld(this.storage, worldKey(id));
+    this.locals.set(id, known);
+    return known;
+  }
+  /** All of them that aren't shared. */
+  get ownWorlds() {
+    return this.index
+      .read()
+      .worlds.filter((w) => !w.shared)
+      .map(({ id, name }) => ({ id, name, ...this.localAt(id).read() }));
+  }
 
   /** Whether plans only last until the page is closed. */
   get failing() {
-    return !this.storage || !!this.unsaved;
+    return this.index.isFailing || [...this.locals.values()].some((w) => w.isFailing);
   }
-
-  /** Whether anything that can be trusted is stored. */
-  get isSound() {
-    return this.damaged === null && this.read(STORAGE_KEY) !== null;
+  /** The text of the open world if it could not be read. */
+  get damaged() {
+    return this.shared ? null : this.localAt(this.seen.id).damaged;
   }
 
   load(): StoredData {
-    return this.shared ? { ...this.own(), ...this.shared.read() } : this.own();
+    const content = (this.shared ?? this.localAt(this.seen.id)).read();
+    return { ...content, cur: this.world.plan, dark: this.index.read().dark };
   }
-  /** Without what is shared. */
-  own(): StoredData {
-    const text = this.read(STORAGE_KEY);
-    const before = this.known?.data ?? NOTHING;
-    if (text && this.known?.text !== text) {
-      this.known = { text, data: parse(text) };
-      if (this.unsaved && this.known.data) this.unsaved = mergeStored(before, this.unsaved, this.known.data);
-    }
-    if (this.unsaved) return this.unsaved;
-    // Without a text, someone has cleared the browser under this page, which still knows what was there.
-    const data = this.known?.data ?? null;
-    if (text && !data) this.setAside(text);
-    return data ?? NOTHING;
-  }
-
-  save(data: StoredData) {
-    if (!this.shared) {
-      this.saveOwn(data);
-      return;
-    }
-    const { plans, owned, gear } = data;
-    this.shared.write({ plans, owned, gear });
-    const own = this.own();
-    this.saveOwn({ ...data, plans: own.plans, owned: own.owned, gear: own.gear });
-  }
-  saveOwn(data: StoredData) {
-    const text = JSON.stringify(data);
-    try {
-      if (!this.storage) throw new Error('No storage');
-      this.storage.setItem(STORAGE_KEY, text);
-      this.unsaved = null;
-      this.known = { text, data };
-    } catch {
-      this.unsaved = data;
-    }
-  }
-
-  private read(key: string) {
-    try {
-      return this.storage?.getItem(key) ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** The next save would replace the damaged text, so it is copied first. */
-  private setAside(text: string) {
-    if (this.damaged === text) return;
-    this.damaged = text;
-    try {
-      this.storage?.setItem(DAMAGED_KEY, text);
-    } catch {
-      /* The text can still be downloaded from the message about it. */
-    }
+  save({ cur, dark, plans, owned, gear }: StoredData) {
+    if (this.index.read().dark !== dark) this.index.change({ dark });
+    const isUsed =
+      !!this.index.find(this.seen.id) || plans.length || Object.keys(owned).length || !isSame(gear, NO_GEAR);
+    if (isUsed) this.keep();
+    const content = { plans, owned, gear };
+    this.shared?.write(content);
+    // A world that was deleted would come back for everyone in this browser.
+    if (this.isNew || this.isGone) return;
+    if (!this.shared) this.localAt(this.seen.id).write(content);
+    // It is also written again if the browser was cleared in the meantime.
+    this.index.put({ ...this.world, plan: cur });
   }
 }

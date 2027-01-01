@@ -2,16 +2,14 @@
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { Doc } from 'yjs';
 import { whereDragged } from '../../src/view/people';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { People, readColleague } from '../../src/sync/People';
 import { person, roomOf, soon, startServer, server, together } from './people';
 
 test('everyone sees who is here, and where', async () => {
   const { ada, ben, id } = await together();
-  ada.sharing.setMe('Ada');
-  ben.sharing.setMe('Ben');
   ben.planner.openPage('plans');
-  await soon(() => expect(ada.sharing.people).toMatchObject([{ name: 'Ben', isAway: false, plan: null }]));
+  await soon(() => expect(ada.sharing.people).toMatchObject([{ isAway: false, plan: null }]));
   ben.planner.openPlan(id, 'wire');
   await soon(() => expect(ada.sharing.people[0]).toMatchObject({ plan: id, part: 'wire' }));
   ben.sharing.leave(false);
@@ -62,13 +60,12 @@ test('after a break everyone is there again', async () => {
   await startServer();
   await vi.waitFor(() => [ada, ben].forEach((p) => expect(p.sharing.people).toHaveLength(1)), 15_000);
 }, 20_000);
-test('whoever deleted something is named', async () => {
+test('a plan that was deleted elsewhere can be brought back', async () => {
   const { ada, ben, id } = await together();
-  ben.sharing.setMe('Ben');
   ada.planner.openPlan(id);
   ben.addPlan('Other');
   ben.remove(id);
-  await soon(() => expect(ada.planner.state.toast?.text).toBe('Smelter was deleted by Ben.'));
+  await soon(() => expect(ada.planner.state.toast?.text).toBe('Smelter was deleted on another device.'));
 });
 
 test('someone who was only gone themselves sees the others at once', async () => {
@@ -124,12 +121,12 @@ test('a page in the background is reminded to say that it is still there', async
 /** What Ada sees of the tabs of others. */
 const watching = () => {
   const mine = new Awareness(new Doc());
-  const people = new People(() => ({ id: 'ada', name: 'Ada', color: 0 }));
+  const people = new People(() => ({ id: 'ada', color: 0 }));
   people.attach(mine);
   const tab = () => {
     const theirs = new Awareness(new Doc());
     return async (state?: object) => {
-      theirs.setLocalState(state ? { id: 'ben', name: 'Ben', color: 1, ...state } : theirs.getLocalState());
+      theirs.setLocalState(state ? { id: 'ben', color: 1, ...state } : theirs.getLocalState());
       applyAwarenessUpdate(mine, encodeAwarenessUpdate(theirs, [theirs.clientID]), '');
       await new Promise((resolve) => setTimeout(resolve, 5));
     };
@@ -148,11 +145,10 @@ test('with two tabs, someone is where they did something last', async () => {
 
 test('what makes no sense is left out', () => {
   expect(readColleague(null)).toBeNull();
-  expect(readColleague({ name: 'No id' })).toBeNull();
+  expect(readColleague({ plan: 'no id' })).toBeNull();
   expect(
     readColleague({
       id: 'x',
-      name: ' '.repeat(3),
       color: -3,
       plan: {},
       carried: { x: Infinity, y: 0 },
@@ -160,7 +156,6 @@ test('what makes no sense is left out', () => {
     }),
   ).toEqual({
     id: 'x',
-    name: 'Someone',
     color: 3,
     isAway: false,
     onMap: false,
@@ -169,5 +164,28 @@ test('what makes no sense is left out', () => {
     carried: null,
     pointer: null,
   });
-  expect(new People(() => ({ id: 'a', name: 'A', color: 0 })).others).toEqual([]);
+  expect(new People(() => ({ id: 'a', color: 0 })).others).toEqual([]);
+});
+
+describe('an invite link', () => {
+  test('joins right away, and says so', async () => {
+    const { ada } = await together();
+    const cleo = await person('Cleo');
+    await cleo.planner.group!.join(ada.sharing.open!.invite);
+    expect(cleo.plans).toEqual(ada.plans);
+    expect(cleo.planner.state).toMatchObject({ dialog: null, isOpeningWorld: false });
+    expect(cleo.planner.state.toast?.text).toMatch(/^Joined /);
+  });
+  test('that is broken says so where it was pasted, or else can be tried again', async () => {
+    const { ada } = await together();
+    const broken = ada.sharing.open!.invite.slice(0, -3);
+    const cleo = await person('Cleo');
+    await cleo.planner.group!.join(broken);
+    expect(cleo.planner.state.toast).toMatchObject({ action: { label: 'Try again' } });
+    cleo.planner.setState({ toast: null });
+    cleo.planner.openDialog('invite', 'input');
+    await cleo.planner.library.openText(broken);
+    expect(cleo.planner.state).toMatchObject({ dialog: 'invite', toast: null, isOpeningWorld: false });
+    expect(cleo.planner.state.openError).toContain('no longer works');
+  });
 });

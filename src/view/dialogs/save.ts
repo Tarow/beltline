@@ -7,7 +7,10 @@ import { amountText, type ViewContext } from '../context';
 /** The window for taking over what a save says. */
 export function buildSave({ planner, state: { importing } }: ViewContext) {
   const choice = importing?.is === 'read' ? importing : null;
+  const { worlds } = planner;
   return {
+    /** Which world it goes into, if there are several. */
+    into: worlds.hasSeveral ? `Goes into ${worlds.open.name}.` : '',
     isReading: importing?.is === 'reading',
     error: importing?.is === 'failed' ? importing.error : '',
     open: (file: File) => void planner.saveImport.open(file),

@@ -73,6 +73,14 @@ export class Person {
     this.planner.library.remove(id, '');
     this.planner.flush();
   }
+  /** The shared worlds on the list. */
+  get shared() {
+    return this.planner.worlds.list.filter((w) => w.shared);
+  }
+  /** Goes back to the first of them. */
+  openShared() {
+    return this.planner.worlds.switchTo(this.shared[0].id);
+  }
   /** The names of all plans, sorted. */
   get plans() {
     return this.planner.state.plans.map((p) => p.name).sort();

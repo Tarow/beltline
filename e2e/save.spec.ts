@@ -22,7 +22,7 @@ test('a factory from a save ends up on the map, and undo takes it back', async (
   await page.getByRole('button', { name: 'Review' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('Plate works');
   await page.getByRole('button', { name: 'Add 1 factory' }).click();
-  await expect(page).toHaveURL(/#\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/map$/);
   await expect(page.getByRole('button', { name: /Plate works,/ })).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: /Plate works,/ })).toBeHidden();

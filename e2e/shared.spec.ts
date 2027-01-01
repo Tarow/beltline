@@ -4,6 +4,8 @@ const PASSWORD = 'only for tests';
 
 const toPlans = (page: Page) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Plans' }).click();
+const toSettings = (page: Page) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click();
 /** Starts a plan under this name, and goes back to the list. */
 const addPlan = async (page: Page, name: string) => {
   // The first one is picked right in the list.
@@ -23,19 +25,22 @@ const addPlan = async (page: Page, name: string) => {
   await page.keyboard.press('Enter');
   await expect(row(page, name)).toBeVisible();
 };
-const openOther = async (page: Page, group: string) => {
-  await page.getByRole('button', { name: 'Other plans' }).click();
-  await page.getByRole('button', { name: group, exact: true }).click();
+const openOther = async (page: Page, world: string) => {
+  await page.getByRole('button', { name: /^World: / }).click();
+  await page
+    .getByRole('group', { name: /^World: / })
+    .getByRole('button', { name: new RegExp(`^${world}`) })
+    .click();
+  await expect(page.getByRole('button', { name: `World: ${world}` })).toBeVisible();
 };
 const row = (page: Page, name: string) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${name}`) });
 
 /** Shares one plan, and gives the invite link. */
-const share = async (page: Page) => {
-  await page.goto('/#/plans');
+const share = async (page: Page, isFirst = true) => {
+  if (isFirst) await page.goto('/');
   await addPlan(page, 'Iron works');
-  await page.getByRole('button', { name: 'Plan together' }).click();
-  await page.getByRole('textbox', { name: 'Your name' }).fill('Ada');
-  await page.getByRole('textbox', { name: 'Group name' }).fill('Our server');
+  await page.getByRole('button', { name: 'Share world' }).click();
+  await page.getByRole('textbox', { name: 'World name' }).fill('Our server');
   await page.getByLabel('Server password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   const link = page.getByRole('textbox', { name: 'Invite link' });
@@ -46,8 +51,6 @@ const share = async (page: Page) => {
 };
 const join = async (page: Page, invite: string) => {
   await page.goto(invite);
-  await page.getByRole('textbox', { name: 'Your name' }).fill('Ben');
-  await page.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(page.getByText('Joined Our server.')).toBeVisible();
 };
 
@@ -95,19 +98,24 @@ test('without a connection the work goes on, and arrives later', async ({ page, 
 test('a friend can go back to their own plans, and leave', async ({ page, browser, contextOptions }) => {
   const invite = await share(page);
   const friend = await friendOf(browser, contextOptions);
-  await friend.goto('/#/plans');
+  await friend.goto('/');
   await addPlan(friend, 'Secret base');
   await join(friend, invite);
   await toPlans(friend);
   await expect(row(friend, 'Iron works')).toBeVisible();
   await expect(row(friend, 'Secret base')).toBeHidden();
-  await openOther(friend, 'My plans');
+  await openOther(friend, 'My world');
   await expect(row(friend, 'Secret base')).toBeVisible();
   await openOther(friend, 'Our server');
   await expect(row(friend, 'Iron works')).toBeVisible();
+  await friend.goto('about:blank');
+  await friend.goto('/');
+  await expect(friend.getByRole('heading', { name: 'Iron works', level: 1 }), 'the one from last time').toBeVisible();
+  await toSettings(friend);
   await friend.getByRole('button', { name: 'More for Our server' }).click();
-  await friend.getByRole('button', { name: 'Leave group' }).click();
   await friend.getByRole('button', { name: 'Leave', exact: true }).click();
+  await friend.getByRole('button', { name: 'Leave', exact: true }).click();
+  await toPlans(friend);
   await expect(row(friend, 'Secret base')).toBeVisible();
   await expect(row(page, 'Iron works')).toBeVisible();
 });
@@ -115,17 +123,17 @@ test('a friend can go back to their own plans, and leave', async ({ page, browse
 test('friends see where the others are', async ({ page, browser, contextOptions, isMobile }) => {
   const friend = await friendOf(browser, contextOptions);
   await join(friend, await share(page));
-  const company = page.getByRole('button', { name: /^Here with Ben/ });
+  const company = page.getByRole('button', { name: /^Also open on another device/ });
   await expect(company).toBeVisible();
   await toPlans(friend);
   await row(friend, 'Iron works').click();
   await friend.getByRole('button', { name: 'Map', exact: true }).click();
   await company.click();
-  await page.getByRole('button', { name: 'Go to Ben' }).click();
-  await expect(page).toHaveURL(/#\/shared\/[\w-]+\/\w+\/map$/);
+  await page.getByRole('button', { name: 'Go there: In Iron works' }).click();
+  await expect(page).toHaveURL(/#\/w\/[\w-]+\/\w+\/map$/);
   if (!isMobile) {
     await friend.mouse.move(900, 450);
-    await expect(page.locator('.pointer')).toHaveText('Ben');
+    await expect(page.locator('.pointer svg')).toBeVisible();
     await friend.mouse.move(100, 450);
     await expect(page.locator('.pointer')).toHaveCount(0);
   }
@@ -142,7 +150,7 @@ test('a factory that a friend drags stays where it is dropped', async ({ page, b
   await friend.getByRole('button', { name: 'Map', exact: true }).click();
   await friend.getByRole('button', { name: /^Spot 1,/ }).click();
   await friend.getByRole('button', { name: 'Place here' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'World' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'World map' }).click();
   await expect(page.locator('.map .pin', { hasText: 'Iron works' })).toBeAttached();
   await friend.waitForTimeout(600);
   // Every place the factory is seen at, from now on.
@@ -175,25 +183,57 @@ test('the history says who did what', async ({ page, browser, contextOptions }) 
   await toPlans(friend);
   await addPlan(friend, 'Steel works');
   await expect(row(page, 'Steel works')).toBeVisible();
-  await page.getByRole('button', { name: 'More for Our server' }).click();
+  await page.getByRole('button', { name: 'More for Plans' }).click();
   await page.getByRole('button', { name: 'History', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'History' });
   await expect(history.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(history.getByText('Nothing to go back to yet')).toBeVisible();
-  await history.getByRole('button', { name: /Ben .*Steel works/ }).click();
+  await history.getByRole('button', { name: /Steel works/ }).click();
   await expect(history).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Steel works', level: 1 })).toBeVisible();
 });
 
 test('shared plans have their own address, which lets nobody else in', async ({ page, browser, contextOptions }) => {
-  await share(page);
-  await expect(page).toHaveURL(/#\/shared\/[\w-]+$/);
+  const invite = await share(page);
+  await expect(page).toHaveURL(/#\/w\/[\w-]+$/);
   await row(page, 'Iron works').click();
   await page.getByRole('button', { name: 'Build list', exact: true }).click();
-  await expect(page).toHaveURL(/#\/shared\/[\w-]+\/[\w-]+\/list$/);
+  await expect(page).toHaveURL(/#\/w\/[\w-]+\/[\w-]+\/list$/);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Build list', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const friend = await friendOf(browser, contextOptions);
+  await join(friend, invite);
+  await friend.goto(page.url());
+  await expect(friend.getByRole('heading', { name: 'Iron works', level: 1 })).toBeVisible();
   const stranger = await friendOf(browser, contextOptions);
   await stranger.goto(page.url());
   await expect(stranger.getByRole('heading', { name: 'Not found' })).toBeVisible();
+});
+
+test('only the world that is open is shared, and another tab goes along', async ({ page, browser, contextOptions }) => {
+  await page.goto('/');
+  await addPlan(page, 'Secret base');
+  await toSettings(page);
+  await page.getByRole('button', { name: 'New world' }).click();
+  await page.getByRole('textbox', { name: 'World name' }).fill('With Ben');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await toPlans(page);
+  await addPlan(page, 'Copper works');
+  const tab = await page.context().newPage();
+  await tab.goto(page.url());
+  await expect(row(tab, 'Copper works')).toBeVisible();
+
+  const invite = await share(page, false);
+  await expect(tab.getByRole('button', { name: 'World: Our server' })).toBeVisible();
+  await addPlan(tab, 'Oil rig');
+  const friend = await friendOf(browser, contextOptions);
+  await join(friend, invite);
+  await toPlans(friend);
+  for (const name of ['Iron works', 'Copper works', 'Oil rig']) await expect(row(friend, name)).toBeVisible();
+  await expect(row(friend, 'Secret base')).toBeHidden();
+  await toSettings(friend);
+  await expect(row(friend, 'Our server')).toBeVisible();
+  await expect(friend.getByRole('button', { name: 'My world' }), 'no empty one is left over').toBeHidden();
+  await openOther(page, 'My world');
+  await expect(row(page, 'Secret base')).toBeVisible();
 });

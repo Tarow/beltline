@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { expect, test, vi } from 'vitest';
-import { type Gear, STORAGE_KEY, type StoredData } from '../../src/store/Store';
+import type { Gear } from '../../src/store/gear';
+import { worldKey } from '../../src/store/WorldIndex';
 import { createContext } from '../../src/view/context';
 import { describeConnection } from '../../src/view/connection';
 import { buildHeader } from '../../src/view/navigation';
 import { buildCompany } from '../../src/view/people';
 import { buildPlans } from '../../src/view/plans';
+import { writeBackup } from '../../src/store/backup';
 import { buildGroup } from '../../src/view/dialogs/group';
 import { NODES } from '../../src/data/world';
 import { goal, planById } from '../helpers';
@@ -75,21 +77,56 @@ test('the plans are still there after the server starts again', async () => {
 });
 
 test('your own plans stay apart from the shared ones', async () => {
-  const { ben } = await together();
-  await ben.sharing.switchTo(null);
+  const { ada, ben } = await together();
+  ben.planner.worlds.create('Solo');
   expect(ben.plans).toEqual([]);
   ben.addPlan('Secret base');
-  const [{ id }] = ben.sharing.groups;
-  await ben.sharing.switchTo(id);
+  await ben.openShared();
   expect(ben.plans).toEqual(['Smelter']);
-  await ben.sharing.switchTo(null);
+  await ben.planner.worlds.switchTo(ben.planner.worlds.list.find((w) => !w.shared)!.id);
   expect(ben.plans).toEqual(['Secret base']);
+  expect(ada.plans).toEqual(['Smelter']);
 });
 
-test('sharing moves your plans to the server', async () => {
-  const { ada } = await together();
-  const stored = JSON.parse(ada.storage.getItem(STORAGE_KEY)!) as StoredData;
-  expect(stored).toMatchObject({ plans: [] });
+test('sharing moves only the open world to the server, and nothing on screen changes', async () => {
+  const ada = await person('Ada');
+  ada.addPlan('Secret base');
+  const solo = ada.planner.worlds.open;
+  ada.planner.worlds.create('With friends');
+  const id = ada.addPlan('Smelter');
+  ada.planner.openPlan(id);
+  ada.planner.change({ speed: 2 });
+  const { id: world } = ada.planner.worlds.open;
+  await ada.share('Our server');
+  expect(ada.planner.state).toMatchObject({ page: null, planId: id, speed: 2 });
+  expect(ada.planner.canUndo).toBe(true);
+  expect(ada.storage.getItem(worldKey(world))).toBeNull();
+  expect(ada.planner.worlds.list.map((w) => [w.id, w.name, !!w.shared])).toEqual([
+    [solo.id, 'My world', false],
+    [world, 'Our server', true],
+  ]);
+  expect(ada.planner.worlds.address).toBe(ada.sharing.open!.id);
+  const ben = await person('Ben');
+  await ben.join(ada.sharing.open!.invite);
+  expect(ben.plans).toEqual(['Smelter']);
+  expect(ben.planner.worlds.address, 'the same address for both').toBe(ada.planner.worlds.address);
+  await ada.planner.worlds.switchTo(solo.id);
+  expect(ada.plans).toEqual(['Secret base']);
+});
+
+test('a world that is shared while another one is opened arrives as well', async () => {
+  const ada = await person('Ada');
+  ada.addPlan('Smelter');
+  const { id } = ada.planner.worlds.open;
+  const sharing = ada.share('Our server');
+  ada.planner.worlds.create('Solo');
+  ada.addPlan('Secret base');
+  await sharing;
+  expect(ada.plans).toEqual(['Secret base']);
+  expect(ada.sharing.open).toBeNull();
+  await ada.planner.worlds.switchTo(id);
+  expect(ada.plans).toEqual(['Smelter']);
+  expect(ada.sharing.open?.isOwner).toBe(true);
 });
 
 test('the list of plans says so when someone is cut off', async () => {
@@ -114,7 +151,7 @@ test('a new link locks out whoever only has the old one', async () => {
   await soon(() => expect(ben.sharing.open?.connection).toBe('refused'));
   const cleo = await person('Cleo');
   await expect(cleo.join(invite)).rejects.toThrow('no longer works');
-  expect(cleo.sharing.groups).toEqual([]);
+  expect(cleo.shared).toEqual([]);
   // The new one lets the friend in again, with what was changed in the meantime.
   ben.addPlan('Refinery');
   await ben.join(ada.sharing.open!.invite);
@@ -130,19 +167,26 @@ test('only whoever shared the plans can delete them, and everyone can keep a cop
   await soon(() => expect(ben.sharing.open?.connection).toBe('refused'));
   ben.sharing.leave(true);
   expect(ben.plans).toEqual(['Smelter']);
-  expect(ben.sharing.groups).toEqual([]);
+  expect(ben.shared).toEqual([]);
 });
 
-test('a copy goes next to your own plans', async () => {
-  const { ben } = await together();
-  await ben.sharing.switchTo(null);
+test('a copy becomes a world of its own, next to the others', async () => {
+  const { ada, ben } = await together();
+  const unlocked = { 'Iron Wire': 1 as const };
+  ada.planner.takeSettings(unlocked, ada.planner.state.gear);
+  await soon(() => expect(ben.planner.state.owned).toEqual(unlocked));
+  ben.planner.worlds.create('Solo');
   ben.addPlan('Secret base');
   const gear: Gear = { belt: 5, pipe: 2, miner: 3 };
   ben.planner.takeSettings({}, gear);
-  await ben.sharing.switchTo(ben.sharing.groups[0].id);
+  await ben.openShared();
   ben.sharing.leave(true);
-  expect(ben.plans).toEqual(['Secret base', 'Smelter']);
-  expect(ben.planner.state.gear, 'your own settings stay').toEqual(gear);
+  expect(ben.planner.worlds.open).toMatchObject({ name: 'Our server 2', shared: null });
+  expect(ben.plans).toEqual(['Smelter']);
+  expect(ben.planner.state.owned).toEqual(unlocked);
+  await ben.planner.worlds.switchTo(ben.planner.worlds.list.find((w) => w.name === 'Solo')!.id);
+  expect(ben.plans).toEqual(['Secret base']);
+  expect(ben.planner.state).toMatchObject({ gear, owned: {} });
 });
 
 test('a plan that a friend deletes while it is open can come back', async () => {
@@ -151,7 +195,7 @@ test('a plan that a friend deletes while it is open can come back', async () => 
   ada.addPlan('Other');
   ada.remove(id);
   await soon(() => expect(ben.plans).toEqual(['Other']));
-  expect(ben.planner.state.toast?.text).toBe('Smelter was deleted by someone else.');
+  expect(ben.planner.state.toast?.text).toBe('Smelter was deleted on another device.');
   ben.planner.state.toast?.action?.run();
   ben.planner.flush();
   await soon(() => expect(ada.plans).toEqual(['Other', 'Smelter']));
@@ -168,49 +212,42 @@ test('a setting changed where all plans are deleted does not bring a plan to eve
   expect(ada.plans).toEqual([]);
 });
 
-test('another tab says where the plans are once they are shared', async () => {
+test('another tab goes along when its world is shared', async () => {
   const ada = await person('Ada');
   const id = ada.addPlan('Smelter');
   const tab = await ada.openTab();
-  const atList = await ada.openTab();
   const atLink = await ada.openTab();
   tab.planner.openPlan(id);
-  atList.planner.openPage('plans');
   atLink.planner.visit({ name: 'From a link', goals: [goal('motor', 1)] });
   await ada.share('Our server');
-  for (const { planner } of [tab, atList]) {
-    planner.followStore();
-    expect(planner.state.toast?.text).toBe('Your plans are shared now, as Our server.');
-  }
-  atLink.planner.followStore();
+  tab.planner.change({ speed: 2 });
+  for (const { planner } of [tab, atLink]) planner.worlds.follow();
+  await soon(() => [tab, atLink].forEach((t) => expect(t.sharing.open?.name).toBe('Our server')));
+  expect(tab.planner.state).toMatchObject({ page: null, planId: id, speed: 2 });
+  await soon(() => expect(planById(ada.planner, id).speed, 'what was changed before it knew').toBe(2));
+  expect(atLink.planner.state.title).toBe('From a link');
   atLink.planner.leave();
-  expect(atLink.planner.state.toast?.text, 'once the link is closed').toBe('Your plans are shared now, as Our server.');
+  expect(atLink.planner.state.title).toBe('Smelter');
+  expect(ada.storage.getItem(worldKey(ada.planner.worlds.open.id))).toBeNull();
 });
 
-test('a plan that is deleted while another tab is in the group of a friend was not shared', async () => {
+test('a plan deleted in another tab says so, whatever world that tab opens next', async () => {
   const { ben } = await together();
-  const group = ben.sharing.groups[0].id;
-  await ben.sharing.switchTo(null);
+  ben.planner.worlds.create('Solo');
   const id = ben.addPlan('Private');
   const [one, two] = [await ben.openTab(), await ben.openTab()];
-  await ben.sharing.switchTo(group);
+  await ben.openShared();
   one.remove(id);
   two.planner.followStore();
   expect(two.planner.state.toast?.text).toBe('Private was deleted in another tab.');
 });
 
-test('when a group can’t be deleted, only the copy goes again', async () => {
+test('when a shared world can’t be deleted, the copy of it goes again', async () => {
   const { ada } = await together();
-  const tab = await ada.openTab();
-  await tab.sharing.switchTo(null);
-  tab.addPlan('Before');
   await server.close();
-  const deleting = ada.sharing.destroy(true);
-  tab.planner.followStore();
-  tab.addPlan('Meanwhile');
-  await expect(deleting).rejects.toThrow();
-  tab.planner.followStore();
-  expect(tab.plans).toEqual(['Before', 'Meanwhile']);
+  await expect(ada.sharing.destroy(true)).rejects.toThrow();
+  expect(ada.planner.worlds.list).toHaveLength(1);
+  expect(ada.sharing.open?.name).toBe('Our server');
   await startServer();
 });
 
@@ -218,15 +255,28 @@ test('a wrong password says so, and leaves everything as it is', async () => {
   const ada = await person('Ada');
   ada.addPlan('Smelter');
   await expect(ada.share('Our server', 'guess')).rejects.toThrow('Wrong password');
-  expect(ada.sharing.groups).toEqual([]);
+  expect(ada.shared).toEqual([]);
   expect(ada.plans).toEqual(['Smelter']);
 });
 
-test('a backup file only adds to the shared plans', async () => {
+test('a backup never ends up in a shared world', async () => {
   const { ada, ben } = await together();
-  const file = JSON.stringify({ plans: [{ id: 'x', name: 'Old', goals: [{ id: 'motor', text: '5' }] }] });
-  await ben.planner.library.openFile(new File([file], 'plans.json'));
-  await soon(() => expect(ada.plans).toEqual(['Old', 'Smelter']));
+  const before = new File([writeBackup(ada.planner.worlds.forBackup)], 'plans.json');
+  const own = {
+    id: ada.planner.worlds.open.id,
+    name: 'Old',
+    plans: [{ id: 'x', name: 'Old', goals: [goal('motor', 5)] }],
+  };
+  await ada.planner.library.openFile(new File([JSON.stringify({ worlds: [own] })], 'plans.json'));
+  await ada.planner.library.openFile(before);
+  await ada.planner.library.openFile(before);
+  expect(ada.planner.worlds.list.map((w) => [w.name, !!w.shared])).toEqual([
+    ['Our server', true],
+    ['Old', false],
+    ['Our server 2', false],
+  ]);
+  expect(ada.plans).toEqual(['Smelter']);
+  expect(ben.plans).toEqual(['Smelter']);
 });
 
 test('undo leaves the recipes alone that someone else unlocked', async () => {
@@ -264,7 +314,7 @@ test('a backup file keeps the plans it had when they are shared, and the dialog 
   expect(buildGroup(createContext(ada.planner, ada.planner.derive()))?.share?.backupNote).toBe('');
   backup.state = { is: 'on', name: 'my.json' };
   expect(buildGroup(createContext(ada.planner, ada.planner.derive()))?.share?.backupNote).toContain(
-    'leaves out shared plans',
+    'leaves out shared worlds',
   );
   await ada.share('Our server');
   expect(await text(() => Promise.resolve(file))).toBeNull();
@@ -284,13 +334,12 @@ test('a group only grows as large as the server allows, and what no longer fits 
   expect(ben.plans).toHaveLength(81);
 });
 
-test('a backup file goes back to your own plans, and not to a group', async () => {
+test('the file of a browser that lost everything comes back next to a shared world', async () => {
   const { ada, ben } = await together();
-  const plans = [{ id: 'own', name: 'Private', goals: [{ id: 'wire', text: '1' }] }];
+  const worlds = [{ id: 'own', name: 'Solo', plans: [{ id: 'own', name: 'Private', goals: [goal('wire', 1)] }] }];
   const { restore } = ben.planner.backup as unknown as { restore: (file: File) => Promise<boolean | null> };
-  expect(await restore(new File([JSON.stringify({ plans })], 'my.json'))).toBe(true);
-  expect(ben.sharing.open).toBeNull();
-  expect(ben.plans).toEqual(['Private']);
+  expect(await restore(new File([JSON.stringify({ worlds })], 'my.json'))).toBe(true);
+  expect(ben.planner.worlds.list.map((w) => w.name)).toEqual(['Our server', 'Solo']);
   expect(ada.plans).toEqual(['Smelter']);
 });
 

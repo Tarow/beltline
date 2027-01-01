@@ -8,7 +8,14 @@ const SYNC_PORT = 4174;
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } };
 const phone = devices['Pixel 7'];
 /** Those that need no server. */
-const PLAIN = ['navigation.spec.ts', 'overlays.spec.ts', 'planner.spec.ts', 'save.spec.ts', 'width.spec.ts'];
+const PLAIN = [
+  'navigation.spec.ts',
+  'overlays.spec.ts',
+  'planner.spec.ts',
+  'save.spec.ts',
+  'width.spec.ts',
+  'worlds.spec.ts',
+];
 const reuseExistingServer = !process.env.CI;
 
 /** Runs against the built app, the way people get it: once as plain files, and once with its server. */

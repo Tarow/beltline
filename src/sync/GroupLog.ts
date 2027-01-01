@@ -1,6 +1,5 @@
 import type * as Y from 'yjs';
 import { addToLog, type LogEntry, type LoggedChange } from '../store/log';
-import type { Me } from './GroupList';
 
 const SHOWN_MS = 30 * 24 * 60 * 60_000;
 /** Far more than friends do in a month, and still quick to send. */
@@ -9,7 +8,7 @@ const MAX_ENTRIES = 2000;
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isEntry = (e: Partial<LogEntry> | null): e is LogEntry =>
   Number.isFinite(e?.at) &&
-  [e?.by, e?.who, e?.id, e?.name, e?.what].every(isText) &&
+  [e?.who, e?.id, e?.name, e?.what].every(isText) &&
   Array.isArray(e?.fields) &&
   e.fields.every(isText);
 
@@ -39,10 +38,10 @@ export class GroupLog {
   }
 
   /** Call this in the same transaction as the change itself. */
-  add(changes: LoggedChange[], { id, name }: Pick<Me, 'id' | 'name'>, now = Date.now()) {
+  add(changes: LoggedChange[], who: string, now = Date.now()) {
     changes.forEach((change) => {
       const log = this.list.toArray().map((e) => (isEntry(e) ? e : null));
-      const added = addToLog(log, { ...change, at: now, by: name, who: id });
+      const added = addToLog(log, { ...change, at: now, who });
       if (!added) return;
       if (added.replaces !== null) this.list.delete(added.replaces);
       this.list.push([added.entry]);

@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
-import { DAMAGED_KEY, Store, STORAGE_KEY } from '../../src/store/Store';
+import { Store } from '../../src/store/Store';
+import { worldKey } from '../../src/store/WorldIndex';
 import type { Planner } from '../../src/planner/Planner';
-import { goal, MemoryStorage, newPlanner } from '../helpers';
+import { goal, keepWorld, MemoryStorage, newPlanner } from '../helpers';
 
 const twoPlans = () => ({
   cur: 'a',
@@ -10,9 +11,9 @@ const twoPlans = () => ({
     { id: 'b', name: 'B', goals: [goal('wire', 5)] },
   ],
 });
-const storageWith = (data: unknown) => {
+const storageWith = (data: Parameters<typeof keepWorld>[1]) => {
   const storage = new MemoryStorage();
-  storage.setItem(STORAGE_KEY, typeof data === 'string' ? data : JSON.stringify(data));
+  keepWorld(storage, data);
   return storage;
 };
 
@@ -44,11 +45,12 @@ test('without storage, plans last until the page closes', () => {
 
 test('stored text that cannot be read is set aside, never overwritten', () => {
   const broken = '{"plans":[{"id":"a","goa';
-  const storage = storageWith(broken);
+  const storage = storageWith({ plans: [] });
+  storage.setItem(worldKey('w'), broken);
   const planner = newPlanner({}, storage);
   expect(planner.state.toast?.action, 'the player can download it').toBeTruthy();
   planner.library.start('motor');
-  expect(storage.getItem(DAMAGED_KEY)).toBe(broken);
+  expect(storage.getItem(`damaged-${worldKey('w')}`)).toBe(broken);
   expect(new Store(storage).load().plans).toHaveLength(1);
 });
 
@@ -187,5 +189,7 @@ test('what was read stays when the browser forgets it while the page is open', (
   storage.clear();
   planner.change({ speed: 2 });
   planner.flush();
-  expect((JSON.parse(storage.getItem(STORAGE_KEY)!) as { plans: unknown[] }).plans).toHaveLength(3);
+  expect((JSON.parse(storage.getItem(worldKey(planner.worlds.open.id))!) as { plans: unknown[] }).plans).toHaveLength(
+    3,
+  );
 });

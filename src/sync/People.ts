@@ -1,7 +1,12 @@
 import type { Awareness } from 'y-protocols/awareness';
-import { MAX_PERSON_NAME, type Colleague, type Presence } from '../planner/presence';
+import type { Colleague, Presence } from '../planner/presence';
 import type { Point } from '../types';
-import type { Me } from './GroupList';
+
+/** This person, as the others see them. */
+export interface Me {
+  id: string;
+  color: number;
+}
 
 const COLORS = 8;
 /** Pointers move too often to send every place they pass. */
@@ -26,7 +31,6 @@ export function readColleague(state: unknown): Colleague | null {
   if (!isId(s.id)) return null;
   return {
     id: s.id,
-    name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, MAX_PERSON_NAME) : 'Someone',
     color: Number.isInteger(s.color) ? Math.abs(s.color as number) % COLORS : 0,
     isAway: !!s.isAway,
     onMap: !!s.onMap,
@@ -92,8 +96,8 @@ export class People {
     clearTimeout(this.timer);
     this.timer = undefined;
     if (!this.presence || !this.awareness) return;
-    const { id, name, color } = this.me();
-    const state: Colleague = { ...this.presence, id, name, color: this.freeColor(id, color) };
+    const { id, color } = this.me();
+    const state: Colleague = { ...this.presence, id, color: this.freeColor(id, color) };
     const text = JSON.stringify(state);
     if (text === this.sent) return;
     this.sent = text;

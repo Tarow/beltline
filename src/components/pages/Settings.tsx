@@ -1,10 +1,37 @@
 import type { Part } from '../../view';
-import { ChoiceGroup, SettingButtons } from '../ui/controls';
+import { ChoiceGroup, RadioDot, SettingButtons } from '../ui/controls';
+import { Menu } from '../ui/Menu';
 
 export function Settings({ settings }: { settings: Part<'settings'> }) {
-  const { game, themes, backup, save } = settings;
+  const { worlds, game, themes, backup, save } = settings;
   return (
     <div class="page">
+      <section class="page-card float" aria-label="Worlds">
+        <h2>Worlds</h2>
+        <p class="soft">Each has its own plans, unlocked recipes and gear.</p>
+        <ul class="world-list">
+          {worlds.rows.map((world) => (
+            <li key={world.id} class="plan-row">
+              <button type="button" class="ghost plan-open is-line" onClick={world.open} aria-pressed={world.isOpen}>
+                <RadioDot isOn={world.isOpen} />
+                <span class="grow">{world.name}</span>
+                {world.isShared && <span class="soft small">Shared</span>}
+              </button>
+              {world.more && <Menu label={`More for ${world.name}`} choices={world.more} />}
+            </li>
+          ))}
+        </ul>
+        <div class="page-actions">
+          <button type="button" class="filled" onClick={worlds.create}>
+            New world
+          </button>
+          {worlds.join && (
+            <button type="button" class="filled" onClick={worlds.join}>
+              Join with a link
+            </button>
+          )}
+        </div>
+      </section>
       <section class="page-card float" aria-label="Game">
         <h2>Game</h2>
         {settings.gameAbout && <p class="soft">{settings.gameAbout}</p>}

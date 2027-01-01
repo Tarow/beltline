@@ -217,7 +217,7 @@ describe('the world', () => {
       ['B', false],
     ]);
     expect(Object.keys(planner.derive().owners), 'also of the plan that was open last').toEqual(['209']);
-    expect(buildView(planner).header).toMatchObject({ name: 'World', hasUndo: false, more: null });
+    expect(buildView(planner).header).toMatchObject({ name: 'World map', hasUndo: false, more: null });
 
     map.pins[1].open();
     expect(planner.state.title).toBe('B');
@@ -225,7 +225,7 @@ describe('the world', () => {
     expect(buildView(planner).map!.panel.overview).toBeNull();
     expect(planner.map.stepBack(), 'Escape does not leave a plan').toBe(false);
     planner.map.showAll();
-    expect(planner.route).toEqual({ at: 'map', group: null });
+    expect(planner.route).toEqual({ at: 'map', world: planner.worlds.open.id });
   });
 
   test('factories are found by what they make, use and are called, and the rest become dots', () => {

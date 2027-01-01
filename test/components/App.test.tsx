@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../../src/components/App';
 import { CrashScreen } from '../../src/components/CrashScreen';
 import { Planner } from '../../src/planner/Planner';
-import { STORAGE_KEY } from '../../src/store/Store';
+import { worldKey } from '../../src/store/WorldIndex';
 import { keepBigPlan } from '../helpers';
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -231,9 +231,9 @@ describe('the app', () => {
   test('the focus stays where the work is when what had it goes away', async () => {
     const focused = () => document.activeElement?.textContent;
     await user.click(inNav('Plans'));
-    await user.click(button(/^More for/));
+    await user.click(button(/^More for Heavy/));
     await user.click(button('Copy as quick plan'));
-    await user.click(screen.getAllByRole('button', { name: /^More for/ })[1]);
+    await user.click(screen.getAllByRole('button', { name: /^More for/ })[2]);
     await user.click(button('Rename'));
     await user.keyboard('Steel works{Enter}');
     await expect.poll(focused).toMatch(/^Steel works/);
@@ -261,7 +261,7 @@ describe('the app', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Iron Rod built' }));
     expect(screen.getByRole('heading', { name: /^1 of \d+ steps built/ })).toBeTruthy();
     planner.flush();
-    expect(localStorage.getItem(STORAGE_KEY)).toContain('"built":{"ironrod"');
+    expect(localStorage.getItem(worldKey('w'))).toContain('"built":{"ironrod"');
   });
 
   test('switches between dark and light', async () => {

@@ -3,7 +3,7 @@ import { toPlans } from '../save/toPlans';
 import type { SavedGame } from '../save/types';
 import type { WorkerAnswer } from '../save/worker';
 import { automaticName, cleanName } from '../plan/content';
-import { cleanGear } from '../store/Store';
+import { cleanGear } from '../store/gear';
 import type { Unlocked } from '../types';
 import type { Planner } from './Planner';
 import type { SaveChoice } from './state';

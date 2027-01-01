@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BackupFile, type HandleStore } from '../../src/planner/BackupFile';
+import { cleanPlan } from '../../src/plan/content';
 import { Planner } from '../../src/planner/Planner';
-import type { GroupContent } from '../../src/store/shared';
+import type { WorldContent } from '../../src/store/world';
+import { INDEX_KEY } from '../../src/store/WorldIndex';
 import { goal, MemoryStorage, newPlanner } from '../helpers';
 
 /** A file on disk, and what the browser says about writing to it. */
@@ -25,6 +27,8 @@ const fakeFile = (content: string, permission: PermissionState = 'granted') => {
   };
   return { file, handle, handles };
 };
+const backupOf = (plans: object[], more = {}) =>
+  JSON.stringify({ worlds: [{ id: 'old', name: 'My world', plans, ...more }] });
 const restored: string[] = [];
 const backupFor = (handles: HandleStore, isSound: boolean) =>
   new BackupFile(
@@ -123,7 +127,7 @@ test('says whether a file could be restored', async () => {
   const planner = newPlanner();
   const plans = [{ id: 'a', name: 'Kept', goals: [goal('wire', 1)] }];
   expect(await planner.library.restoreFile(new File(['{'], 'my.json'))).toBe(false);
-  expect(await planner.library.restoreFile(new File([JSON.stringify({ plans })], 'my.json'))).toBe(true);
+  expect(await planner.library.restoreFile(new File([backupOf(plans)], 'my.json'))).toBe(true);
   expect(planner.state.plans.map((p) => p.name)).toEqual(['Kept']);
 });
 
@@ -149,7 +153,7 @@ test('a browser without plans does not look like one that lost them once the bac
   pickFile(() => Promise.resolve(handle));
   planner.openPage('settings');
   await planner.startBackup();
-  expect(JSON.parse(file.content)).toMatchObject({ plans: [] });
+  expect(JSON.parse(file.content)).toMatchObject({ worlds: [{ plans: [] }] });
   expect(newPlanner({}, storage).store.isSound).toBe(true);
 });
 
@@ -170,14 +174,10 @@ test('does nothing yet when a file cannot be brought back right now', async () =
   expect(file.content).toBe('old');
 });
 
-test('what comes back from a held file includes what was unlocked, also next to new plans', async () => {
-  const { file, handles } = fakeFile(
-    JSON.stringify({
-      plans: [{ id: 'a', name: 'Kept', goals: [goal('wire', 1)] }],
-      owned: { 'Iron Wire': 1 },
-      gear: { belt: 5, pipe: 2, miner: 3 },
-    }),
-  );
+test('what comes back from a held file is a world of its own, next to what was done since', async () => {
+  const gear = { belt: 5, pipe: 2, miner: 3 };
+  const kept = { id: 'a', name: 'Kept', goals: [goal('wire', 1)] };
+  const { file, handles } = fakeFile(backupOf([kept], { owned: { 'Iron Wire': 1 }, gear }));
   const planner = newPlanner({}, new MemoryStorage());
   Object.assign(planner.backup, { handles });
   await planner.backup.resume();
@@ -186,12 +186,15 @@ test('what comes back from a held file includes what was unlocked, also next to 
   await planner.backup.start();
   await vi.runAllTimersAsync();
   expect(planner.backup.state.is).toBe('on');
-  const written = JSON.parse(file.content) as { plans: unknown[] };
-  expect(written.plans).toHaveLength(2);
-  expect(written).toMatchObject({ owned: { 'Iron Wire': 1, 'Cast Screws': 1 }, gear: { belt: 5, pipe: 2, miner: 3 } });
+  expect(JSON.parse(file.content)).toMatchObject({
+    worlds: [
+      { name: 'My world', plans: [{ goals: [goal('motor', 5)] }], owned: { 'Cast Screws': 1 } },
+      { id: 'old', name: 'My world 2', plans: [{ name: 'Kept' }], owned: { 'Iron Wire': 1 }, gear },
+    ],
+  });
 });
 
-const precious = () => fakeFile(JSON.stringify({ plans: [{ id: 'a', name: 'Precious', goals: [goal('wire', 1)] }] }));
+const precious = () => fakeFile(backupOf([{ id: 'a', name: 'Precious', goals: [goal('wire', 1)] }]));
 /** Starts the app the way a page does. */
 const openPage = async (storage: MemoryStorage, handles: HandleStore) => {
   const planner = new Planner(() => {}, storage);
@@ -201,7 +204,7 @@ const openPage = async (storage: MemoryStorage, handles: HandleStore) => {
   return planner;
 };
 
-test.each(['', '#/plans', '#/settings'])(
+test.each(['', '#/w/w', '#/settings'])(
   'a browser that lost everything keeps the file when opened at "%s"',
   async (hash) => {
     location.hash = hash;
@@ -215,11 +218,12 @@ test.each(['', '#/plans', '#/settings'])(
 
 test('once all plans are shared, the last ones stay in the file', async () => {
   const storage = new MemoryStorage();
-  storage.setItem('beltline', JSON.stringify({ plans: [] }));
+  const shared = { group: 'g', key: 'k' };
+  storage.setItem(INDEX_KEY, JSON.stringify({ worlds: [{ id: 'g', name: 'Ours', shared }] }));
   const { file, handles } = precious();
   const planner = await openPage(storage, handles);
   await planner.router.visit({ at: 'settings' });
-  await planner.router.visit({ at: 'plans', group: null });
+  await planner.router.visit({ at: 'plans', world: planner.worlds.address });
   await vi.advanceTimersByTimeAsync(5000);
   expect(file.content).toContain('Precious');
   planner.library.start('motor');
@@ -237,22 +241,26 @@ test('what is unlocked is backed up before there is a plan', async () => {
   planner.change({ owned: { 'Iron Wire': 1 } });
   planner.flush();
   await vi.advanceTimersByTimeAsync(5000);
-  expect(JSON.parse(file.content)).toMatchObject({ owned: { 'Iron Wire': 1 } });
+  expect(JSON.parse(file.content)).toMatchObject({ worlds: [{ owned: { 'Iron Wire': 1 } }] });
 });
 
 test('a backup that starts when all plans are shared goes on working', async () => {
   const storage = new MemoryStorage();
-  storage.setItem('beltline', JSON.stringify({ plans: [] }));
+  const shared = { group: 'g', key: 'k' };
+  storage.setItem(INDEX_KEY, JSON.stringify({ worlds: [{ id: 'g', name: 'Ours', shared }] }));
   const { file, handle, handles } = fakeFile('');
   const planner = newPlanner({}, storage);
   Object.assign(planner.backup, { handles });
   pickFile(() => Promise.resolve(handle));
-  let group: GroupContent = {
-    plans: [{ ...planner.state.plans[0], id: 'g', name: 'Shared' }],
+  let group: WorldContent = {
+    plans: [cleanPlan('g', { name: 'Shared', goals: [goal('wire', 1)] })],
     owned: {},
     gear: planner.state.gear,
   };
-  planner.openGroup({ read: () => group, write: (data) => void (group = data) });
+  const world = planner.store.index.find('g')!;
+  planner.store.open(world, { read: () => group, write: (data) => void (group = data) });
+  planner.startOver();
+  planner.openPlan('g');
   await planner.startBackup();
   planner.setAmount(0, 9);
   planner.flush();

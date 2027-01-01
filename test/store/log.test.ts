@@ -4,8 +4,8 @@ import { GroupDoc } from '../../src/sync/GroupDoc';
 import { GroupLog } from '../../src/sync/GroupLog';
 import { addToLog, type LogEntry } from '../../src/store/log';
 import { emptyPlan, packPlan, type SavedPlan } from '../../src/plan/content';
-import { NO_GEAR } from '../../src/store/Store';
-import type { GroupContent } from '../../src/store/shared';
+import { NO_GEAR } from '../../src/store/gear';
+import type { WorldContent } from '../../src/store/world';
 import { goal } from '../helpers';
 
 const plan = (id: string, patch: Partial<SavedPlan> = {}): SavedPlan => ({
@@ -14,12 +14,11 @@ const plan = (id: string, patch: Partial<SavedPlan> = {}): SavedPlan => ({
   ...packPlan(emptyPlan([goal('motor', 5)])),
   ...patch,
 });
-const change = (doc: GroupDoc, patch: Partial<GroupContent>) => doc.write({ ...doc.read(), ...patch });
-const ada = { id: 'ada', name: 'Ada' };
+const change = (doc: GroupDoc, patch: Partial<WorldContent>) => doc.write({ ...doc.read(), ...patch });
+const ada = { id: 'ada' };
 const rest = { owned: {}, gear: NO_GEAR };
 const entry = (patch: Partial<LogEntry> = {}): LogEntry => ({
   at: 0,
-  by: 'Ada',
   who: 'ada',
   id: 'a',
   name: 'A',
@@ -36,12 +35,12 @@ test('the history says who did what', () => {
   change(doc, { plans: [changed, plan('b')] });
   change(doc, { gear: { belt: 3, pipe: 0, miner: 2 } });
   change(doc, { plans: [changed] });
-  expect(doc.log.read().map((e) => [e.by, e.what, e.name, e.fields.join(' ')])).toEqual([
-    ['Ada', 'added', '', ''],
-    ['Ada', 'added', 'B', ''],
-    ['Ada', 'changed', 'A', 'at have speed'],
-    ['Ada', 'changed', '', 'gear'],
-    ['Ada', 'removed', 'B', ''],
+  expect(doc.log.read().map((e) => [e.who, e.what, e.name, e.fields.join(' ')])).toEqual([
+    ['ada', 'added', '', ''],
+    ['ada', 'added', 'B', ''],
+    ['ada', 'changed', 'A', 'at have speed'],
+    ['ada', 'changed', '', 'gear'],
+    ['ada', 'removed', 'B', ''],
   ]);
 });
 test('work on the same thing is one line, unless someone else was there in between', () => {
@@ -51,7 +50,7 @@ test('work on the same thing is one line, unless someone else was there in betwe
   expect(addToLog(log, entry({ at: 2 * minute }))).toMatchObject({ replaces: 0, entry: { at: 2 * minute } });
   expect(addToLog(log, entry({ at: 5000, fields: ['name'] }))?.entry.fields).toEqual(['at', 'name']);
   expect(addToLog(log, entry({ at: 11 * minute }))?.replaces).toBeNull();
-  expect(addToLog([...log, entry({ by: 'Ben', who: 'ben' })], entry({ at: 5000 }))?.replaces).toBeNull();
+  expect(addToLog([...log, entry({ who: 'ben' })], entry({ at: 5000 }))?.replaces).toBeNull();
   expect(addToLog([entry({ what: 'removed' })], entry({ at: 5000 }))?.replaces).toBeNull();
 });
 test('undo, moving and deleting read like what they are', () => {
@@ -85,9 +84,9 @@ test('it is kept for a month', () => {
   const list = new Y.Doc().getArray<LogEntry>('log');
   const log = new GroupLog(list);
   const day = 24 * 60 * 60_000;
-  log.add([entry()], ada, 0);
-  log.add([entry()], ada, 29 * day);
+  log.add([entry()], 'ada', 0);
+  log.add([entry()], 'ada', 29 * day);
   expect(log.read(29 * day)).toHaveLength(2);
-  log.add([entry()], ada, 31 * day);
+  log.add([entry()], 'ada', 31 * day);
   expect(log.read(31 * day).map((e) => e.at / day)).toEqual([29, 31]);
 });

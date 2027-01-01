@@ -2,6 +2,7 @@ import { ALTERNATES } from '../core/catalog';
 import { BackupFile } from '../planner/BackupFile';
 import { ownAddress } from '../planner/address';
 import type { ViewContext } from './context';
+import { buildWorlds } from './worlds';
 
 /** What every plan goes by. Plans link to these too. */
 export function buildCommonSettings({ planner, state }: ViewContext) {
@@ -31,16 +32,29 @@ export function buildSettings(ctx: ViewContext) {
   const { planner, dark } = ctx;
   const { library, backup, sharing } = planner;
   const { recipes, gear } = buildCommonSettings(ctx);
+  const { worlds } = planner;
   const group = sharing?.open;
+  const hasShared = worlds.list.some((w) => w.shared && !worlds.isOpen(w.id));
+  const describeGame = () => {
+    if (group) return `Shared with everyone in ${group.name}.`;
+    return worlds.hasSeveral ? `Only for ${worlds.open.name}.` : '';
+  };
+  const describeContent = () => {
+    if (!worlds.hasSeveral) return '';
+    return hasShared ? 'All worlds, except shared ones that are not open.' : 'All worlds.';
+  };
   return {
-    gameAbout: group ? `Shared with everyone in ${group.name}.` : '',
-    backupAbout: group ? `Only the plans of ${group.name}, not your own.` : '',
+    worlds: buildWorlds(planner),
+    gameAbout: describeGame(),
+    backupAbout: describeContent(),
     game: [recipes, gear, { name: 'Import from a save', value: '', open: () => planner.saveImport.ask() }],
     themes: [
       { name: 'Light', isOn: !dark, pick: () => planner.setState({ dark: false }) },
       { name: 'Dark', isOn: dark, pick: () => planner.setState({ dark: true }) },
     ],
-    backup: BackupFile.isPossible ? describeBackup(backup, !!group, () => void planner.startBackup()) : null,
+    backup: BackupFile.isPossible
+      ? describeBackup(backup, !!group || hasShared, () => void planner.startBackup())
+      : null,
     // Downloads don't work inside another page, so there everything is copied as text.
     save: ownAddress()
       ? { label: 'Save', about: 'Save a backup', run: () => library.saveFile() }
@@ -67,7 +81,7 @@ const describeBackup = (backup: BackupFile, isShared: boolean, turnOn: () => voi
   const stop = () => backup.stop();
   if (state.is === 'on')
     return {
-      text: `Backing up to ${state.name}${isShared ? ', without the shared plans' : ''}`,
+      text: `Backing up to ${state.name}${isShared ? ', without shared worlds' : ''}`,
       isFailing: false,
       stop,
     };

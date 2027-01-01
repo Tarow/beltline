@@ -3,8 +3,8 @@ import type { ItemId, Point, Unlocked, Viewport } from '../types';
 import type { FoundFactory } from '../save/found';
 import type { ImportedPlan } from '../save/toPlans';
 import type { SavedGame } from '../save/types';
-import type { GroupContent } from '../store/shared';
-import { NO_GEAR, type Gear } from '../store/Store';
+import type { WorldContent } from '../store/world';
+import { NO_GEAR, type Gear } from '../store/gear';
 
 /** The plan that a change started, so that undo can take that back too. With `add`, it has to be put back. */
 export interface SideEffect {
@@ -50,7 +50,7 @@ type Importing = { is: 'reading' } | { is: 'failed'; error: string } | SaveChoic
 export const NARROW_WIDTH = 820;
 
 export type Tab = 'flow' | 'list' | 'map';
-/** What is on screen instead of a plan. The one behind it stays open. 'map' is the world with all factories. */
+/** What is on screen instead of a plan. The one behind it stays open. 'map' is the world map, with all factories. */
 export type Page = 'plans' | 'map' | 'settings' | 'missing';
 export type Dialog =
   | 'limits'
@@ -60,20 +60,18 @@ export type Dialog =
   | 'share'
   | 'shareAll'
   | 'open'
+  | 'invite'
   | 'picker'
   | 'sharing'
-  | 'join'
+  | 'world'
   | 'import'
   | 'history';
 
 /** What is typed into the dialogs about sharing. */
 export interface SharingForm {
-  /** What this person is called for the others. */
-  me: string;
-  /** Null as long as nobody has typed another name for the open group. */
-  name: string | null;
+  /** What the world is called once it is shared. */
+  name: string;
   password: string;
-  invite: string;
   /** What is about to happen, once someone says yes. */
   asking: 'leave' | 'renew' | 'destroy' | null;
   isBusy: boolean;
@@ -81,23 +79,29 @@ export interface SharingForm {
   note: string;
 }
 export const FRESH_SHARING_FORM: SharingForm = {
-  me: '',
-  name: null,
+  name: '',
   password: '',
-  invite: '',
   asking: null,
   isBusy: false,
   error: '',
   note: '',
 };
 
-/** The dialog with the history of a group. */
+/** What is typed or asked about a world. */
+export interface WorldForm {
+  asking: 'create' | 'rename' | 'delete';
+  /** Which one it is about. Empty for a new one. */
+  id: string;
+  name: string;
+}
+
+/** The dialog with the history of a shared world. */
 export interface HistoryView {
   /** When the server kept how it was, the latest first. Null until it has answered. */
   versions: number[] | null;
   picked: number | null;
   /** How the plans were then, once the server has sent it. */
-  earlier: { at: number; content: GroupContent } | null;
+  earlier: { at: number; content: WorldContent } | null;
   isBusy: boolean;
   error: string;
 }
@@ -115,6 +119,8 @@ export interface PlannerState extends Snapshot {
   importing: Importing | null;
   /** A plan from a link, which is not saved until it is kept. */
   shared: boolean;
+  /** Another world is on its way. */
+  isOpeningWorld: boolean;
   /** Saving doesn't work, so plans only last until the page is closed. */
   saveFailing: boolean;
   gear: Gear;
@@ -188,6 +194,7 @@ export interface PlannerState extends Snapshot {
   openText: string;
   openError: string;
   sharingForm: SharingForm;
+  worldForm: WorldForm | null;
   history: HistoryView;
 }
 
@@ -210,6 +217,7 @@ export const CLOSED_DIALOG = {
   openError: '',
   importing: null,
   sharingForm: FRESH_SHARING_FORM,
+  worldForm: null,
   history: FRESH_HISTORY,
 } satisfies Partial<PlannerState>;
 
@@ -252,6 +260,7 @@ export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans'>
   ...FRESH_PLAN_VIEW,
   owned: {},
   shared: false,
+  isOpeningWorld: false,
   saveFailing: false,
   gear: NO_GEAR,
   dark: null,

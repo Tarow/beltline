@@ -1,10 +1,9 @@
 import { MAX_NAME } from '../plan/content';
 import type { Planner } from './Planner';
-import { MAX_PERSON_NAME } from './presence';
 import { describeProblem, type Sharing } from './sharing';
 import { FRESH_SHARING_FORM, type SharingForm } from './state';
 
-const COPIED = ' Copied to your plans.';
+const copied = (isCopied: boolean) => (isCopied ? ' You still have a copy.' : '');
 
 /** The dialogs about sharing: what is typed there, and what the buttons do. */
 export class GroupActions {
@@ -39,13 +38,13 @@ export class GroupActions {
 
   /** Opens the dialog, right at a question if there is one. */
   ask(asking: SharingForm['asking'] = null) {
-    const { open, me } = this.sharing;
+    const { open } = this.sharing;
+    const { worlds } = this.planner;
     this.planner.flush();
     this.planner.openDialog('sharing', open ? 'panel' : 'input');
-    const name = open ? null : '';
-    this.patch({ ...FRESH_SHARING_FORM, me, name, asking, isBusy: this.isBusy });
+    this.patch({ ...FRESH_SHARING_FORM, name: worlds.open.name, asking, isBusy: this.isBusy });
   }
-  type(patch: Partial<Pick<SharingForm, 'me' | 'name' | 'password'>>) {
+  type(patch: Partial<Pick<SharingForm, 'name' | 'password'>>) {
     this.patch({ ...patch, error: '' });
   }
   askAgain(asking: SharingForm['asking']) {
@@ -56,64 +55,47 @@ export class GroupActions {
     this.patch({ note });
   }
 
-  private keepMe(me: string) {
-    this.sharing.setMe(me.trim().slice(0, MAX_PERSON_NAME));
-  }
-  /** What was typed about a group that is open counts once the field is left. */
-  commit() {
-    if (!this.sharing.open) return;
-    const { me, name } = this.planner.state.sharingForm;
-    if (me.trim() && me !== this.sharing.me) this.keepMe(me);
-    // Without a name, the old one stays.
-    this.patch({ me: this.sharing.me });
-    if (name === null) return;
-    const next = name.trim().slice(0, MAX_NAME);
-    this.patch({ name: null });
-    if (next && next !== this.sharing.open.name) this.sharing.rename(next);
-  }
-
   share = () =>
-    this.run(async ({ me, name, password }) => {
-      this.keepMe(me);
-      await this.sharing.share((name ?? '').trim().slice(0, MAX_NAME), password);
-      this.ask();
+    this.run(async ({ name, password }) => {
+      await this.sharing.share(name.trim().slice(0, MAX_NAME), password);
+      // Another world may have been opened in the meantime.
+      if (this.sharing.open) this.ask();
     });
 
   /** Someone followed an invite link, or pasted it. */
-  invited(invite: string) {
-    this.planner.openDialog('join', 'input');
-    this.patch({ ...FRESH_SHARING_FORM, me: this.sharing.me, invite, isBusy: this.isBusy });
-  }
-  join = () =>
-    this.run(async ({ me, invite }) => {
-      this.keepMe(me);
-      await this.sharing.join(invite);
-      this.planner.close();
-      this.planner.say(`Joined ${this.sharing.open?.name}.`);
-    });
-
-  /** @param id null is for the plans of this browser */
-  switchTo = (id: string | null) =>
+  join = (invite: string) =>
     this.run(async () => {
-      await this.sharing.switchTo(id);
-      this.planner.close();
+      const { planner, sharing } = this;
+      const isPasted = () => ['open', 'invite'].includes(planner.state.dialog ?? '');
+      planner.setState({ isOpeningWorld: true, openError: '' });
+      try {
+        await sharing.join(invite);
+        if (isPasted()) planner.close();
+        planner.say(`Joined ${sharing.open?.name}.`);
+      } catch (problem) {
+        const error = describeProblem(problem);
+        if (isPasted()) planner.setState({ openError: error });
+        else planner.say(error, { label: 'Try again', run: () => void this.join(invite) });
+      } finally {
+        planner.setState({ isOpeningWorld: false });
+      }
     });
 
   leave = (keepCopy: boolean) =>
     this.run(() => {
       const name = this.sharing.open?.name;
       this.sharing.leave(keepCopy);
-      this.planner.say(`You left ${name}.${keepCopy ? COPIED : ''}`);
+      this.planner.say(`You left ${name}.${copied(keepCopy)}`);
     });
   destroy = (keepCopy: boolean) =>
     this.run(async () => {
       const name = this.sharing.open?.name;
       await this.sharing.destroy(keepCopy);
-      this.planner.say(`${name} was deleted for everyone.${keepCopy ? COPIED : ''}`);
+      this.planner.say(`${name} was deleted for everyone.${copied(keepCopy)}`);
     });
   renewInvite = () =>
     this.run(async () => {
       await this.sharing.renewInvite();
-      this.patch({ asking: null, note: 'This is the new link. Send it to your friends.' });
+      this.patch({ asking: null, note: 'This is the new link.' });
     });
 }

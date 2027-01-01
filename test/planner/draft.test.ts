@@ -1,7 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
-import { STORAGE_KEY } from '../../src/store/Store';
 import { buildView } from '../../src/view';
-import { goal, listOf, MemoryStorage, newPlanner, planById } from '../helpers';
+import { goal, listOf, MemoryStorage, newPlanner, planById, keepWorld } from '../helpers';
 import type { Planner } from '../../src/planner/Planner';
 
 const OIL = { id: 'oil', name: 'Oil Field', goals: [goal('crudeoil', 400)], site: { x: -1500, y: 0 } };
@@ -24,7 +23,7 @@ let storage: MemoryStorage;
 let planner: Planner;
 const open = (plans: object[] = [FUEL, OIL, PACKAGING]) => {
   storage = new MemoryStorage();
-  storage.setItem(STORAGE_KEY, JSON.stringify({ cur: 'fuel', plans }));
+  keepWorld(storage, { cur: 'fuel', plans });
   return newPlanner({}, storage);
 };
 beforeEach(() => {

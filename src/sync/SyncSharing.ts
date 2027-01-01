@@ -1,84 +1,66 @@
 import type { Planner } from '../planner/Planner';
 import type { Presence } from '../planner/presence';
-import { SharingError, type OpenGroup, type Sharing } from '../planner/sharing';
-import { mergePlans } from '../plan/mergePlans';
-import type { SharedPlans } from '../store/shared';
-import { mergeGear } from '../store/content';
-import { mergeStored, NO_GEAR } from '../store/Store';
+import { addressedWorld } from '../planner/routes';
+import { SharingError, type Connected, type OpenGroup, type Sharing } from '../planner/sharing';
+import { WorldIndex, type ListedWorld } from '../store/WorldIndex';
 import { isInvite, readInvite, writeInvite } from './invite';
+import type { Me } from './People';
 import { Room } from './Room';
-import { LIST_KEY, GroupList } from './GroupList';
 import * as Y from 'yjs';
 import { GroupDoc } from './GroupDoc';
 import { GroupServer } from './GroupServer';
 
-/** Shared plans, kept on the server that the app came from. */
+const UNNAMED = 'Shared world';
+
+/** Shared worlds, kept on the server that the app came from. */
 export class SyncSharing implements Sharing {
-  private readonly list: GroupList;
+  readonly index: WorldIndex;
   private readonly server: GroupServer;
   private planner: Planner | null = null;
   private room: Room | null = null;
-  /** The last request to open a group. An older one that is finished later is dropped. */
-  private opening: symbol | null = null;
   private readonly pointerListeners = new Set<() => void>();
 
   /** @param page the address of the app */
   constructor(storage: Storage | null, page = document.baseURI) {
-    this.list = new GroupList(storage);
+    this.index = new WorldIndex(storage);
     this.server = new GroupServer(page);
   }
 
-  /** Opens the group that was open last, before the app starts. Returns what went wrong. */
+  /** Gets the world to begin with ready if it is shared, before the app starts. Returns what went wrong. */
   async resume(): Promise<string> {
-    const last = this.list.find(this.list.read().open ?? '');
-    if (!last) return '';
+    const first = this.index.first(addressedWorld());
+    if (!first?.shared) return '';
     try {
-      this.room = await this.enter(last.id);
+      this.room = await this.connect(first.shared.group);
       return '';
     } catch (error) {
-      return `${last.name} couldn't be opened. ${(error as Error).message}`;
+      return `${first.name} couldn't be opened. ${(error as Error).message}`;
     }
   }
-  start(planner: Planner): SharedPlans | null {
+  start(planner: Planner) {
     this.planner = planner;
     this.follow();
-    if (typeof window !== 'undefined')
-      window.addEventListener('storage', (e) => {
-        if (e.key === LIST_KEY) this.followOtherTab();
-      });
-    return this.room?.plans ?? null;
+    const { room } = this;
+    const world = room && this.index.find(room.id);
+    return world && { world, plans: room.plans };
   }
 
-  get groups() {
-    return this.list.read().groups;
-  }
   get open(): OpenGroup | null {
     const { room } = this;
     if (!room) return null;
     const { connection, isWaiting, id } = room;
-    const { key = '' } = this.list.find(id) ?? {};
     return {
       id,
       name: this.name,
       connection,
       isWaiting,
-      isOwner: !!this.list.read().owned[id],
-      invite: writeInvite(this.server.page, { id, key }),
+      isOwner: !!this.index.read().owned[id],
+      invite: writeInvite(this.server.page, { id, key: this.keyOf(id) ?? '' }),
     };
   }
-  get sharedElsewhere() {
-    const { open, owned } = this.list.read();
-    return (!this.room && open && owned[open] && this.list.find(open)) || null;
-  }
+  private keyOf = (group: string) => this.index.find(group)?.shared?.key;
   get myId() {
-    return this.list.me.id;
-  }
-  get me() {
-    return this.list.read().me;
-  }
-  setMe(name: string) {
-    this.list.change({ me: name });
-    this.planner?.announce();
+    return this.index.person;
   }
 
   get people() {
@@ -97,18 +79,18 @@ export class SyncSharing implements Sharing {
 
   /** The open group, for what is asked of the server about it. */
   private get asked() {
-    const listed = this.room && this.list.find(this.room.id);
-    if (!listed) throw new SharingError('These plans are no longer open.');
-    return listed;
+    const shared = this.room && this.index.find(this.room.id)?.shared;
+    if (!shared) throw new SharingError('This world is no longer open.');
+    return shared;
   }
   versions = async () => {
-    const { id, key } = this.asked;
-    return this.server.versions(id, key);
+    const { group, key } = this.asked;
+    return this.server.versions(group, key);
   };
   contentAt = async (version: number) => {
-    const { id, key } = this.asked;
+    const { group, key } = this.asked;
     const doc = new Y.Doc();
-    Y.applyUpdate(doc, await this.server.version(id, key, version));
+    Y.applyUpdate(doc, await this.server.version(group, key, version));
     return new GroupDoc(doc).read();
   };
 
@@ -122,11 +104,15 @@ export class SyncSharing implements Sharing {
     }
   };
 
-  private readonly person = () => this.list.me;
-  private newRoom = (id: string) => new Room(id, this.server.syncAddress, () => this.list.find(id)?.key, this.person);
+  private readonly person = (): Me => {
+    const id = this.index.person;
+    return { id, color: [...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) };
+  };
+  private newRoom = (id: string, key?: string) =>
+    new Room(id, this.server.syncAddress, () => this.keyOf(id) ?? key, this.person);
 
-  private async enter(id: string) {
-    const room = this.newRoom(id);
+  async connect(group: string) {
+    const room = this.newRoom(group);
     try {
       await room.loadCopy();
       await room.untilFilled();
@@ -137,6 +123,12 @@ export class SyncSharing implements Sharing {
       room.close();
       throw error;
     }
+  }
+  use(next: Connected | null, isGone: boolean) {
+    const before = this.room;
+    this.room = next as Room | null;
+    before?.close(isGone);
+    this.follow();
   }
 
   /** Tells the app what happens in the open group. */
@@ -156,83 +148,59 @@ export class SyncSharing implements Sharing {
     };
     this.noteName();
   }
-  /** The list has the name too, for when the group isn't open. */
+  /** The list has the name too, for when the world isn't open. */
   private noteName() {
-    const listed = this.room && this.list.find(this.room.id);
-    if (listed && listed.name !== this.name) this.list.put({ ...listed, name: this.name });
+    const listed = this.room && this.index.find(this.room.id);
+    if (listed && listed.name !== this.name) this.index.put({ ...listed, name: this.name });
   }
   private get name() {
-    return this.room?.plans.name || 'Shared plans';
+    return this.room?.plans.name || UNNAMED;
   }
   rename(name: string) {
     this.room?.plans.rename(name);
     this.noteName();
     this.planner?.setState({});
   }
-
-  /** Another tab has left a group, or has a new key for it. */
-  readonly followOtherTab = () => {
-    const { room, planner } = this;
-    if (!room || !planner) return;
-    const listed = this.list.find(room.id);
-    if (listed) {
-      if (room.connection === 'refused' && listed.key !== room.usedKey) room.reconnect();
-      return;
-    }
-    const { name } = this;
-    this.show(null);
-    planner.say(`You left ${name} in another tab.`);
-  };
-
-  /** Puts a group on screen. */
-  private show(room: Room | null, forget = false) {
-    const before = this.room;
-    // What isn't saved yet still goes where it belongs.
-    this.planner!.flush();
-    this.room = room;
-    this.list.change({ open: room?.id ?? null });
-    this.planner!.openGroup(room?.plans ?? null);
-    before?.close(forget);
-    this.follow();
-  }
-
-  async switchTo(id: string | null) {
-    const opening = (this.opening = Symbol('open'));
-    if (id === (this.room?.id ?? null)) return;
-    const room = id === null ? null : await this.enter(id);
-    if (this.opening === opening) this.show(room);
-    else room?.close();
+  followKey() {
+    const { room } = this;
+    if (room?.connection === 'refused' && this.keyOf(room.id) !== room.usedKey) room.reconnect();
   }
 
   async share(name: string, password: string) {
-    const planner = this.planner!;
-    const { id, key, owner } = await this.server.create(password);
-    this.list.own(id, owner);
-    this.list.put({ id, key, name });
-    const room = this.newRoom(id);
+    const { store, worlds } = this.planner!;
+    store.keep();
+    const { id: world } = worlds.open;
+    const { id: group, key, owner } = await this.server.create(password);
+    const room = this.newRoom(group, key);
     const send = () => {
-      planner.flush();
-      const { plans, owned, gear } = planner.store.own();
-      room.plans.write({ plans, owned, gear });
+      this.planner!.flush();
+      room.plans.write(store.localAt(world).read());
     };
     try {
       await room.loadCopy();
       await room.untilOnline();
-      room.plans.rename(name || 'Shared plans');
+      room.plans.rename(name || UNNAMED);
       send();
       await room.untilSent();
+      const listed = this.index.find(world);
+      if (!listed || listed.shared) throw new SharingError('This world was changed in another tab. Try again.');
+      // Whatever was changed while it was on its way.
+      send();
+      this.index.own(group, owner);
+      this.index.put({ ...listed, name: room.plans.name, shared: { group, key } });
     } catch (error) {
       room.close(true);
-      this.list.remove(id);
-      this.list.disown(id);
-      await this.server.remove(id, owner).catch(() => {});
+      await this.server.remove(group, owner).catch(() => {});
       throw error;
     }
-    // Whatever was changed while it was on its way.
-    send();
-    this.show(room);
-    // From now on they live on the server.
-    planner.store.saveOwn({ ...planner.store.own(), plans: [] });
+    if (worlds.open.id === world) {
+      worlds.moveTo(room);
+      return;
+    }
+    // Another one was opened in the meantime. What is still on its way goes first.
+    store.forget(world);
+    await room.untilSent().catch(() => {});
+    room.close();
   }
 
   isInvite = isInvite;
@@ -240,25 +208,26 @@ export class SyncSharing implements Sharing {
   async join(text: string) {
     const invite = readInvite(text);
     if (!invite) throw new SharingError('Damaged or incomplete link. Copy it again.');
-    const { id, key } = invite;
-    const known = this.list.find(id);
+    const { id: group, key } = invite;
+    const known = this.index.find(group);
     // An old or damaged link must not take the place of a key that works.
-    if (known && known.key !== key) await this.checkKey(id, key);
-    this.list.put({ name: 'Shared plans', ...known, id, key });
-    if (this.room?.id === id) {
+    if (known?.shared && known.shared.key !== key) await this.checkKey(group, key);
+    const world: ListedWorld = { id: group, name: UNNAMED, plan: null, ...known, shared: { group, key } };
+    this.index.put(world);
+    if (this.room?.id === group) {
       if (this.room.usedKey !== key) this.room.reconnect();
       return;
     }
     try {
-      await this.switchTo(id);
+      await this.planner!.worlds.switchTo(world.id);
     } catch (error) {
-      if (!known) this.list.remove(id);
+      if (!known) this.index.remove(world.id);
       throw error;
     }
   }
   /** Throws if the server doesn't accept it. */
-  private async checkKey(id: string, key: string) {
-    const room = new Room(id, this.server.syncAddress, () => key, this.person);
+  private async checkKey(group: string, key: string) {
+    const room = new Room(group, this.server.syncAddress, () => key, this.person);
     try {
       await room.untilOnline();
     } finally {
@@ -266,63 +235,43 @@ export class SyncSharing implements Sharing {
     }
   }
 
-  /** Puts the shared plans next to the ones of this browser. Throws if they don't fit, before anything is given up. */
-  private keepCopy() {
-    const { store } = this.planner!;
-    const before = store.own();
-    const { plans, owned, gear } = this.room!.plans.read();
-    const merged = mergePlans(before.plans, plans);
-    store.saveOwn({
-      ...before,
-      plans: merged.plans,
-      owned: { ...before.owned, ...owned },
-      gear: mergeGear(NO_GEAR, before.gear, gear),
-    });
-    if (!store.failing) return;
-    store.saveOwn(before);
-    throw new SharingError("A copy doesn't fit into this browser. Save a backup first, under Settings.");
+  /** The open world as one that is only in this browser. */
+  private copy() {
+    return this.planner!.worlds.addCopy(this.name, this.room!.plans.read());
   }
-  private forget(id: string) {
-    this.list.remove(id);
-    this.show(null, true);
-  }
-
   leave(keepCopy: boolean) {
     const { room, planner } = this;
     if (!room || !planner) return;
     planner.flush();
-    if (keepCopy) this.keepCopy();
-    this.forget(room.id);
+    planner.worlds.leave(keepCopy ? this.copy() : null);
   }
 
   /** The open group, with the key that only whoever shared it has. */
   private get owned() {
-    const listed = this.room && this.list.find(this.room.id);
-    const owner = listed && this.list.read().owned[listed.id];
-    if (!owner) throw new SharingError('Only whoever shared these plans can do that.');
-    return { listed, owner };
+    const listed = this.room && this.index.find(this.room.id);
+    const owner = listed?.shared && this.index.read().owned[listed.shared.group];
+    if (!listed?.shared || !owner) throw new SharingError('Only whoever shared this world can do that.');
+    return { listed, group: listed.shared.group, owner };
   }
   async renewInvite() {
-    const { listed, owner } = this.owned;
-    const { key } = await this.server.renewKey(listed.id, owner);
-    this.list.put({ ...listed, key });
-    if (this.room?.id === listed.id) this.room.reconnect();
+    const { listed, group, owner } = this.owned;
+    const { key } = await this.server.renewKey(group, owner);
+    this.index.put({ ...listed, shared: { group, key } });
+    if (this.room?.id === group) this.room.reconnect();
   }
   async destroy(keepCopy: boolean) {
-    const { listed, owner } = this.owned;
-    this.planner!.flush();
-    const before = this.planner!.store.own();
-    if (keepCopy) this.keepCopy();
-    const copied = this.planner!.store.own();
+    const { group, owner } = this.owned;
+    const planner = this.planner!;
+    planner.flush();
+    const copy = keepCopy ? this.copy() : null;
     try {
-      await this.server.remove(listed.id, owner);
+      await this.server.remove(group, owner);
     } catch (error) {
-      // Another tab may have saved something in the meantime.
-      const { store } = this.planner!;
-      if (keepCopy) store.saveOwn(mergeStored(copied, before, store.own()));
+      if (copy) planner.store.remove(copy.id);
       throw error;
     }
-    this.list.disown(listed.id);
-    if (this.room?.id === listed.id) this.forget(listed.id);
+    this.index.disown(group);
+    if (this.room?.id === group) planner.worlds.leave(copy);
+    else this.index.remove(this.index.find(group)?.id ?? group);
   }
 }

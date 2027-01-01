@@ -70,7 +70,7 @@ export class Router {
     const { planner } = this;
     const arrive = this.hold();
     planner.dismiss();
-    const isThere = !('group' in route) || route.group === planner.groupId || (await planner.enterGroup(route.group));
+    const isThere = !('world' in route) || planner.worlds.isOpen(route.world) || (await planner.worlds.go(route.world));
     if (!arrive()) return;
     this.isArriving = isArriving;
     if (isThere) planner.goTo(route, isArriving);
@@ -122,7 +122,10 @@ export class Router {
         : this.isSamePlan(before, route)
           ? !!planner.state.tab
           : planner.has(before);
-      put(isKept && !entry.hasTask && !isArriving ? 'pushState' : 'replaceState', depth);
+      put(
+        isKept && !entry.hasTask && !isArriving && !this.isRenamed(before, route) ? 'pushState' : 'replaceState',
+        depth,
+      );
     } else if (depth > entry.depth) put('pushState', entry.floor);
     else if (depth < entry.depth) {
       const steps = entry.depth - Math.max(depth, entry.floor);
@@ -132,7 +135,14 @@ export class Router {
     this.shown = address;
   }
   private isSamePlan(before: Route, now: Route | null) {
-    return now?.at === 'plan' && before.at === 'plan' && now.id === before.id && now.group === before.group;
+    return (
+      now?.at === 'plan' && before.at === 'plan' && now.id === before.id && this.planner.worlds.isOpen(before.world)
+    );
+  }
+  /** The same view under another address, because its world has just been shared. */
+  private isRenamed(before: Route | null, now: Route | null) {
+    if (!before || !now || !('world' in now) || !('world' in before) || now.world === before.world) return false;
+    return this.planner.worlds.isOpen(before.world) && before.at === now.at;
   }
 
   private goBack(steps: number) {

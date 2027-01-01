@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Face } from '../view/people';
 
-/** Says who comes and goes to people who can't see the dots. Several at once are one message. */
+/** Says that the world is opened or closed elsewhere, to people who can't see the dots. Several at once are one message. */
 export function Arrivals({ faces }: { faces: Face[] }) {
   const [text, say] = useState('');
   const before = useRef(faces);
@@ -12,11 +12,13 @@ export function Arrivals({ faces }: { faces: Face[] }) {
   useEffect(() => {
     // Someone who loads the page again is only gone for a moment.
     const timer = setTimeout(() => {
-      const missingIn = (list: Face[]) => (face: Face) => !list.some((f) => f.id === face.id);
-      const came = now.current.filter(missingIn(before.current)).map((f) => `${f.name} came in.`);
-      const left = before.current.filter(missingIn(now.current)).map((f) => `${f.name} left.`);
+      const isMissing = (from: Face[], list: Face[]) => from.some((face) => !list.some((f) => f.id === face.id));
+      const news = [
+        isMissing(now.current, before.current) && 'Opened on another device.',
+        isMissing(before.current, now.current) && 'Closed on another device.',
+      ].filter(Boolean);
       before.current = now.current;
-      if (came.length + left.length) say([...came, ...left].join(' '));
+      if (news.length) say(news.join(' '));
     }, 1500);
     return () => clearTimeout(timer);
   }, [here]);

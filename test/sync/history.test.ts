@@ -42,7 +42,6 @@ test('an earlier day can be compared, brought back and undone', async () => {
   const now = new Date().setHours(12, 0, 0, 0);
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const { ada, ben, id } = await together();
-  ada.sharing.setMe('Ada');
   await new Promise((resolve) => setTimeout(resolve, STORE_DELAY_MS + 300));
   // The server only looks at the hour, and this is the next one.
   vi.spyOn(Date, 'now').mockImplementation(() => now + HOUR);
@@ -70,8 +69,10 @@ test('an earlier day can be compared, brought back and undone', async () => {
   ben.planner.openPage('plans');
   history.restore();
   await soon(() => expect(ben.plans).toEqual(['Smelter']));
-  expect(describeEntry(ben.sharing.log.at(-1)!)).toMatch(/^restored the plans from today, /);
-  await soon(() => expect(ben.planner.state.toast?.text).toMatch(/^Ada restored the plans from/));
+  expect(describeEntry(ben.sharing.log.at(-1)!)).toMatch(/^Restored the plans from today, /);
+  await soon(() =>
+    expect(ben.planner.state.toast?.text).toMatch(/^The plans from .* were restored on another device\.$/),
+  );
   ben.addPlan('Just now');
   await soon(() => expect(ada.plans).toEqual(['Just now', 'Smelter']));
   ada.planner.state.toast!.action!.run();
@@ -102,10 +103,9 @@ test('only members can see how it was', async () => {
   expect(answer.status).toBe(403);
 });
 
-test('what everyone did, in words', () => {
+test('what was done, in words', () => {
   const entry = (patch: Partial<LogEntry>): LogEntry => ({
     at: 0,
-    by: 'Ada',
     who: 'ada',
     id: 'a',
     name: 'Smelter',
@@ -114,16 +114,16 @@ test('what everyone did, in words', () => {
     ...patch,
   });
   const cases: [Partial<LogEntry>, string][] = [
-    [{ what: 'added' }, 'started Smelter'],
-    [{ what: 'removed' }, 'deleted Smelter'],
-    [{ what: 'restored' }, 'brought Smelter back'],
-    [{ fields: ['at'] }, 'moved Smelter'],
-    [{ fields: ['name', 'plan'] }, 'changed the name and the recipes of Smelter'],
-    [{ fields: ['goals', 'miner', 'speed'] }, 'changed the products, the miners and the speed of Smelter'],
-    [{ fields: ['have'] }, 'changed the raw materials of Smelter'],
-    [{ fields: ['somethingNew'] }, 'changed Smelter'],
-    [{ id: ALL, what: 'added' }, 'shared these plans'],
-    [{ id: ALL, fields: ['gear', 'recipes'] }, 'changed the best miner, belt and pipe and the unlocked recipes'],
+    [{ what: 'added' }, 'Started Smelter'],
+    [{ what: 'removed' }, 'Deleted Smelter'],
+    [{ what: 'restored' }, 'Brought Smelter back'],
+    [{ fields: ['at'] }, 'Moved Smelter'],
+    [{ fields: ['name', 'plan'] }, 'Changed the name and the recipes of Smelter'],
+    [{ fields: ['goals', 'miner', 'speed'] }, 'Changed the products, the miners and the speed of Smelter'],
+    [{ fields: ['have'] }, 'Changed the raw materials of Smelter'],
+    [{ fields: ['somethingNew'] }, 'Changed Smelter'],
+    [{ id: ALL, what: 'added' }, 'Shared these plans'],
+    [{ id: ALL, fields: ['gear', 'recipes'] }, 'Changed the best miner, belt and pipe and the unlocked recipes'],
   ];
   cases.forEach(([patch, text]) => expect(describeEntry(entry(patch))).toBe(text));
   const noon = new Date(2026, 5, 10, 12).getTime();

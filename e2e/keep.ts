@@ -10,11 +10,22 @@ export const watchErrors = (page: Page) => {
   return errors;
 };
 
+/** A world with these plans, the way the browser stores it. */
+const worldWith = ({ cur = null, plans }: { cur?: string | null; plans: object[] }) => ({
+  'beltline-worlds': JSON.stringify({ last: 'w', worlds: [{ id: 'w', name: 'My world', plan: cur, shared: null }] }),
+  'beltline-world-w': JSON.stringify({ plans }),
+});
+
 /** Leaves these plans in the browser, unless it already has some. */
 export const keep = (page: Page, data: { cur?: string; plans: object[] }) =>
-  page.addInitScript((text) => {
-    if (!localStorage.getItem('beltline')) localStorage.setItem('beltline', text);
-  }, JSON.stringify(data));
+  page.addInitScript((entries) => {
+    if (!localStorage.getItem('beltline-worlds')) Object.assign(localStorage, entries);
+  }, worldWith(data));
+/** Puts them in the place of what is there, and loads the page again. */
+export const replaceWith = async (page: Page, data: { cur?: string; plans: object[] }) => {
+  await page.evaluate((entries) => Object.assign(localStorage, entries), worldWith(data));
+  await page.goto('/');
+};
 
 export const BIG_PLAN = {
   id: 'big',

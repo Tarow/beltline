@@ -6,9 +6,7 @@ import { swappedIn } from '../plan/recipesFor';
 import { decode, encodeBackup, encodePlan, LINK_TOKEN } from '../plan/shareCode';
 import { ownAddress, showLink } from './address';
 import { downloadText } from './download';
-import { checkBackup, readBackup, writeBackup, type Backup } from '../store/backup';
-import { mergeGear } from '../store/content';
-import { NO_GEAR } from '../store/Store';
+import { checkBackup, readBackup, writeBackup, type BackupWorld } from '../store/backup';
 import type { Planner } from './Planner';
 
 /** A file is larger than the same plans in the browser, which stops at about 5 MB. */
@@ -153,7 +151,7 @@ export class PlanLibrary {
     planner.write({ ...data, plans });
     const open = removed.find((r) => r.plan.id === planner.state.planId);
     if (open) {
-      const page = planner.isOnMap ? 'map' : planner.state.page;
+      const page = planner.isOnMap ? 'map' : plans.length ? planner.state.page : 'plans';
       const mapView = (planner.isOnMap && planner.map.frame?.view) || null;
       planner.show(plans[Math.min(open.index, plans.length - 1)]);
       planner.setState({ page, mapView });
@@ -207,7 +205,7 @@ export class PlanLibrary {
     const encoding = (this.encoding = Symbol('share'));
     const isCurrent = () => this.encoding === encoding;
     try {
-      const code = await (all ? encodeBackup(writeBackup(planner.store.load(), 0)) : encodePlan(this.portable()));
+      const code = await (all ? encodeBackup(writeBackup(planner.worlds.forBackup, 0)) : encodePlan(this.portable()));
       const address = all ? null : ownAddress();
       if (isCurrent()) planner.setState({ shareCode: `${address ? `${address}#` : ''}${LINK_TOKEN}${code}` });
     } catch {
@@ -215,7 +213,7 @@ export class PlanLibrary {
     }
   }
 
-  /** Puts plans from a backup next to the ones that are here. */
+  /** Puts plans next to the ones that are here. */
   add(plans: Parameters<typeof mergePlans>[1]) {
     const { planner } = this;
     planner.flush();
@@ -250,7 +248,7 @@ export class PlanLibrary {
   /** Opens a link or copied text. A plan is only shown, a backup is added. */
   async openText(text: string) {
     if (this.planner.sharing?.isInvite(text)) {
-      this.planner.group?.invited(text);
+      await this.planner.group?.join(text);
       return;
     }
     try {
@@ -268,16 +266,11 @@ export class PlanLibrary {
     if (!(await this.restoreFile(file))) this.planner.setState({ openError: "That isn't a backup from this app." });
   }
 
-  /**
-   * False for anything that isn't a backup from this app.
-   *
-   * @param isReturning for one that this browser wrote, so what was unlocked and set comes back too
-   */
-  async restoreFile(file: File, isReturning = false) {
+  /** False for anything that isn't a backup from this app. */
+  async restoreFile(file: File) {
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error('Too big');
-      const backup = readBackup(await file.text());
-      this.restoreBackup(backup, isReturning);
+      this.restoreBackup(readBackup(await file.text()));
       return true;
     } catch {
       return false;
@@ -285,26 +278,31 @@ export class PlanLibrary {
   }
 
   /** Adds what is in a file to what is here. */
-  private restoreBackup(backup: Backup, isReturning = false) {
-    // On a browser with no plans yet this is a move, so what the player has unlocked comes along too.
-    if (isReturning || !this.planner.store.load().plans.length) this.takeSettings(backup);
-    this.add(backup.plans);
-  }
-
-  /** What has been set here already counts more. */
-  private takeSettings({ owned, gear }: Backup) {
+  private restoreBackup(backup: BackupWorld[]) {
     const { planner } = this;
-    const { state } = planner;
-    planner.takeSettings({ ...state.owned, ...owned }, mergeGear(NO_GEAR, state.gear, gear));
+    const { added, merged } = planner.worlds.restore(backup);
+    // With only one world, nobody has to know that there are any.
+    const isNamed = added.length > 0 && planner.worlds.hasSeveral;
+    const sum = (amounts: number[]) => amounts.reduce((a, b) => a + b, 0);
+    const plans = sum(merged.filter((m) => m.isHere || !isNamed).map((m) => m.plans));
+    const skipped = sum(merged.map((m) => m.skipped));
+    planner.openPage('plans');
+    const note = [
+      isNamed ? `Added ${joinNames(added.map((w) => w.name))}.` : '',
+      plans ? `Added ${countOf(plans, 'plan')}.` : '',
+      skipped ? `${countOf(skipped, 'plan')} ${skipped === 1 ? 'was' : 'were'} already here.` : '',
+    ];
+    planner.setState({ note: note.filter(Boolean).join(' ') || 'Nothing new in it.' });
+    planner.backup.update();
   }
 
-  /** Everything there is, for another browser or for safekeeping. */
+  /** All worlds of this browser, for another browser or for safekeeping. */
   saveFile() {
     this.planner.flush();
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
       .map((n) => String(n).padStart(2, '0'))
       .join('-');
-    downloadText(`factory-plans-${date}.json`, writeBackup(this.planner.store.load()));
+    downloadText(`factory-plans-${date}.json`, writeBackup(this.planner.worlds.forBackup));
   }
 }

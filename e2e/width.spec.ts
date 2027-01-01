@@ -14,7 +14,7 @@ test('the details of a factory on the map fit its panel', async ({ page, isMobil
       },
     ],
   });
-  await page.goto('/#/plans');
+  await page.goto('/#/w/w');
   await page.getByRole('button', { name: /^Rods/ }).click();
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   if (isMobile) await page.locator('.setup-summary').click();

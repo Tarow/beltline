@@ -33,6 +33,12 @@
   box-shadow: inset 0 -2px 0 var(--accent);
   border-radius: 9px 9px 0 0;
 }
+.nav-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+}
 .page-header {
   z-index: 7;
   min-height: 48px;
@@ -208,11 +214,34 @@
   display: inline-flex;
 }
 .menu-button {
-  width: 32px;
+  max-width: 220px;
   height: 36px;
+  box-sizing: border-box;
+  padding: 0 8px 0 12px;
   border-radius: 9px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+.is-narrow .menu-button {
+  max-width: 130px;
+  height: 40px;
+}
+/* Outside of a plan everything is in one line, where the name of the world gives way first. */
+.is-narrow .page-header:not(:has(.tabs)) {
+  flex-wrap: nowrap;
+}
+.is-narrow .page-header:not(:has(.tabs)) .where {
+  flex: 1 1 auto;
+}
+.is-narrow .page-header:not(:has(.tabs)) .header-actions {
+  flex: 0 100 auto;
+  flex-wrap: nowrap;
+}
+.menu:has(.menu-button) {
+  flex: 0 1 auto;
+  min-width: 76px;
 }
 .menu-list {
   position: absolute;
@@ -230,20 +259,31 @@
   display: flex;
   flex-direction: column;
 }
-/* Below the whole title, so that it never sticks out on the left. */
-.where .menu {
-  position: static;
-}
-.where .menu-list {
-  right: auto;
-  left: 0;
-}
 .menu-list button {
   flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
   min-height: 44px;
   padding: 0 12px;
   border-radius: 8px;
   font-weight: 500;
+}
+
+.menu-list button[aria-pressed='true'] {
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.menu-list .is-apart {
+  margin-top: 13px;
+  position: relative;
+}
+.menu-list .is-apart::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0 auto;
+  border-top: 1px solid var(--line);
 }
 
 /* A page of its own, without a map or a chart */
@@ -341,6 +381,9 @@
 }
 .page-card .page-actions + p {
   margin: 10px 0 0;
+}
+.world-list {
+  margin: 0 -12px 10px;
 }
 .page-card.is-row {
   align-items: center;

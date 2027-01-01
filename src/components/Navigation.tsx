@@ -33,7 +33,12 @@ export function MainNav({ nav, isNarrow }: { nav: NavView; isNarrow: boolean }) 
           </a>
         ))}
       </nav>
-      {nav.company?.hasButton && !isNarrow && <Company company={nav.company} />}
+      {!isNarrow && (
+        <div class="nav-side">
+          {nav.company?.hasButton && <Company company={nav.company} />}
+          {nav.world && <WorldMenu world={nav.world} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -41,11 +46,12 @@ export function MainNav({ nav, isNarrow }: { nav: NavView; isNarrow: boolean }) 
 interface PageHeaderProps {
   header: HeaderView;
   company: NavView['company'];
+  world: NavView['world'];
   isNarrow: boolean;
 }
 /** Where this is, with the way up, and how to look at it. */
-export function PageHeader({ header, company, isNarrow }: PageHeaderProps) {
-  const { parent, name, groups, tabs, more, hasUndo, undo, redo, share, isTight } = header;
+export function PageHeader({ header, company, world, isNarrow }: PageHeaderProps) {
+  const { parent, name, note, tabs, more, hasUndo, undo, redo, share, isTight } = header;
   return (
     <header class="page-header">
       <div class="where">
@@ -57,22 +63,12 @@ export function PageHeader({ header, company, isNarrow }: PageHeaderProps) {
             </a>
           </nav>
         )}
-        {parent && !isNarrow && (
-          <span class="soft" aria-hidden="true">
-            ›
-          </span>
-        )}
         <h1 class="page-name clip" tabIndex={-1} title={name}>
           {name}
         </h1>
-        {groups && (
-          <Menu label="Other plans" choices={groups.choices}>
-            <Icon name="chevron" />
-          </Menu>
-        )}
-        {groups?.note && (
+        {note && (
           <span role="status" class="soft small nowrap">
-            {groups.note}
+            {note}
           </span>
         )}
       </div>
@@ -102,13 +98,24 @@ export function PageHeader({ header, company, isNarrow }: PageHeaderProps) {
               {share.label}
             </button>
           ))}
+        {/* Inside a plan, a small screen has no room for it. */}
+        {isNarrow && world && !parent && <WorldMenu world={world} />}
         {more && <Menu label={more.label} choices={more.choices} />}
       </div>
     </header>
   );
 }
 
-/** Who else is in the group, or that there is no connection. Opens everything about sharing it. */
+function WorldMenu({ world }: { world: NonNullable<NavView['world']> }) {
+  return (
+    <Menu label={`World: ${world.name}`} choices={world.choices}>
+      <span class="clip">{world.name}</span>
+      <Icon name="chevron" />
+    </Menu>
+  );
+}
+
+/** Where else the world is open, or that there is no connection. Opens everything about sharing it. */
 function Company({ company }: { company: NonNullable<NavView['company']> }) {
   const { faces, most, trouble, isBad, label, open } = company;
   return (
@@ -117,7 +124,7 @@ function Company({ company }: { company: NonNullable<NavView['company']> }) {
         <span class={`trouble ${isBad ? 'alert-text' : 'soft'}`}>{trouble}</span>
       ) : (
         <>
-          {!faces.length && <Icon name="people" />}
+          <Icon name="people" />
           <Faces faces={faces} most={most} />
         </>
       )}

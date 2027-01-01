@@ -14,6 +14,7 @@ import { buildGroup } from './dialogs/group';
 import { buildHistory } from './dialogs/history';
 import { buildOpenPlan, buildShare } from './dialogs/sharing';
 import { buildSave } from './dialogs/save';
+import { buildWorld } from './dialogs/world';
 import { buildMap } from './map';
 import { buildMissing } from './missing';
 import { buildHeader, buildNav } from './navigation';
@@ -56,7 +57,7 @@ export function buildView(planner: Planner) {
     isNarrow: narrow,
     isDark: ctx.dark,
     isDetailsBeside: detailsBeside,
-    /** The map shows all factories, and not one plan. */
+    /** The world map, with all factories and not one plan. */
     isWorld: state.page === 'map',
     centre: map?.panel.overlay ? '50%' : stage.centre,
     setup: buildSetup(ctx, alerts, selectPart),
@@ -76,10 +77,11 @@ export function buildView(planner: Planner) {
     gear: dialog === 'gear' ? buildGear(ctx) : null,
     power: dialog === 'power' ? buildPower(ctx) : null,
     share: dialog === 'share' || dialog === 'shareAll' ? buildShare(ctx) : null,
-    group: dialog === 'sharing' || dialog === 'join' ? buildGroup(ctx) : null,
+    group: dialog === 'sharing' ? buildGroup(ctx) : null,
     history: dialog === 'history' ? buildHistory(ctx) : null,
+    world: dialog === 'world' ? buildWorld(ctx) : null,
     save: dialog === 'import' ? buildSave(ctx) : null,
-    openPlan: dialog === 'open' ? buildOpenPlan(ctx) : null,
+    openPlan: dialog === 'open' || dialog === 'invite' ? buildOpenPlan(ctx) : null,
     toast: toast && {
       text: toast.text,
       actionLabel: toast.action?.label ?? '',

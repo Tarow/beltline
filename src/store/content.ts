@@ -1,7 +1,8 @@
 import type { SavedPlan } from '../plan/content';
 import type { Unlocked } from '../types';
 import { applyChanges, changesBetween, isSame, type Records } from './fields';
-import type { Gear } from './Store';
+import type { Gear } from './gear';
+import type { WorldContent } from './world';
 
 const byId = (plans: SavedPlan[]): Record<string, SavedPlan> => Object.fromEntries(plans.map((p) => [p.id, p]));
 export const orderOf = (plans: SavedPlan[]) => plans.map((p) => p.id);
@@ -46,4 +47,10 @@ export const mergeGear = (before: Gear, after: Gear, other: Gear): Gear => ({
   belt: before.belt === after.belt ? other.belt : after.belt,
   pipe: before.pipe === after.pipe ? other.pipe : after.pipe,
   miner: before.miner === after.miner ? other.miner : after.miner,
+});
+/** Puts what changed between `before` and `after` into the other one. */
+export const mergeContent = (before: WorldContent, after: WorldContent, other: WorldContent): WorldContent => ({
+  plans: mergePlanLists(before.plans, after.plans, other.plans),
+  owned: mergeUnlocked(before.owned, after.owned, other.owned),
+  gear: mergeGear(before.gear, after.gear, other.gear),
 });

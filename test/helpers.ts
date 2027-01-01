@@ -5,7 +5,7 @@ import type { SavedPlan, UncheckedPlan } from '../src/plan/content';
 import { encodePlan, decode } from '../src/plan/shareCode';
 import { Planner } from '../src/planner/Planner';
 import type { PlannerState } from '../src/planner/state';
-import { STORAGE_KEY } from '../src/store/Store';
+import { FIRST_NAME, INDEX_KEY, worldKey } from '../src/store/WorldIndex';
 
 /** Browser storage in memory. `limit` is how many characters fit. */
 export class MemoryStorage implements Storage {
@@ -25,6 +25,17 @@ export class MemoryStorage implements Storage {
   };
 }
 
+/** Leaves a world in the browser, for the next planner that starts. */
+export const keepWorld = (
+  storage: Storage,
+  { cur = null, plans }: { cur?: string | null; plans: unknown[] },
+  id = 'w',
+) => {
+  const worlds = [{ id, name: FIRST_NAME, plan: cur, shared: null }];
+  storage.setItem(INDEX_KEY, JSON.stringify({ last: id, worlds }));
+  storage.setItem(worldKey(id), JSON.stringify({ plans }));
+};
+
 export const newPlanner = (state: Partial<PlannerState> = {}, storage: Storage | null = null) => {
   const planner = new Planner(() => {}, storage);
   // Someone who has products is looking at their plan.
@@ -37,8 +48,7 @@ export const goal = (id: ItemId, text: string | number) => ({ id, text: String(t
 /** A plan with some of everything: 4 Heavy Modular Frames and 10 Motors a minute. */
 export const BIG_PLAN = { goals: [goal('heavymodularframe', 4), goal('motor', 10)] };
 /** Leaves it in this browser, for the next planner that starts. */
-export const keepBigPlan = () =>
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ plans: [{ id: 'big', name: '', ...BIG_PLAN }] }));
+export const keepBigPlan = () => keepWorld(localStorage, { plans: [{ id: 'big', name: '', ...BIG_PLAN }] });
 
 /** A planner that holds these plans, with the first one open. */
 export const plannerWith = (...plans: UncheckedPlan[]) => {

@@ -1,10 +1,11 @@
 import type { SharingForm } from '../../planner/state';
+import { countOf } from '../../core/format';
 import { describeConnection } from '../connection';
 import type { ViewContext } from '../context';
 import { listPeople } from '../people';
 import { copyText } from './sharing';
 
-/** Sharing plans with friends, joining theirs, and what can be done with it after that. */
+/** Sharing a world, and what can be done with it after that. */
 export function buildGroup(ctx: ViewContext) {
   const { planner, state } = ctx;
   const { sharing, group: actions } = planner;
@@ -12,21 +13,15 @@ export function buildGroup(ctx: ViewContext) {
   const { sharingForm: form, dialog } = state;
   const { open } = sharing;
   const { isBusy, error } = form;
-  const me = { text: form.me, type: (text: string) => actions.type({ me: text }), commit: () => actions.commit() };
-  const hasName = !!form.me.trim();
 
-  const join = () => ({
-    submit: () => void actions.join(),
-    canSubmit: hasName && !isBusy,
-    label: isBusy ? 'Joining' : 'Join',
-  });
   const share = () => ({
-    name: { text: form.name ?? '', type: (text: string) => actions.type({ name: text }) },
+    text: `Puts this world on the server, with ${countOf(state.plans.length, 'plan')}, unlocked recipes and gear. Anyone with the link can edit it.`,
+    name: { text: form.name, type: (text: string) => actions.type({ name: text }) },
     password: { text: form.password, type: (text: string) => actions.type({ password: text }) },
     submit: () => void actions.share(),
-    canSubmit: hasName && !!form.name?.trim() && !!form.password && !isBusy,
+    canSubmit: !!form.name.trim() && !!form.password && !isBusy,
     label: isBusy ? 'Sharing' : 'Share',
-    backupNote: planner.backup.state.is === 'off' ? '' : 'Auto backup leaves out shared plans.',
+    backupNote: planner.backup.state.is === 'off' ? '' : 'Auto backup leaves out shared worlds.',
   });
   const manage = (group: NonNullable<typeof open>) => ({
     title: group.name,
@@ -37,11 +32,6 @@ export function buildGroup(ctx: ViewContext) {
     /** @param field shows the link. Older browsers copy from there. */
     copy: async (field: HTMLInputElement | null) => actions.say(await copyText(group.invite, field)),
     note: form.note,
-    name: {
-      text: form.name ?? group.name,
-      type: (text: string) => actions.type({ name: text }),
-      commit: () => actions.commit(),
-    },
     renew: group.isOwner ? () => actions.askAgain('renew') : null,
     leave: () => actions.askAgain('leave'),
     destroy: group.isOwner ? () => actions.askAgain('destroy') : null,
@@ -53,7 +43,7 @@ export function buildGroup(ctx: ViewContext) {
     if (asking === 'renew')
       return {
         title: 'New link?',
-        text: 'The old link stops working for everyone, also for friends who are in it already. Send them the new one.',
+        text: 'The old link stops working everywhere, also where this world is open already. Open the new one there.',
         buttons: [{ label: 'New link', run: () => void actions.renewInvite() }],
         cancel,
       };
@@ -62,14 +52,14 @@ export function buildGroup(ctx: ViewContext) {
     const verb = isLeaving ? 'Leave' : 'Delete';
     const isShutOut = open?.connection === 'refused';
     const describe = () => {
-      if (!isLeaving) return 'This deletes the plans on the server, for you and all your friends.';
+      if (!isLeaving) return 'This deletes the world on the server, for everyone who has it.';
       if (isShutOut)
-        return 'They were deleted, or their invite link was replaced. What you see here is the last copy you got.';
+        return 'It was deleted, or its invite link was replaced. What you see here is the last copy you got.';
       const unsent = open?.isWaiting ? ' Your latest changes have not reached the server yet and would be lost.' : '';
       return `You can come back with the invite link.${unsent}`;
     };
     return {
-      title: isLeaving ? 'Leave group?' : 'Delete for everyone?',
+      title: isLeaving ? `Leave ${open!.name}?` : 'Delete for everyone?',
       text: describe(),
       buttons: [
         { label: `${verb} and keep a copy`, run: run(true) },
@@ -80,10 +70,8 @@ export function buildGroup(ctx: ViewContext) {
   };
 
   return {
-    me,
     isBusy,
     error,
-    join: dialog === 'join' ? join() : null,
     share: dialog === 'sharing' && !open ? share() : null,
     manage: dialog === 'sharing' && open ? manage(open) : null,
     question: dialog === 'sharing' && open && form.asking ? question(form.asking) : null,

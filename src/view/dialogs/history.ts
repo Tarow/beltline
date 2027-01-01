@@ -21,24 +21,24 @@ const PARTS: Record<string, string> = {
 /** Of a long list, only the last ones are shown at first. */
 const SHOWN = 200;
 
-/** What someone did, to go after their name. */
+/** What was done. */
 export function describeEntry(entry: LogEntry): string {
   const { id, what, name, fields } = entry;
   const returned = returnedTo(entry);
-  if (returned) return `restored the plans from ${formatMoment(returned)}`;
+  if (returned) return `Restored the plans from ${formatMoment(returned)}`;
   const parts = joinNames(fields.flatMap((f) => PARTS[f] ?? []));
   if (id === ALL) {
-    if (what === 'added') return 'shared these plans';
-    return `changed ${parts || 'something'}`;
+    if (what === 'added') return 'Shared these plans';
+    return `Changed ${parts || 'something'}`;
   }
   const subject = name || 'a plan';
-  if (what === 'removed') return `deleted ${subject}`;
-  if (what === 'restored') return `brought ${subject} back`;
-  if (what === 'added') return `started ${subject}`;
-  if (what === 'kept') return `kept the changes to ${subject}`;
-  if (what === 'discarded') return `discarded the changes to ${subject}`;
-  if (fields.length === 1 && fields[0] === 'at') return `moved ${subject}`;
-  return parts ? `changed ${parts} of ${subject}` : `changed ${subject}`;
+  if (what === 'removed') return `Deleted ${subject}`;
+  if (what === 'restored') return `Brought ${subject} back`;
+  if (what === 'added') return `Started ${subject}`;
+  if (what === 'kept') return `Kept the changes to ${subject}`;
+  if (what === 'discarded') return `Discarded the changes to ${subject}`;
+  if (fields.length === 1 && fields[0] === 'at') return `Moved ${subject}`;
+  return parts ? `Changed ${parts} of ${subject}` : `Changed ${subject}`;
 }
 
 /** What bringing back these plans would do to the ones of today. */
@@ -57,7 +57,7 @@ function describeReturn(then: SavedPlan[], now: SavedPlan[]) {
   };
 }
 
-/** The dialog with what everyone did, the latest first. */
+/** The dialog with everything that was done, the latest first. */
 export function buildHistory({ planner, state }: ViewContext) {
   const { sharing, history: actions } = planner;
   if (!sharing?.open || !actions) return null;
@@ -70,7 +70,6 @@ export function buildHistory({ planner, state }: ViewContext) {
       .map((e, i) => ({
         key: `${e.at} ${i}`,
         time: formatTime(e.at),
-        by: e.by || 'Someone',
         text: describeEntry(e),
         open: state.plans.some((p) => p.id === e.id)
           ? () => {

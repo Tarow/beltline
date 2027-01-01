@@ -32,12 +32,17 @@ export function OpenPlan({ openPlan }: { openPlan: Part<'openPlan'> }) {
             onEnter={openPlan.open}
             inputRef={focus.inputRef}
           />
-          <button type="button" class="primary" onClick={openPlan.open} disabled={!openPlan.text.trim()}>
+          <button
+            type="button"
+            class="primary"
+            onClick={openPlan.open}
+            disabled={openPlan.isBusy || !openPlan.text.trim()}
+          >
             Open
           </button>
         </div>
         <Problem text={openPlan.error} />
-        {!openPlan.isBackup && file}
+        {openPlan.hasFile && !openPlan.isBackup && file}
       </div>
     </Dialog>
   );

@@ -1,10 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 
+interface MenuChoice {
+  name: string;
+  run: () => void;
+  note?: string;
+  /** For one of several, of which one is on. */
+  isOn?: boolean;
+  /** Begins another group. */
+  isApart?: boolean;
+}
 interface MenuProps {
   label: string;
-  choices: { name: string; run: () => void }[];
+  choices: MenuChoice[];
   /** What is on the button. Three dots without it. */
   children?: ComponentChildren;
 }
@@ -73,7 +82,7 @@ export function Menu({ label, choices, children }: MenuProps) {
     <span class="menu" ref={box} onKeyDown={onKeyDown}>
       <button
         type="button"
-        class={`ghost ${children ? 'menu-button' : 'icon-button'}`}
+        class={children ? 'filled menu-button' : 'ghost icon-button'}
         ref={opener}
         onClick={() => setOpen(!isOpen)}
         aria-expanded={isOpen}
@@ -84,17 +93,19 @@ export function Menu({ label, choices, children }: MenuProps) {
       </button>
       {isOpen && (
         <span class="menu-list float" ref={list} role="group" aria-label={label} style={place}>
-          {choices.map((choice) => (
+          {choices.map((choice, i) => (
             <button
-              key={choice.name}
+              key={`${i} ${choice.name}`}
               type="button"
-              class="ghost clip"
+              class={`ghost ${choice.isApart ? 'is-apart' : ''}`}
+              aria-pressed={choice.isOn}
               onClick={() => {
                 close();
                 choice.run();
               }}
             >
-              {choice.name}
+              <span class="clip">{choice.name}</span>
+              {choice.note && <span class="soft small">{choice.note}</span>}
             </button>
           ))}
         </span>

@@ -3,7 +3,8 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Map as YMap } from 'yjs';
 import { ALTERNATES } from '../../src/core/catalog';
 import { emptyPlan, packPlan } from '../../src/plan/content';
-import { STORAGE_KEY, type StoredData } from '../../src/store/Store';
+import { worldKey } from '../../src/store/WorldIndex';
+import type { WorldContent } from '../../src/store/world';
 import { goal, planById } from '../helpers';
 import { PASSWORD, person, roomOf, soon, together, type Person } from './people';
 
@@ -23,7 +24,7 @@ const inPlan = async (...goals: [string, number][]) => {
 const goalsOf = (who: Person) => who.planner.state.goals.map((g) => `${g.id} ${g.text}`);
 const typeInShareDialog = (who: Person) => {
   who.planner.group!.ask();
-  who.planner.group!.type({ me: who.name, name: 'Our server', password: PASSWORD });
+  who.planner.group!.type({ name: 'Our server', password: PASSWORD });
 };
 
 describe('in the same plan', () => {
@@ -166,10 +167,10 @@ describe('on the map', () => {
 describe('what belongs to one person', () => {
   test('a drag that began in another group is let go', async () => {
     const { ada, ben } = await together();
-    await ben.sharing.switchTo(null);
+    ben.planner.worlds.create('Solo');
     ben.addPlan('Secret base');
     const finish = ben.planner.beginDrag();
-    await ben.sharing.switchTo(ben.sharing.groups[0].id);
+    await ben.openShared();
     finish();
     expect(ben.planner.canUndo).toBe(false);
     expect(ada.plans).toEqual(['Smelter']);
@@ -197,7 +198,7 @@ describe('sharing and leaving', () => {
     ada.planner.close();
     typeInShareDialog(ada);
     await Promise.all([first, ada.planner.group!.share()]);
-    expect(ada.sharing.groups).toHaveLength(1);
+    expect(ada.shared).toHaveLength(1);
     expect(ada.plans).toEqual(['Smelter']);
   });
   test('an old or damaged link does not replace the key that works', async () => {
@@ -219,7 +220,7 @@ describe('sharing and leaving', () => {
     // Before the news has arrived there.
     tab.rename(id, 'Changed');
     await soon(() => expect(ada.plans).toEqual(['Changed']));
-    tab.sharing.followOtherTab();
+    tab.planner.worlds.follow();
     expect(tab.sharing.open).toBeNull();
     expect(tab.planner.state.toast?.text).toBe('You left Our server in another tab.');
   });
@@ -234,7 +235,7 @@ describe('sharing and leaving', () => {
     const { ada, ben } = await together();
     const set = ada.storage.setItem;
     ada.storage.setItem = (key, value) => {
-      if (key === STORAGE_KEY && (JSON.parse(value) as StoredData).plans.length) throw new Error('Full');
+      if (key.startsWith(worldKey('')) && (JSON.parse(value) as WorldContent).plans.length) throw new Error('Full');
       set(key, value);
     };
     await expect(ada.sharing.destroy(true)).rejects.toThrow("doesn't fit");
@@ -242,18 +243,13 @@ describe('sharing and leaving', () => {
     await soon(() => expect(ada.plans).toEqual(['Refinery', 'Smelter']));
     expect(ada.planner.store.failing).toBe(false);
   });
-  test('the name of the group only changes when someone types another one', async () => {
+  test('everyone sees when someone renames the world', async () => {
     const { ada, ben } = await together();
-    const actions = ada.planner.group!;
-    actions.ask();
-    actions.type({ name: 'New name' });
-    actions.commit();
+    ada.planner.worlds.rename('New name');
     await soon(() => expect(ben.sharing.open?.name).toBe('New name'));
-    actions.ask();
-    ben.sharing.rename('By Ben');
+    ben.planner.worlds.rename('By Ben');
     await soon(() => expect(ada.sharing.open?.name).toBe('By Ben'));
-    actions.commit();
-    expect(ada.sharing.open?.name).toBe('By Ben');
+    expect(ada.planner.worlds.open.name, 'also in the list').toBe('By Ben');
   });
   test('a value that makes no sense locks nobody out', async () => {
     const { ada, ben } = await together();

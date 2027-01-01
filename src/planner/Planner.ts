@@ -33,8 +33,8 @@ import { writeBackup } from '../store/backup';
 import { mergeGear, mergePlan, mergeUnlocked } from '../store/content';
 import { isSame } from '../store/fields';
 import { nameOf, returnedTo } from '../store/log';
-import type { SharedPlans } from '../store/shared';
-import { browserStorage, mergeSettings, Store, type Gear, type Settings, type StoredData } from '../store/Store';
+import type { Gear } from '../store/gear';
+import { browserStorage, mergeSettings, Store, type Settings, type StoredData } from '../store/Store';
 import { clearLink } from './address';
 import { AppWindow } from './AppWindow';
 import { BackupFile } from './BackupFile';
@@ -49,9 +49,9 @@ import { RecipeComparison } from './RecipeComparison';
 import { PlanNetwork, type Factory } from './PlanNetwork';
 import { SaveImport } from './SaveImport';
 import { presenceOf } from './presence';
-import type { Group, Sharing } from './sharing';
+import type { Sharing } from './sharing';
 import { Router } from './Router';
-import type { Route } from './routes';
+import { addressedWorld, type Route } from './routes';
 import { StageController } from './StageController';
 import {
   CLOSED_DIALOG,
@@ -70,6 +70,7 @@ import {
   type Toast,
 } from './state';
 import { SupplyActions } from './SupplyActions';
+import { Worlds } from './Worlds';
 
 const MAX_UNDO = 60;
 const SAVE_DELAY_MS = 400;
@@ -130,8 +131,11 @@ const NODE_CAUSES: (keyof PlannerState)[] = [
 export class Planner {
   /** When a group was brought back, as far as it was said. */
   private reported = 0;
+  /** The text that was last said to be damaged. */
+  private saidDamage: string | null = null;
   state: PlannerState;
   readonly store: Store;
+  readonly worlds: Worlds;
   readonly cache = new Cache();
   readonly focus = new FocusKeeper();
   readonly network: PlanNetwork;
@@ -163,11 +167,15 @@ export class Planner {
   constructor(
     public onChange: () => void = () => {},
     storage: Storage | null = browserStorage(),
-    /** Plans shared with others. Null in the version of the app without a server. */
+    /** Worlds shared with others. Null in the version of the app without a server. */
     readonly sharing: Sharing | null = null,
   ) {
-    this.store = new Store(storage);
-    this.store.shared = sharing?.start(this) ?? null;
+    this.store = new Store(storage, sharing?.index);
+    this.worlds = new Worlds(this);
+    const room = sharing?.start(this);
+    const first = this.store.index.first(addressedWorld());
+    if (room) this.store.open(room.world, room.plans);
+    else if (first && !first.shared) this.store.open(first);
     const kept = this.store.load();
     const { plans } = kept;
     const plan = plans.find((p) => p.id === kept.cur) ?? plans[0];
@@ -199,19 +207,14 @@ export class Planner {
     const { isSound } = this.store;
     this.backup = new BackupFile(
       async (readFile) => {
-        const own = this.store.own();
-        // Once all plans are shared, the last ones in the file are worth more than none.
-        if (!own.plans.length) {
-          const before = await readFile();
-          const { plans = [] } = (before ? JSON.parse(before) : {}) as { plans?: UncheckedPlan[] };
-          if (plans.length) return null;
-        }
-        return writeBackup(own);
+        const { ownWorlds } = this.store;
+        // Once all worlds are shared, the last plans in the file are worth more than none.
+        if (!ownWorlds.some((w) => w.plans.length) && hasPlans(await readFile())) return null;
+        return writeBackup(ownWorlds);
       },
       () => this.followBackup(),
       isSound,
-      // It only holds the plans of this browser, which are nobody else's business.
-      async (file) => ((await this.enterGroup(null)) ? this.library.restoreFile(file, true) : null),
+      (file) => this.library.restoreFile(file),
     );
     this.reportDamage();
     this.announce();
@@ -549,7 +552,7 @@ export class Planner {
   /** Only works right after a click. */
   startBackup() {
     // Next time, a browser without anything stored would look like one that lost its plans.
-    if (!this.store.isSound) this.save();
+    this.store.keep();
     return this.backup.start();
   }
   /** A backup that stopped is easy to miss, so it is said once wherever you are. */
@@ -561,7 +564,8 @@ export class Planner {
 
   private reportDamage() {
     const { damaged } = this.store;
-    if (damaged === null) return;
+    if (damaged === null || this.saidDamage === damaged) return;
+    this.saidDamage = damaged;
     const run = () => downloadText('factory-plans-damaged.json', damaged);
     this.state.toast = {
       text: "Couldn't read your saved plans. The old data was kept.",
@@ -645,45 +649,32 @@ export class Planner {
     const { plans, cur } = this.store.load();
     const find = (id: string | null) => plans.find((p) => p.id === id);
     this.show(find(this.savedPlan.id) ?? find(cur) ?? plans[0]);
-    const group = this.movedTo;
-    if (group) this.offerGroup(group);
   }
 
   // ---- Where someone is, for the address
 
-  /** The id of the group whose plans are open. Null for the ones of this browser. */
-  get groupId() {
-    return this.sharing?.open?.id ?? null;
-  }
   /** Null for a plan from a link, which has the link for an address. */
   get route(): Route | null {
     const { page, shared, planId, open } = this.state;
-    const { tab, groupId: group } = this;
-    if (page === 'plans') return { at: 'plans', group };
-    if (page === 'map') return { at: 'map', group };
+    const { tab } = this;
+    const world = this.worlds.address;
+    if (page === 'plans' || page === 'map') return { at: page, world };
     if (page) return { at: page };
     if (shared) return null;
-    return { at: 'plan', group, id: planId, tab, part: open };
+    return { at: 'plan', world, id: planId, tab, part: open };
   }
   /** Whether a view still leads somewhere. */
   has(route: Route): boolean {
     if (route.at === 'missing') return false;
     if (route.at === 'settings') return true;
-    const { group } = route;
-    const isKnown = !group || group === this.groupId || !!this.sharing?.groups.some((g) => g.id === group);
-    if (!isKnown || route.at !== 'plan') return isKnown;
-    if (group === this.groupId) return this.state.plans.some((p) => p.id === route.id);
-    return !!group || this.store.own().plans.some((p) => p.id === route.id);
-  }
-  /** @param id null is for the plans of this browser */
-  async enterGroup(id: string | null) {
-    if (id === this.groupId) return true;
-    if (!this.group || (id && !this.sharing?.groups.some((g) => g.id === id))) return false;
-    await this.group.switchTo(id);
-    return this.groupId === id;
+    const world = this.worlds.find(route.world);
+    if (!world || route.at !== 'plan') return !!world;
+    const isHere = (plans: SavedPlan[]) => plans.some((p) => p.id === route.id);
+    if (this.worlds.isOpen(route.world)) return isHere(this.state.plans);
+    return !!world.shared || isHere(this.store.localAt(world.id).read().plans);
   }
   /**
-   * Puts a view on screen. Its group has to be open already.
+   * Puts a view on screen. Its world has to be open already.
    *
    * @param isBack for going through the history
    */
@@ -733,8 +724,8 @@ export class Planner {
   get pageTitle() {
     const { page } = this.state;
     const titles: Record<Page, string> = {
-      plans: this.sharing?.open?.name ?? 'Plans',
-      map: 'World',
+      plans: this.worlds.title ?? 'Plans',
+      map: 'World map',
       settings: 'Settings',
       missing: '',
     };
@@ -751,7 +742,7 @@ export class Planner {
     // On a small screen the open settings would hide what was asked for.
     this.setState({ page: null, tab, hover: null, setupOpen: false });
   }
-  /** In the world with all factories, or where the plan on screen has its place. */
+  /** On the map with all factories, or where the plan on screen has its place. */
   get isOnMap() {
     const { page } = this.state;
     return page ? page === 'map' : this.tab === 'map';
@@ -798,7 +789,6 @@ export class Planner {
     if (this.state.dialog === 'import') this.saveImport.leave();
     const { open, dialog } = this.state;
     if (!open && !dialog) return;
-    if (dialog === 'sharing') this.group?.commit();
     this.setState(dialog ? CLOSED_DIALOG : { open: null, hover: null });
     this.focus.leave();
   }
@@ -864,20 +854,19 @@ export class Planner {
     } else if (lost) this.swapPlan(data.plans[0]);
     this.setState({});
     this.backup.update();
-    if (lost && this.movedTo) this.offerGroup(this.movedTo);
-    else if (lost && wasOpen) this.offerBack(lost);
+    if (lost && wasOpen) this.offerBack(lost);
     else if (this.sharing?.open) {
       this.reportReturn();
       if (wasDraft && !this.isDraft) this.reportDraft();
     }
   }
 
-  /** Says who kept or discarded the draft that is on screen. */
+  /** Says that someone else kept or discarded the draft that is on screen. */
   private reportDraft() {
     const { myId, log } = this.sharing!;
     const last = log.findLast((e) => e.id === this.state.planId);
     if (!last || last.who === myId || (last.what !== 'kept' && last.what !== 'discarded')) return;
-    this.say(`${last.by || 'Someone'} ${last.what} the changes to ${this.planName}.`);
+    this.say(`The changes to ${this.planName} were ${last.what} on another device.`);
   }
 
   /** Says that someone else brought back how the plans were, because nobody should miss that. */
@@ -887,7 +876,7 @@ export class Planner {
     const returned = last && returnedTo(last);
     if (!returned || last.who === myId || last.at === this.reported || Date.now() - last.at > REPORT_MS) return;
     this.reported = last.at;
-    this.say(`${last.by || 'Someone'} restored the plans from ${formatMoment(returned)}.`, {
+    this.say(`The plans from ${formatMoment(returned)} were restored on another device.`, {
       label: 'History',
       run: () => void this.history?.open(),
     });
@@ -911,18 +900,9 @@ export class Planner {
     return patch;
   }
 
-  /** The group that another tab has made of all plans. */
-  private get movedTo() {
-    return !this.store.shared && !this.store.own().plans.length ? this.sharing?.sharedElsewhere : null;
-  }
-  private offerGroup({ id, name }: Group) {
-    this.say(`Your plans are shared now, as ${name}.`, { label: 'Open them', run: () => void this.enterGroup(id) });
-    this.focus.rescue('.toast-action');
-  }
   /** Someone else deleted the plan that was on screen here. */
   private offerBack(plan: SavedPlan) {
-    const last = this.store.shared && this.sharing?.log.findLast((e) => e.id === plan.id || returnedTo(e));
-    const how = this.store.shared ? `by ${(last && last.by) || 'someone else'}` : 'in another tab';
+    const how = this.store.shared ? 'on another device' : 'in another tab';
     this.say(`${nameOf(plan)} was deleted ${how}.`, {
       label: 'Bring it back',
       run: () => {
@@ -934,31 +914,40 @@ export class Planner {
     this.focus.rescue('.toast-action');
   }
 
-  /** Puts the plans of a group in the place of the ones that are open, or with null the ones kept here. */
-  openGroup(shared: SharedPlans | null) {
-    this.saveAll();
-    // It was meant for the plans that were open.
-    this.saveImport.stop();
-    this.store.shared = shared;
+  /** After another world was opened: nothing of the one before stays on screen, except for the page. A plan gives way to the list. */
+  startOver() {
     const data = this.store.load();
     const { plans, cur, owned, gear, dark } = data;
+    const { page } = this.state;
     this.savedSettings = data;
     this.replacePlan(plans.find((p) => p.id === cur) ?? plans[0]);
     clearLink();
     this.setState({
       ...CLOSED_DIALOG,
+      ...FRESH_MAP,
       deleted: null,
+      planQuery: '',
+      mapQuery: '',
+      mapPart: null,
+      allQuick: false,
       plans,
       owned,
       gear,
       dark,
-      page: 'plans',
+      page: page && page !== 'missing' ? page : 'plans',
+      mapView: 'world',
     });
+    this.reportDamage();
     this.backup.update();
     this.focus.rescue('.page-name');
   }
 }
 
+/** Whether there are any plans in the text of a backup. */
+function hasPlans(text: string) {
+  const { worlds = [] } = (text ? JSON.parse(text) : {}) as { worlds?: { plans?: unknown[] }[] };
+  return worlds.some((w) => w.plans?.length);
+}
 const pushed = <T>(entries: T[], entry: T) => [...entries, entry].slice(-MAX_UNDO);
 const withPlan = (plans: SavedPlan[], plan: SavedPlan) =>
   plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];

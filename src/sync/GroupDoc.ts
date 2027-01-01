@@ -12,10 +12,10 @@ import {
   type Records,
 } from '../store/fields';
 import { describeChanges, describeReturn, forAll } from '../store/log';
-import type { GroupContent, SharedPlans } from '../store/shared';
-import { cleanGear } from '../store/Store';
+import type { WorldContent, WorldPlans } from '../store/world';
+import { cleanGear } from '../store/gear';
 import type { Unlocked } from '../types';
-import type { Me } from './GroupList';
+import type { Me } from './People';
 import { GroupLog } from './GroupLog';
 
 type YRecord = Y.Map<unknown>;
@@ -28,10 +28,10 @@ export const LOCAL = 'local';
  * fields, so two changes only meet when they are about the same field, and then everyone ends up with the same one of
  * them.
  */
-export class GroupDoc implements SharedPlans {
+export class GroupDoc implements WorldPlans {
   /** As it was last read. Null once someone else has changed something. */
-  private known: GroupContent | null = null;
-  private last: GroupContent | null = null;
+  private known: WorldContent | null = null;
+  private last: WorldContent | null = null;
   private readonly touched = new Set<string>();
   private readonly raw: Records = {};
 
@@ -42,7 +42,7 @@ export class GroupDoc implements SharedPlans {
   /** @param me who goes into the history */
   constructor(
     readonly doc: Y.Doc,
-    private readonly me: () => Pick<Me, 'id' | 'name'> = () => ({ id: '', name: '' }),
+    private readonly me: () => Pick<Me, 'id'> = () => ({ id: '' }),
   ) {
     this.log = new GroupLog(doc.getArray('log'));
     this.plans.observeDeep((events, { origin }) => {
@@ -87,7 +87,7 @@ export class GroupDoc implements SharedPlans {
   }
 
   /** Reads it, and checks it like anything that someone else wrote. */
-  read(): GroupContent {
+  read(): WorldContent {
     if (this.known) return this.known;
     this.touched.forEach((id) => {
       const record = this.plans.get(id);
@@ -130,7 +130,7 @@ export class GroupDoc implements SharedPlans {
   }
 
   /** Writes down what differs from what was read last, and nothing else. */
-  write(next: GroupContent) {
+  write(next: WorldContent) {
     const now = this.read();
     const changes = planChanges(now.plans, next.plans);
     const isNew = !this.hasContent;
@@ -150,7 +150,7 @@ export class GroupDoc implements SharedPlans {
       next.plans.filter(({ id }) => changes.has(id)).forEach((plan) => this.clearHidden(plan));
       writeValues(this.owned, now.owned, next.owned);
       writeValues(this.gear, { ...now.gear }, { ...next.gear });
-      this.log.add(describe(), this.me());
+      this.log.add(describe(), this.me().id);
     }, LOCAL);
     this.last = this.known = next;
   }

@@ -30,8 +30,8 @@ test('a draft is seen by all, and so is who keeps it', async () => {
   ben.planner.keepDraft();
   ben.planner.flush();
   await soon(() => expect(amounts(ada)).toEqual(['20', '20']));
-  expect(ada.planner.state.toast!.text).toBe('Someone kept the changes to Smelter.');
-  expect(lines(ada)).toContain('kept the changes to Smelter');
+  expect(ada.planner.state.toast!.text).toBe('The changes to Smelter were kept on another device.');
+  expect(lines(ada)).toContain('Kept the changes to Smelter');
 });
 
 test('who discards a draft is said as well, and can undo it for all', async () => {
@@ -41,8 +41,8 @@ test('who discards a draft is said as well, and can undo it for all', async () =
   ben.planner.discardDraft();
   ben.planner.flush();
   await soon(() => expect(amounts(ada)).toEqual(['10', '10']));
-  expect(ada.planner.state.toast!.text).toBe('Someone discarded the changes to Smelter.');
-  expect(lines(ada)).toContain('discarded the changes to Smelter');
+  expect(ada.planner.state.toast!.text).toBe('The changes to Smelter were discarded on another device.');
+  expect(lines(ada)).toContain('Discarded the changes to Smelter');
   ben.planner.undo();
   ben.planner.flush();
   await soon(() => expect(amounts(ada)).toEqual(['20', '10']));

@@ -1,4 +1,6 @@
 import type { InputHTMLAttributes, Ref } from 'preact';
+import { useContext } from 'preact/hooks';
+import { PanelContext } from '../PanelContext';
 import { onKey, textOf } from './events';
 import { Icon } from './Icon';
 
@@ -69,5 +71,44 @@ export function TextInput({ text, label, placeholder, onType, onEnter, inputRef,
       }
       {...rest}
     />
+  );
+}
+
+interface LabelledFieldProps {
+  label: string;
+  hint?: string;
+  field: { text: string; type: (text: string) => void };
+  isSecret?: boolean;
+  takesFocus?: boolean;
+  maxLength?: number;
+  onEnter?: () => void;
+}
+export function LabelledField({
+  label,
+  hint,
+  field,
+  isSecret = false,
+  takesFocus = false,
+  maxLength,
+  onEnter,
+}: LabelledFieldProps) {
+  const { focus } = useContext(PanelContext);
+  const input = {
+    ref: takesFocus ? focus.inputRef : undefined,
+    autocomplete: 'off',
+    maxLength,
+    value: field.text,
+    'aria-label': label,
+    onInput: (e: Event) => field.type(textOf(e)),
+    onKeyDown: onKey('Enter', () => onEnter?.()),
+  };
+  return (
+    <label class="labelled-field">
+      <span class="field-label">
+        {label}
+        {hint && <span class="soft small">{hint}</span>}
+      </span>
+      {isSecret ? <input type="password" {...input} /> : <input type="text" {...input} />}
+    </label>
   );
 }

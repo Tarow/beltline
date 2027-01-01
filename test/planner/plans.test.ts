@@ -195,7 +195,7 @@ describe('the list of plans', () => {
     expect(listOf(planner).deleted, 'someone else brought it back').toBeNull();
 
     choose(planner, 'B', 'Delete');
-    planner.openGroup(null);
+    planner.worlds.create('Other');
     expect(listOf(planner).deleted).toBeNull();
   });
 

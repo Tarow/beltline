@@ -4,6 +4,7 @@ import { writeRoute, type Route } from '../planner/routes';
 import type { ViewContext } from './context';
 import { buildCompany, TIGHT_WIDTH } from './people';
 import { listPlanActions } from './plans';
+import { buildSwitcher } from './worlds';
 
 const TABS: [Tab, string][] = [
   ['flow', 'Flowchart'],
@@ -12,7 +13,7 @@ const TABS: [Tab, string][] = [
 ];
 const PAGE_NAMES: Record<Page, string> = {
   plans: 'Plans',
-  map: 'World',
+  map: 'World map',
   settings: 'Settings',
   missing: 'Not found',
 };
@@ -23,19 +24,19 @@ const linkTo = (planner: Planner, name: string, route: Route) => ({
   go: () => void planner.router.visit(route),
 });
 
-/** The places of the app, which are always in sight, and who else is here. */
+/** The places of the app, which are always in sight, which world this is, and who else is here. */
 export function buildNav(ctx: ViewContext) {
   const { planner, state } = ctx;
   const place = state.page ?? 'plans';
   return {
     links: [
       {
-        ...linkTo(planner, PAGE_NAMES.plans, { at: 'plans', group: planner.groupId }),
+        ...linkTo(planner, PAGE_NAMES.plans, { at: 'plans', world: planner.worlds.address }),
         icon: 'plans' as const,
         isOn: place === 'plans',
       },
       {
-        ...linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId }),
+        ...linkTo(planner, PAGE_NAMES.map, { at: 'map', world: planner.worlds.address }),
         icon: 'map' as const,
         isOn: place === 'map',
       },
@@ -45,6 +46,7 @@ export function buildNav(ctx: ViewContext) {
         isOn: place === 'settings',
       },
     ],
+    world: buildSwitcher(planner),
     company: buildCompany(ctx),
   };
 }
@@ -55,24 +57,19 @@ export function buildHeader(ctx: ViewContext) {
   const { page } = state;
   const { group, isPlanOpen } = planner;
   const open = planner.sharing?.open;
-  const plansName = open?.name ?? PAGE_NAMES.plans;
   const isList = page === 'plans';
-  const name = isPlanOpen ? planner.planName : isList ? plansName : PAGE_NAMES[page!];
+  const name = isPlanOpen ? planner.planName : PAGE_NAMES[page!];
 
   const listMore = () => {
     if (isPlanOpen) return state.shared ? null : listPlanActions(planner, planner.network.current());
     // Only a server keeps a history.
-    if (!isList || !open || !group) return null;
-    return [
-      { name: 'History', run: () => void planner.history?.open() },
-      { name: 'Leave group', run: () => group.ask('leave') },
-    ];
+    return isList && open ? [{ name: 'History', run: () => void planner.history?.open() }] : null;
   };
   const share = () => {
     if (!page) return { label: 'Share', run: () => void planner.library.share() };
     // Without access there is no link to send.
     const canInvite = isList && open?.connection !== 'refused';
-    return canInvite && group ? { label: open ? 'Invite' : 'Plan together', run: () => group.ask() } : null;
+    return canInvite && group ? { label: open ? 'Invite' : 'Share world', run: () => group.ask() } : null;
   };
   /** The button is disabled after the last step. */
   const travel = (go: () => void, other: string) => () => {
@@ -81,10 +78,12 @@ export function buildHeader(ctx: ViewContext) {
   };
   const choices = listMore();
   return {
-    /** On a wide screen the main navigation leads to the same place, but doesn't say which group. */
-    parent: isPlanOpen && (narrow || open) ? linkTo(planner, plansName, { at: 'plans', group: planner.groupId }) : null,
+    /** On a wide screen the main navigation leads to the same place. */
+    parent:
+      isPlanOpen && narrow ? linkTo(planner, PAGE_NAMES.plans, { at: 'plans', world: planner.worlds.address }) : null,
     name,
-    groups: isList ? buildGroups(ctx) : null,
+    /** While another world is on its way. */
+    note: state.isOpeningWorld ? 'Opening the world.' : '',
     tabs: page
       ? []
       : TABS.filter(([planTab]) => planTab !== 'map' || !state.shared).map(([planTab, tabName]) => ({
@@ -98,24 +97,5 @@ export function buildHeader(ctx: ViewContext) {
     redo: planner.canRedo ? travel(() => planner.redo(), 'Undo') : null,
     share: share(),
     isTight: ctx.width < TIGHT_WIDTH,
-  };
-}
-
-/** The way to the plans of other groups. Null in the version of the app without a server. */
-function buildGroups({ planner, state }: ViewContext) {
-  const { sharing, group } = planner;
-  if (!sharing || !group) return null;
-  const { open } = sharing;
-  const others = [
-    ...(open ? [{ id: null, name: 'My plans' }] : []),
-    ...sharing.groups.filter((g) => g.id !== open?.id),
-  ];
-  return {
-    /** While others are on their way. */
-    note: state.sharingForm.isBusy && !state.dialog ? 'Opening the plans.' : '',
-    choices: [
-      ...others.map(({ id, name }) => ({ name, run: () => void group.switchTo(id) })),
-      { name: 'Join with a link', run: () => planner.openDialog('open', 'input') },
-    ],
   };
 }

@@ -1,28 +1,26 @@
-/* Who else is in the group: dots with a letter, and pointers on the map. */
+/* Where else a world is open: dots, and pointers on the map. */
 .faces {
   display: inline-flex;
   flex: none;
 }
 .face {
-  width: 24px;
-  height: 24px;
+  width: 14px;
+  height: 14px;
   box-sizing: border-box;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
+  border-radius: 7px;
   box-shadow: 0 0 0 2px var(--panel);
 }
 .face + .face {
   margin-left: -3px;
 }
 .face.is-more {
+  width: auto;
+  padding: 0 4px;
   background: var(--chip);
   color: var(--chipInk);
   font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
 }
 .company {
   height: 36px;
@@ -49,13 +47,13 @@
 /* Above the name, which has to stay readable. */
 .map .pin .faces {
   position: absolute;
-  top: -23px;
-  left: -4px;
+  top: -14px;
+  left: -2px;
 }
 .card .faces {
   position: absolute;
-  top: -16px;
-  left: -13px;
+  top: -9px;
+  left: -7px;
 }
 .step-main,
 .source-main {
@@ -116,17 +114,6 @@
   stroke-width: 1.5px;
   stroke-linejoin: round;
 }
-.pointer span {
-  position: absolute;
-  left: 13px;
-  top: 15px;
-  padding: 2px 8px;
-  border-radius: 8px;
-  background: var(--c);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-}
 .history-day h3 {
   margin: 20px 0 6px;
 }
@@ -146,9 +133,6 @@
 .history-entry .small {
   flex: none;
   min-width: 62px;
-}
-.history-entry b {
-  font-weight: 600;
 }
 .when-row {
   display: flex;

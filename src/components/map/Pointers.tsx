@@ -14,7 +14,7 @@ export function Pointers({ pointers }: { pointers: PointersView }) {
   zoom.current = k;
   return (
     <div class={`pointers ${glides ? 'glides' : ''}`} aria-hidden="true">
-      {read().map(({ id, name, color, at }) => (
+      {read().map(({ id, color, at }) => (
         <span
           key={id}
           class="pointer"
@@ -23,7 +23,6 @@ export function Pointers({ pointers }: { pointers: PointersView }) {
           <svg width="18" height="20" viewBox="0 0 18 20">
             <path d="M2 2l13.5 6.8-6.1 1.7-3 5.7z" />
           </svg>
-          <span>{name}</span>
         </span>
       ))}
     </div>

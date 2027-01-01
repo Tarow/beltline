@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { keep } from './keep';
+import { keep, replaceWith } from './keep';
 
 const content = (id: string, amount: string) => ({ goals: [{ id, text: amount }] });
 const saved = {
@@ -16,69 +16,70 @@ const tab = (page: Page, name: string) => page.getByRole('button', { name, exact
 
 test('back and forward go through what was looked at', async ({ page }) => {
   // On a phone a plan starts with its build list.
-  await page.goto('/#/plans/rods/flowchart');
+  await page.goto('/#/w/w/rods/flowchart');
   await tab(page, 'Build list').click();
-  await expect(page).toHaveURL(/#\/plans\/rods\/list$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/rods\/list$/);
   await place(page, 'Plans').click();
   await page.getByRole('button', { name: /^Steel works/ }).click();
-  await expect(page).toHaveURL(/#\/plans\/beams\/\w+$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/beams\/\w+$/);
   await page.goBack();
   await page.goBack();
-  await expect(page).toHaveURL(/#\/plans\/rods\/list$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/rods\/list$/);
   await expect(tab(page, 'Build list')).toHaveAttribute('aria-pressed', 'true');
   await page.goForward();
   await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
 });
 
 test('loading the page again stays on the same view', async ({ page }) => {
-  await page.goto('/#/plans/rods/list');
+  await page.goto('/#/w/w/rods/list');
   await page.reload();
   await expect(tab(page, 'Build list')).toHaveAttribute('aria-pressed', 'true');
-  await page.goto('/#/plans/rods/map');
+  await page.goto('/#/w/w/rods/map');
   await expect(page.getByRole('button', { name: /^Spot 1,/ })).toBeVisible();
   await page.reload();
-  await expect(page).toHaveURL(/#\/plans\/rods\/map$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/rods\/map$/);
   await expect(page.getByRole('button', { name: /^Spot 1,/ })).toBeVisible();
 });
 
 test('back closes a dialog and stays on the view', async ({ page }) => {
-  await page.goto('/#/plans/rods/list');
+  await page.goto('/#/w/w/rods/list');
   await page.getByRole('button', { name: 'Share' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page).toHaveURL(/#\/plans\/rods\/list$/);
+  await expect(page).toHaveURL(/#\/w\/\w+\/rods\/list$/);
 });
 
 test('an address that is gone says so', async ({ page }) => {
-  await page.goto('/#/plans/gone/list');
+  await page.goto('/#/w/w/gone/list');
   await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
   await place(page, 'Plans').click();
-  await expect(page).toHaveURL(/#\/plans$/);
+  await expect(page).toHaveURL(/#\/w\/\w+$/);
 });
 
 test('the main navigation is always in sight and means the same', async ({ page }) => {
   for (const address of ['plans', 'plans/rods/flowchart', 'plans/rods/list', 'plans/rods/map', 'map', 'settings']) {
     await page.goto(`/#/${address}`);
     await expect(page).toHaveURL(new RegExp(`#/${address}$`));
-    for (const name of ['Plans', 'World', 'Settings']) await expect(place(page, name)).toBeInViewport({ ratio: 0.9 });
+    for (const name of ['Plans', 'World map', 'Settings'])
+      await expect(place(page, name)).toBeInViewport({ ratio: 0.9 });
   }
   await place(page, 'Plans').click();
-  await expect(page).toHaveURL(/#\/plans$/);
+  await expect(page).toHaveURL(/#\/w\/\w+$/);
 });
 
 test('from a plan it is one step up to all of them, also with the keyboard', async ({ page, isMobile }) => {
-  await page.goto('/#/plans/beams/list');
+  await page.goto('/#/w/w/beams/list');
   await expect(page.getByRole('heading', { name: 'Steel works', level: 1 })).toBeVisible();
   const up = page.getByRole('navigation', { name: 'One level up' }).getByRole('link', { name: 'Plans' });
   await (isMobile ? up : place(page, 'Plans')).focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/#\/plans$/);
+  await expect(page).toHaveURL(/#\/w\/\w+$/);
   await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
 });
 
 test('the menu of a plan has everything, and another page does not lose the steps to undo', async ({ page }) => {
-  await page.goto('/#/plans/rods/flowchart');
+  await page.goto('/#/w/w/rods/flowchart');
   await page.getByRole('button', { name: 'More for Rods' }).click();
   await page.getByRole('button', { name: 'Copy as quick plan' }).click();
   await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
@@ -112,8 +113,9 @@ test('at the end of a long list, a plan can be deleted, brought back and opened 
     ...content('motor', '5'),
     site: { x: 0, y: 0 },
   }));
-  await page.addInitScript((text) => localStorage.setItem('beltline', text), JSON.stringify({ cur: 'p0', plans }));
-  await page.goto('/#/plans');
+  await page.goto('/');
+  await replaceWith(page, { cur: 'p0', plans });
+  await page.goto('/#/w/w');
   const last = page.getByRole('button', { name: /^Plan 10/ });
   await page.getByRole('button', { name: 'More for Plan 10' }).click();
   await page.getByRole('button', { name: 'Delete' }).click();

@@ -1,9 +1,7 @@
 import type { ItemId, Point } from '../types';
 import type { Planner } from './Planner';
 
-export const MAX_PERSON_NAME = 24;
-
-/** What the others see of someone who has the same group open. It is never stored. */
+/** What other devices see of one that has the same group open. It is never stored. */
 export interface Presence {
   /** Nobody is told about plans from a link. */
   isAway: boolean;
@@ -17,10 +15,9 @@ export interface Presence {
   /** Where on the map the pointer is, in metres. */
   pointer: Point | null;
 }
-/** Someone else in the group. */
+/** Another device in the group. Nobody has a name, because one person can have several. */
 export interface Colleague extends Presence {
   id: string;
-  name: string;
   /** Which of the colors, starting at 0. */
   color: number;
 }

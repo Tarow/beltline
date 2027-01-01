@@ -1,13 +1,15 @@
 import { expect, test } from 'vitest';
 import { isUsablePlan, type UncheckedPlan } from '../../src/plan/content';
 import { writeBackup } from '../../src/store/backup';
-import { NO_GEAR } from '../../src/store/Store';
+import { NO_GEAR } from '../../src/store/gear';
 import type { Unlocked } from '../../src/types';
 import { deletePlan, goal, newPlanner, plannerWith } from '../helpers';
 
 const add = (planner: ReturnType<typeof newPlanner>, plans: UncheckedPlan[]) => planner.library.add(plans);
 const openBackup = (planner: ReturnType<typeof newPlanner>, plans: UncheckedPlan[], owned: Unlocked) =>
-  planner.library.openFile(new File([JSON.stringify({ plans, owned })], 'plans.json'));
+  planner.library.openFile(
+    new File([JSON.stringify({ worlds: [{ id: 'w', name: 'Mine', plans, owned }] })], 'plans.json'),
+  );
 
 test('plans are added once and never replace what is there', async () => {
   const planner = newPlanner();
@@ -104,7 +106,7 @@ test('a backup brings along what can be built, but only to a new browser', async
   const sender = plannerWith({ name: 'Iron', goals: [goal('ironingot', 60)] });
   sender.setState({ gear: { belt: 4, pipe: 1, miner: 3 } });
   sender.flush();
-  const file = () => new File([writeBackup(sender.store.load())], 'plans.json');
+  const file = () => new File([writeBackup(sender.worlds.forBackup)], 'plans.json');
 
   const fresh = newPlanner();
   await fresh.library.openFile(file());
@@ -209,14 +211,14 @@ test('a file with an odd name in one plan still opens', async () => {
     { id: 'b', name: 'Fine', goals: [goal('cable', 7)] },
     { id: 'c', goals: 'nothing' },
   ];
-  await planner.library.openFile(new File([JSON.stringify({ plans })], 'plans.json'));
+  await planner.library.openFile(new File([JSON.stringify({ worlds: [{ id: 'w', plans }] })], 'plans.json'));
   expect(planner.state.openError).toBe('');
   expect(planner.state.plans.map((p) => p.goals[0].id)).toEqual(['wire', 'cable']);
 });
 
 test('a file without plans is refused with a reason', async () => {
   const planner = newPlanner();
-  for (const text of ['', '{}', 'null', '{"plans":[]}']) {
+  for (const text of ['', '{}', 'null', '{"worlds":[]}']) {
     planner.setState({ openError: '' });
     await planner.library.openFile(new File([text], 'x.json'));
     expect(planner.state.openError).toContain("isn't a backup from this app");
