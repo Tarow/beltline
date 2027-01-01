@@ -179,16 +179,14 @@ describe('making the most of what there is', () => {
   });
 });
 
-test('a plan says when it needs a recipe that is not unlocked', () => {
+test('a recipe that is not unlocked is only marked in the details, where it can be unlocked', () => {
   const planner = plannerWith({ name: 'x', goals: [goal('polymerresin', 30)] });
-  expect(alertTexts(planner)).toEqual(["Polymer Resin isn't unlocked"]);
+  expect(alertTexts(planner)).toEqual([]);
+  const used = () => detailsOf(planner, 'polymerresin').recipes.find((r) => r.isOn)!;
   expect(detailsOf(planner, 'polymerresin').recipeTitle).toBe('Recipes');
-  alertsOf(planner)[0].go();
-  detailsOf(planner, planner.state.open!).recipes.find((r) => r.unlock)!.unlock!();
-  expect(alertsOf(planner)).toEqual([]);
-
-  planner.change({ goals: [goal('polymerresin', 30), goal('turbofuel', 30)], owned: {} });
-  expect(alertTexts(planner)).toEqual(["3 recipes aren't unlocked"]);
+  expect(used().isLocked).toBe(true);
+  used().unlock!();
+  expect(used()).toMatchObject({ isLocked: false, unlock: null });
 });
 
 test('a recipe says when it leads to another one that is not unlocked', () => {

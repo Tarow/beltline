@@ -1,5 +1,5 @@
-import { itemIcon, itemName, lockedIn } from '../core/catalog';
-import { formatAmount, joinNames } from '../core/format';
+import { itemIcon, itemName } from '../core/catalog';
+import { formatAmount } from '../core/format';
 import { NOTICEABLE } from '../plan/flows';
 import { nodeLacks } from './mining';
 import type { ItemId, PlanNode } from '../types';
@@ -79,13 +79,5 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
         },
       ]
     : [];
-  const locked = lockedIn(solution, state.owned);
-  const names = locked.map((id) => nodes[id].made!.recipe.name);
-  const toUnlock = locked.slice(0, 1).map((id) => ({
-    icon: itemIcon(id),
-    text: names.length > 1 ? `${names.length} recipes aren't unlocked` : `${names[0]} isn't unlocked`,
-    note: names.length > 1 ? joinNames(names) : '',
-    go: openDetails(id),
-  }));
-  return [...loops, ...fromOthers, ...forOthers, ...overLimits, ...fromNodes, ...toUnlock];
+  return [...loops, ...fromOthers, ...forOthers, ...overLimits, ...fromNodes];
 }
