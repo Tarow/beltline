@@ -17,6 +17,8 @@
 }
 .setup-drawer {
   border-radius: 16px;
+  /* Unlike "hidden", this lets what is inside stick to the page. */
+  overflow: clip;
   padding: 8px 16px;
 }
 .setup-summary {
@@ -269,6 +271,14 @@
   margin-top: 8px;
   padding: 10px 0 14px;
   background: var(--panel);
+}
+/* Above a message, no part of the list shows below the buttons. */
+.fp:has(> .toast) .setup-unfolded .draft-bar::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100px;
+  background: inherit;
 }
 .draft-tag {
   margin-left: 8px;
