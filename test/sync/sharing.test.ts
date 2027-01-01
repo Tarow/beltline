@@ -7,6 +7,7 @@ import { describeConnection } from '../../src/view/connection';
 import { buildHeader } from '../../src/view/navigation';
 import { buildCompany } from '../../src/view/people';
 import { buildPlans } from '../../src/view/plans';
+import { buildSwitcher, buildWorlds } from '../../src/view/worlds';
 import { writeBackup } from '../../src/store/backup';
 import { buildGroup } from '../../src/view/dialogs/group';
 import { NODES } from '../../src/data/world';
@@ -141,6 +142,29 @@ test('the list of plans says so when someone is cut off', async () => {
   await soon(() => expect(ben.sharing.open!.connection).toBe('refused'));
   expect(list()).toMatchObject({ text: describeConnection(ben.planner)!.text, isFailing: true });
   expect(invites()).toBeUndefined();
+});
+
+test('a world can be shared from the settings and the dropdown too', async () => {
+  const ada = await person('Ada');
+  const { planner } = ada;
+  planner.openPage('settings');
+  const inSettings = () => buildWorlds(planner).rows.map((w) => w.more?.map((c) => c.name) ?? []);
+  const inDropdown = () => buildSwitcher(planner)?.choices.map((c) => c.name);
+  expect(inSettings(), 'also before anything was done in it').toEqual([['Share world']]);
+  ada.addPlan('Smelter');
+  planner.worlds.create('Solo');
+  expect(inSettings(), 'only the open one').toEqual([
+    ['Rename', 'Delete'],
+    ['Share world', 'Rename', 'Delete'],
+  ]);
+  expect(inDropdown()).toEqual(['My world', 'Solo', 'Share world', 'New world', 'Join with a link']);
+  await ada.share('With friends');
+  expect(inSettings()[1]).toEqual(['Invite', 'Rename', 'Leave']);
+  expect(inDropdown()).toContain('Invite');
+  buildSwitcher(planner)!
+    .choices.find((c) => c.name === 'Invite')!
+    .run();
+  expect(planner.state.dialog).toBe('sharing');
 });
 
 test('a new link locks out whoever only has the old one', async () => {

@@ -4,7 +4,7 @@ import { writeRoute, type Route } from '../planner/routes';
 import type { ViewContext } from './context';
 import { buildCompany, TIGHT_WIDTH } from './people';
 import { listPlanActions } from './plans';
-import { buildSwitcher } from './worlds';
+import { buildSwitcher, wayToShare } from './worlds';
 
 const TABS: [Tab, string][] = [
   ['flow', 'Flowchart'],
@@ -55,7 +55,7 @@ export function buildNav(ctx: ViewContext) {
 export function buildHeader(ctx: ViewContext) {
   const { planner, state, tab, narrow } = ctx;
   const { page } = state;
-  const { group, isPlanOpen } = planner;
+  const { isPlanOpen } = planner;
   const open = planner.sharing?.open;
   const isList = page === 'plans';
   const name = isPlanOpen ? planner.planName : PAGE_NAMES[page!];
@@ -67,9 +67,8 @@ export function buildHeader(ctx: ViewContext) {
   };
   const share = () => {
     if (!page) return { label: 'Share', run: () => void planner.library.share() };
-    // Without access there is no link to send.
-    const canInvite = isList && open?.connection !== 'refused';
-    return canInvite && group ? { label: open ? 'Invite' : 'Share world', run: () => group.ask() } : null;
+    const way = isList ? wayToShare(planner) : null;
+    return way && { label: way.name, run: way.run };
   };
   /** The button is disabled after the last step. */
   const travel = (go: () => void, other: string) => () => {
