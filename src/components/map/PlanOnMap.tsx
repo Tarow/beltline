@@ -9,9 +9,18 @@ import { Spots } from './Spots';
 export function Places({ map }: { map: MapView }) {
   const { places } = map.panel;
   if (!places) return null;
+  const { picking } = places;
   return (
     <div class="places float" role="group" aria-label="Places for this plan">
-      <p class="soft lead">{places.lead}</p>
+      <div class="places-head">
+        <p class="soft lead">{places.lead}</p>
+        {picking && (
+          <button type="button" class="switch-row" onClick={picking.toggle} role="switch" aria-checked={picking.isOn}>
+            <span>Pick nodes for me</span>
+            <SwitchTrack isOn={picking.isOn} />
+          </button>
+        )}
+      </div>
       {map.spots.length > 0 && <Spots spots={map.spots} />}
       {places.inMiddle && (
         <button type="button" class="filled wide" onClick={places.inMiddle}>

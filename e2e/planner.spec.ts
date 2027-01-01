@@ -204,12 +204,15 @@ test('the panel stays in place from one view to the next, and when nodes are pic
     expect(await tops(), name).toEqual(before);
   }
   const pick = page.getByRole('switch', { name: 'Pick nodes for me' });
-  await pick.scrollIntoViewIfNeeded();
   const { y } = (await pick.boundingBox())!;
+  const spots = page.locator('.places .look');
+  await expect(spots).toHaveCount(3);
   for (const isOn of ['false', 'true']) {
     await pick.click();
     await expect(pick).toHaveAttribute('aria-checked', isOn);
     expect((await pick.boundingBox())!.y).toBe(y);
+    await expect(spots).toHaveCount(3);
+    expect(await tops()).toEqual(before);
   }
 });
 

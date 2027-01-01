@@ -360,12 +360,27 @@
 .is-narrow .places {
   max-width: calc(100% - 24px);
 }
+/* As high without the switch, which comes once there is a place. */
+.places-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 32px;
+  margin: -4px 4px 4px;
+}
+.places-head:last-child {
+  margin-bottom: -4px;
+}
 .places .lead {
-  margin: 0 4px 8px;
+  flex: 1;
+  margin: 0;
   font-size: 14px;
 }
-.places .lead:last-child {
-  margin-bottom: 0;
+.places .switch-row {
+  width: auto;
+  min-height: 32px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 .places .spots {
   display: flex;
@@ -419,7 +434,22 @@
   display: none;
 }
 .is-narrow .places {
+  display: flex;
+  flex-direction: column;
   padding: 6px;
+}
+/* Below the spots, which stay under the finger when it appears. */
+.is-narrow .places:has(.spots) .places-head {
+  order: 1;
+  margin: 0 8px;
+}
+.is-narrow .places:has(.spots) .places-head:not(:has(.switch-row)) {
+  display: none;
+}
+.is-narrow .places .switch-row {
+  flex: 1;
+  min-height: 44px;
+  font-size: 15px;
 }
 .is-narrow .places .look {
   min-height: 44px;

@@ -36,7 +36,7 @@ export function FactoryMap({ map }: { map: MapView }) {
               ),
           )}
           {map.spots
-            .filter((s) => !s.isOn)
+            .filter((s) => s.isOnMap)
             .map((spot) => (
               <button
                 key={spot.number}

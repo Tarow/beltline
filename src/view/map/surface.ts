@@ -43,7 +43,7 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
     frame,
     factories,
     nodes,
-    spots.filter((s) => !s.isOn),
+    spots.filter((s) => s.isOnMap),
     matches,
   );
 

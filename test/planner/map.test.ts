@@ -115,7 +115,7 @@ describe('a place on trial', () => {
   test('has its nodes picked again after every change, until one is chosen by hand', () => {
     const planner = plannerWith(steel('a', { site: null }), steel('b'));
     const [a, b] = planner.state.plans.map((p) => p.id);
-    const picking = () => factoryOf(planner).nodes!.picking!;
+    const picking = () => mapOf(planner).panel.places!.picking!;
     mapOf(planner).spots[0].pick();
     const { nodes, site } = planner.state;
     const nearest = () => planner.map.nearestNodes();
@@ -692,7 +692,15 @@ describe('nodes that are selected in the world', () => {
       autoNodes: false,
       goals: [goal('ironingot', output)],
     });
-    expect(view(planner), 'the nodes say where it goes').toMatchObject({ spots: [], panel: { places: null } });
+    expect(view(planner).panel.places!.picking!.isOn).toBe(false);
+    expect(
+      view(planner).spots.some((s) => s.isOnMap),
+      'nothing is in the way of more nodes',
+    ).toBe(false);
+    view(planner).spots[0].pick();
+    expect(planner.state.autoNodes, 'a spot brings its own nodes').toBe(true);
+    planner.undo();
+    expect(planner.state).toMatchObject({ nodes: [one, two], autoNodes: false });
     expect(view(planner).settle).not.toBeNull();
   });
 

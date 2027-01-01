@@ -56,7 +56,7 @@ export function readScene(ctx: ViewContext): Scene {
     factories,
     links: findLinks(ctx, factories),
     trades,
-    suggestions: mode === 'trial' && (!site || state.autoNodes) ? findSpots(ctx, trades) : [],
+    suggestions: mode === 'trial' ? findSpots(ctx, trades) : [],
     found: mode === 'overview' ? find() : null,
   };
 }

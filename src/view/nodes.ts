@@ -23,10 +23,6 @@ export function buildNodesPart(ctx: ViewContext) {
     isBelowMap: isOnMap && narrow,
     lead: isOnMap ? explainNodes(ctx) : '',
     sharedText: explainShared(ctx),
-    picking:
-      isOnMap && state.isTrial && state.site
-        ? { isOn: state.autoNodes, toggle: () => planner.map.pickForMe(!state.autoNodes) }
-        : null,
     mining: buildMining(ctx),
   };
 }

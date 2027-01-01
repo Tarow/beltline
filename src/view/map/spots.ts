@@ -27,6 +27,7 @@ export function buildSpots(
   trades: Trade[],
 ) {
   return suggestions.map((s, i) => {
+    const isOn = state.site?.x === s.at.x && state.site.y === s.at.y;
     // Told apart by the way to a connected factory, or else to the nearest one.
     const nearest = others.filter((f) => f.at).sort((a, b) => distance(a.at!, s.at) - distance(b.at!, s.at))[0];
     const reference = trades.find((t) => t.other.at)?.other ?? nearest;
@@ -38,7 +39,9 @@ export function buildSpots(
       label: `Spot ${i + 1}, ${name}`,
       text: s.short ? 'Closest, but not enough ore' : `${countOf(s.count, 'node')} within ${formatDistance(s.reach)}`,
       way: reference ? `${formatDistance(distance(reference.at!, s.at))} to ${reference.name}` : '',
-      isOn: state.site?.x === s.at.x && state.site.y === s.at.y,
+      isOn,
+      /** Not while nodes are selected by hand, because a click that just misses one would replace them all. */
+      isOnMap: !isOn && (!state.site || state.autoNodes),
       pick: () => {
         planner.map.place(s.at, s.nodes);
         planner.map.scrollIntoView();

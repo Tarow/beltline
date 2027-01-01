@@ -14,8 +14,11 @@ const PHONE_SHARE = 0.46;
 const LOW_HEIGHT = 600;
 /** What such a phone needs for its bars and the start of that panel. */
 const LOW_REST = 180;
-/** What the places for a quick plan cover at the top of the map. */
+/** What the places for a quick plan cover at the top of the map, and on a phone. */
 const PLACES_HEIGHT = 110;
+const PHONE_PLACES_HEIGHT = 44;
+/** How much higher the map is on a phone while there is a place to choose, for those and the button below them. */
+const PHONE_TRIAL_EXTRA = 90;
 /** The part of the world that has land on it. */
 const LAND = [
   { x: -2950, y: -3100 },
@@ -36,13 +39,14 @@ export function frameMap(
   const openHeight =
     windowHeight < LOW_HEIGHT
       ? Math.min(340, windowHeight - LOW_REST)
-      : Math.max(300, Math.round(windowHeight * PHONE_SHARE));
+      : Math.max(300, Math.round(windowHeight * PHONE_SHARE)) + (mode === 'trial' ? PHONE_TRIAL_EXTRA : 0);
   const height = narrow ? Math.max(180, isOverlaid ? windowHeight - PHONE_BARS : openHeight) : windowHeight;
+  const isLow = narrow && height < 340;
+  const places = mode !== 'trial' || isLow ? 0 : narrow ? PHONE_PLACES_HEIGHT : PLACES_HEIGHT;
   const padding = narrow
-    ? { left: 30, right: 30, top: height < 340 ? 40 : 74, bottom: height < 340 ? 64 : 84 }
+    ? { left: 30, right: 30, top: height < 340 ? 40 : 74, bottom: height < 340 ? 64 : places ? 140 : 84 }
     : { left: covered + 52, right: width - right + 56, top: 76, bottom: 96 };
   // Below the places to choose from.
-  const places = mode === 'trial' && !narrow ? PLACES_HEIGHT : 0;
   padding.top += places;
   const middle = { x: (padding.left + width - padding.right) / 2, y: (padding.top + height - padding.bottom) / 2 };
 
@@ -62,7 +66,7 @@ export function frameMap(
 
   const view = state.mapView === 'world' ? world() : (state.mapView ?? home());
   const free = narrow
-    ? { left: 50, right: width - 50, top: 24, bottom: height - 84 }
+    ? { left: 50, right: width - 50, top: places ? 66 + places : 24, bottom: height - 84 }
     : { left: covered + 50, right: right - 60, top: 36 + places, bottom: height - 90 };
   const toScreen = (p: Point) => ({ x: view.x + p.x, y: view.y + p.y });
   const shiftInto = (v: number, low: number, high: number) => Math.max(low - v, Math.min(high - v, 0));

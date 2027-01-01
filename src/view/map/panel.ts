@@ -193,10 +193,14 @@ function listFound({ map }: ViewContext['planner'], found: Found[]) {
 
 /** Where a quick plan can go. Null for a factory, which has its place. */
 function buildPlaces({ planner, state, nodeUse }: ViewContext, { frame, suggestions }: Scene) {
-  // Nodes that someone selected say where it goes.
-  if (frame.mode !== 'trial' || (state.site && !state.autoNodes)) return null;
+  if (frame.mode !== 'trial') return null;
   return {
     lead: explainSearch(nodeUse, suggestions),
+    /** A spot comes with its nodes, so selecting one turns this on again. */
+    picking:
+      state.site && nodeUse.needs.length
+        ? { isOn: state.autoNodes, toggle: () => planner.map.pickForMe(!state.autoNodes) }
+        : null,
     /** Without a spot to suggest, for people who don't point at the map. */
     inMiddle: suggestions.length || state.site ? null : () => planner.map.placeInMiddle(),
   };
