@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Planner } from '../../src/planner/Planner';
 import { buildView } from '../../src/view';
-import { buildHeader } from '../../src/view/navigation';
-import { createContext } from '../../src/view/context';
 import { goal, listOf as buildListOf, MemoryStorage, newPlanner, plannerWith } from '../helpers';
 
 const listOf = (planner: Planner) => buildView(planner).plans!;
@@ -108,22 +106,15 @@ describe('the overview', () => {
 });
 
 describe('converting', () => {
-  test('a quick plan goes to the map from the list or from its header', () => {
+  test('a quick plan goes to its own map from the list', () => {
     const planner = plannerWith(wire('A'));
-    const main = () => buildHeader(createContext(planner, planner.derive())).main;
     planner.openPage('plans');
     listOf(planner).quick[0].tryOnMap();
-    expect(planner.isOnMap).toBe(true);
-    planner.showTab('flow');
-    expect(main()!.label).toBe('Try on map');
-    main()!.run();
+    expect(planner.route).toMatchObject({ at: 'plan', tab: 'map' });
     planner.map.place({ x: 0, y: 0 });
-    planner.showTab('flow');
-    expect(main()!.label, 'a trial is not a place yet').toBe('Try on map');
+    expect(planner.state.isTrial).toBe(true);
     planner.map.settle();
-    expect(main()!.label).toBe('Show on map');
-    planner.undo();
-    expect(main()!.label).toBe('Try on map');
+    expect(planner.state.isTrial).toBe(false);
   });
 
   test.each(['open', 'closed'])('a factory that is %s can be taken off the map, and undo puts it back', (which) => {

@@ -73,7 +73,7 @@ export class Router {
     const isThere = !('group' in route) || route.group === planner.groupId || (await planner.enterGroup(route.group));
     if (!arrive()) return;
     this.isArriving = isArriving;
-    if (isThere) planner.goTo(route);
+    if (isThere) planner.goTo(route, isArriving);
     else planner.openPage('missing');
     // The list of plans is something to come back to, whichever way.
     if (isArriving || route.at === 'plans') planner.window.scrollBack();

@@ -59,8 +59,8 @@ test('every view has an address, and back and forward go through them', async ()
 
 test.each([
   ['#/settings', { page: 'settings' }],
-  ['#/map', { page: 'map', selected: false }],
-  ['#/map/more', { page: 'map', selected: true, planId: 'more' }],
+  ['#/map', { page: 'map' }],
+  ['#/plans/more/map', { page: null, planId: 'more', tab: 'map' }],
   ['#/plans/more/list', { page: null, planId: 'more', tab: 'list' }],
   ['#/plans/more/flowchart?part=ironingot', { planId: 'more', open: 'ironingot' }],
 ])('%s opens that view', async (address, state) => {
@@ -69,24 +69,30 @@ test.each([
   await at(address);
 });
 
-test('from a plan to the map and back, each factory that is selected is one step', async () => {
+test('an older address of a factory on the map leads to its plan', async () => {
+  start('#/map/more');
+  await at('#/plans/more/map');
+  expect(planner.state).toMatchObject({ page: null, planId: 'more', tab: 'map' });
+});
+
+test('from a plan to its map, another one and the world, each is one step', async () => {
   start('#/plans/rods/flowchart');
-  await user.click(await screen.findByRole('button', { name: 'Try on map' }));
-  await at('#/map/rods');
+  await user.click(await screen.findByRole('button', { name: 'Map' }));
+  await at('#/plans/rods/map');
   expect(document.title).toBe('Rods - Beltline');
   planner.map.openFactory('more');
-  await at('#/map/more');
-  await user.click(inNav('Map'));
+  await at('#/plans/more/map');
+  await user.click(inNav('World'));
   await at('#/map');
-  expect(document.title).toBe('Map - Beltline');
+  expect(document.title).toBe('World - Beltline');
   back();
-  await at('#/map/more');
-  await waitFor(() => expect(planner.state).toMatchObject({ page: 'map', selected: true, planId: 'more' }));
+  await at('#/plans/more/map');
+  await waitFor(() => expect(planner.state).toMatchObject({ page: null, tab: 'map', planId: 'more' }));
   back();
-  await at('#/map/rods');
+  await at('#/plans/rods/map');
   back();
   await at('#/plans/rods/flowchart');
-  await waitFor(() => expect(planner.state.page).toBeNull());
+  await waitFor(() => expect(planner.state.tab).toBe('flow'));
 });
 
 test('a factory on the map that is gone says so', async () => {
@@ -200,11 +206,11 @@ describe('the main navigation', () => {
   test('is the same everywhere and says which place is open', async () => {
     start('#/plans/rods/list');
     const names = () => within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link');
-    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'Map', 'Settings']);
+    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'World', 'Settings']);
     expect(inNav('Plans').getAttribute('aria-current')).toBe('page');
     await user.click(inNav('Settings'));
     await at('#/settings');
-    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'Map', 'Settings']);
+    expect(names().map((n) => n.textContent)).toEqual(['Plans', 'World', 'Settings']);
     expect(inNav('Plans').getAttribute('aria-current')).toBeNull();
     expect(inNav('Settings').getAttribute('aria-current')).toBe('page');
     back();

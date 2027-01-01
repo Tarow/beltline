@@ -7,7 +7,7 @@ export const MAX_PERSON_NAME = 24;
 export interface Presence {
   /** Nobody is told about plans from a link. */
   isAway: boolean;
-  /** The plan that is open or selected on the map. Null for all of them. */
+  /** The plan that is open. Null for all of them. */
   plan: string | null;
   onMap: boolean;
   /** The part whose details are open. */
@@ -38,7 +38,7 @@ export function presenceOf({ state, isOnMap, isPlanOpen, map }: Planner): Presen
     isAway: false,
     plan: isPlanOpen ? planId : null,
     onMap: isOnMap,
-    part: isOnMap ? null : open,
+    part: isPlanOpen ? open : null,
     carried: site && map.isDragging && map.isCarrying ? rounded(site) : null,
     pointer: map.pointer && rounded(map.pointer),
   };

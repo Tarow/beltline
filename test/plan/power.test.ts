@@ -3,7 +3,7 @@ import { POWER, RECIPES_BY_ITEM } from '../../src/core/catalog';
 import { findBestRecipes } from '../../src/core/optimizer';
 import { solve } from '../../src/core/solver';
 import { buildView } from '../../src/view';
-import { detailsOf, goal, listOf, mapOf, newPlanner, plannerWith } from '../helpers';
+import { detailsOf, factoryOf, goal, listOf, newPlanner, plannerWith } from '../helpers';
 
 const site = { x: 0, y: 0 };
 const fuelNamed = (name: string) => RECIPES_BY_ITEM[POWER].find((r) => r.name === `Power (${name})`)!;
@@ -99,8 +99,10 @@ test('the map says what all factories make and use, without quick plans', () => 
   expect(planner.network.power().made).toBe(0);
 });
 
-test('power is not listed as something to export', () => {
+test('power goes out in MW', () => {
   const planner = plannerWith({ name: 'Plant', goals: [goal(POWER, 1500), goal('ironplate', 20)], site });
-  expect(mapOf(planner).panel.factory!.exports.map((e) => e.name)).toEqual(['Iron Plate']);
-  expect(mapOf(planner).panel.factory!.makes).toBe('1,500 MW, 20 Iron Plate');
+  expect(factoryOf(planner).outs.map((r) => [r.name, r.amount, r.note])).toEqual([
+    ['Power', '1,500 MW', ''],
+    ['Iron Plate', '20', ''],
+  ]);
 });

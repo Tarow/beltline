@@ -68,6 +68,11 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
       )}
       {suppliers && <Suppliers suppliers={suppliers} />}
       {machines && <Machines machines={machines} />}
+      {details.showNodes && (
+        <button type="button" class="filled wide-button" onClick={details.showNodes}>
+          Show nodes on the map
+        </button>
+      )}
       {generators && (
         <div class="machines">
           <div class="grow">

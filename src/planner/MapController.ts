@@ -25,7 +25,7 @@ const hasNoHover = () => window.matchMedia('(hover: none)').matches;
 /** Next to a node, not on top of it. */
 const beside = ({ x, y }: Point) => nearestLand({ x: x + 50, y: y + 50 });
 
-/** All factories with none selected, a quick plan that tries out places, or a factory in its place. */
+/** All factories, a quick plan that tries out places, or a factory in its place. */
 export type MapMode = 'overview' | 'trial' | 'factory';
 
 /** What is on screen right now. The view model updates this on every redraw. */
@@ -110,16 +110,23 @@ export class MapController {
     this.focusOn(MY_PIN);
   }
 
-  /** Builds next to a node, or offers to. */
+  /** Builds next to a node. */
   placeNear(node: Point) {
-    if (this.frame?.mode === 'trial') this.place(beside(node));
-    else this.offerPlace(beside(node));
+    this.place(beside(node));
   }
-  /** Selects an empty place for a new factory, in place of the factory that was selected. Null selects nothing. */
+  /** Selects an empty place in the world for a new factory. Null selects nothing, and leaves the plan that is open. */
   offerPlace(newAt: Point | null) {
     const mapView = this.frame?.view ?? null;
     if (this.planner.isPlanOpen) this.planner.openPage('map');
-    this.planner.setState({ newAt, tip: null, mapView });
+    this.planner.setState({ newAt, tip: null, mapView, ...(newAt ? {} : { picked: [] }) });
+  }
+  /** Selects a node in the world for a new factory, which goes between all of them, or lets go of it. */
+  pickNode(index: number) {
+    const { picked: before } = this.planner.state;
+    const picked = before.includes(index) ? before.filter((i) => i !== index) : [...before, index];
+    const sum = (axis: 'x' | 'y') => picked.reduce((a, i) => a + NODES[i][axis], 0) / picked.length;
+    this.offerPlace(picked.length ? beside({ x: sum('x'), y: sum('y') }) : null);
+    this.planner.setState({ picked });
   }
 
   /** In the middle of what is on screen, for people who don't point at the map. The arrow keys do the rest. */
@@ -190,22 +197,47 @@ export class MapController {
     planner.nudge('pin', { site: to, mapView });
   }
 
-  /** Selects a factory. A quick plan gets places suggested. False if there is no such plan. */
+  /** Opens a plan on the map. A quick plan gets places suggested. False if there is no such plan. */
   openFactory(id: string) {
     const { planner } = this;
     const mapView = planner.isOnMap && this.frame ? this.frame.view : null;
     if (!planner.openPlan(id)) return false;
-    planner.setState({ page: 'map', selected: true, mapView });
-    this.showFactory();
+    planner.setState({ tab: 'map', mapView });
+    this.afterRedraw(() => {
+      const { site } = planner.state;
+      // From the world to a factory in sight, only the panel changes.
+      if (!site || !this.frame!.isClear(scaled(site, this.frame!.view.k))) this.showHome();
+    });
     this.focusOn(planner.state.site ? MY_PIN : FIRST_SPOT);
     return true;
   }
-  /** Opens the whole map, with nothing selected. */
-  showAll() {
-    if (this.planner.isOnMap) {
-      this.offerPlace(null);
-      this.showWorld();
-    } else this.planner.openPage('map');
+  /** Shows the nodes of a raw material, for the plan on screen. */
+  showNodes(ore: ItemId) {
+    const { planner } = this;
+    planner.showTab('map');
+    planner.setState({ ore, ...(planner.isNarrow ? { open: null } : {}) });
+  }
+  /**
+   * Opens the world, from a plan on the map by zooming out of it.
+   *
+   * @param isBack for someone who was there before, so the view stays
+   */
+  showAll(isBack = false) {
+    const { planner } = this;
+    const wasOnMap = planner.isOnMap;
+    if (wasOnMap) this.offerPlace(null);
+    else planner.openPage('map');
+    if (isBack) return;
+    if (wasOnMap) this.showWorld();
+    else planner.setState({ mapView: 'world' });
+  }
+  /** Gets the nodes of an open raw material out from under its details. */
+  uncoverNodes(ore: ItemId) {
+    this.afterRedraw(() => {
+      const { view, isClear } = this.frame!;
+      const own = this.planner.state.nodes.filter((i) => NODES[i].item === ore);
+      if (!own.every((i) => isClear(scaled(NODES[i], view.k)))) this.showHome();
+    });
   }
 
   /** Shows only the factories that make or use a part, or with null all of them again. */
@@ -215,7 +247,7 @@ export class MapController {
   }
   /** Whether the overview is open on top of the map. */
   get isOverviewOnTop() {
-    return this.planner.isOnMap && this.planner.state.overviewOpen && !!this.frame?.isOverlaid;
+    return this.planner.state.page === 'map' && this.planner.state.overviewOpen && !!this.frame?.isOverlaid;
   }
   /** Opens or closes the overview on top of the map. What it was searched for stays. */
   showOverview(overviewOpen: boolean) {
@@ -223,18 +255,19 @@ export class MapController {
     this.planner.focus.rescue(overviewOpen ? '.side-close' : '.side-open');
   }
 
-  /** Leaves the innermost thing open on the map, such as the highlighted ore, and in the end the selected factory. */
+  /** Leaves the innermost thing open on the map, such as the highlighted ore. */
   stepBack() {
     const { planner } = this;
-    const { dialog, ore, newAt, mapQuery, mapPart } = planner.state;
+    const { dialog, open, ore, newAt, mapQuery, mapPart } = planner.state;
     if (this.isDragging && this.cancelDrag) {
       this.cancelDrag();
       return true;
     }
-    if (!planner.isOnMap || dialog || !this.frame) return false;
+    if (!planner.isOnMap || dialog || !this.frame || (planner.isPlanOpen && open)) return false;
     if (this.isOverviewOnTop) this.showOverview(false);
     else if (ore && this.frame.ore) planner.setState({ ore: null });
-    else if (newAt || planner.isPlanOpen) this.offerPlace(null);
+    else if (planner.isPlanOpen) return false;
+    else if (newAt) this.offerPlace(null);
     else if (mapPart) this.showPart(null);
     else if (mapQuery) planner.setState({ mapQuery: '' });
     else return false;
@@ -279,17 +312,18 @@ export class MapController {
   }
   /** Brings this factory into view once the change before it is on screen. */
   showFactory() {
+    this.afterRedraw(() => this.showHome());
+  }
+  private afterRedraw(run: () => void) {
     this.stopGliding();
     this.animation = requestAnimationFrame(() => {
-      if (this.planner.isOnMap) this.showHome();
+      if (this.planner.isOnMap && this.frame) run();
     });
   }
   /** Goes to a place that someone else points at. */
   showPlace(at: Point) {
-    this.stopGliding();
-    this.animation = requestAnimationFrame(() => {
-      if (!this.frame) return;
-      const { view, middle, clamp } = this.frame;
+    this.afterRedraw(() => {
+      const { view, middle, clamp } = this.frame!;
       const k = clamp(Math.max(view.k, CLOSE_LOOK));
       this.glideTo({ k, x: middle.x - at.x * k, y: middle.y - at.y * k });
     });
@@ -431,11 +465,9 @@ export class MapController {
       const view = viewNow();
       planner.setState({ mapView: view });
       const at = keepOnMap({ x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k });
-      if (this.frame.mode !== 'trial') {
-        // The first click next to a selected factory only leaves it.
-        this.offerPlace(planner.isPlanOpen || isAtSea(at) ? null : at);
-        return;
-      }
+      if (this.frame.mode === 'overview') this.offerPlace(isAtSea(at) ? null : at);
+      // A factory isn't left, or moved, by a click that just missed a node.
+      if (this.frame.mode !== 'trial') return;
       this.place(nearestLand(at));
       if (isAtSea(at)) planner.say('Placed on the nearest land.');
     };

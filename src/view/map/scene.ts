@@ -13,10 +13,10 @@ import { findLinks, tradesOf, type Link, type Trade } from './trades';
 /** What the map and the panel next to it both go by. */
 export interface Scene {
   frame: MapFrame & { height: number };
-  /** All of them, each where it is right now. The selected one comes first. */
+  /** All of them, each where it is right now. The one that is open comes first. */
   factories: Factory[];
   links: Link[];
-  /** What goes in and out of the selected factory. */
+  /** What goes in and out of the open factory. */
   trades: Trade[];
   /** The best places for the selected plan, until it is placed. */
   suggestions: Suggestion[];
@@ -25,8 +25,8 @@ export interface Scene {
 }
 
 export function readScene(ctx: ViewContext): Scene {
-  const { planner, state, others, nodeUse } = ctx;
-  const { site, ore } = state;
+  const { planner, state, others } = ctx;
+  const { site } = state;
   const mode: MapMode = !planner.isPlanOpen ? 'overview' : isPlaced(state) ? 'factory' : 'trial';
   // A place that is only tried out is shown as well, but just here.
   const selected = mode === 'overview' ? [] : [{ ...planner.network.current(), at: site }];
@@ -51,12 +51,12 @@ export function readScene(ctx: ViewContext): Scene {
         factories.some((f) => f.at),
         subject,
       ),
-      ore: nodeUse.needs.some((n) => n.id === ore) ? ore : null,
+      ore: ctx.ore,
     },
     factories,
     links: findLinks(ctx, factories),
     trades,
-    suggestions: mode === 'trial' ? findSpots(ctx, trades) : [],
+    suggestions: mode === 'trial' && (!site || state.autoNodes) ? findSpots(ctx, trades) : [],
     found: mode === 'overview' ? find() : null,
   };
 }

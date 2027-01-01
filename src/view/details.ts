@@ -88,6 +88,11 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
         }
       : null,
     machines: buildMachines(ctx, node, recipes.length > 1),
+    /** The way to the nodes, or to where they can be picked. */
+    showNodes:
+      !state.shared && !planner.isOnMap && ctx.nodeUse.needs.some((n) => n.id === id)
+        ? () => planner.map.showNodes(id)
+        : null,
     generators: generatorsFor(ctx, id),
     recipes,
     recipeTitle: id === POWER ? 'Fuel' : isRaw(id) ? 'Ways to get it' : 'Recipes',

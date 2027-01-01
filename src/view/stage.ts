@@ -2,7 +2,7 @@ import { CARD_HEIGHT, CARD_WIDTH, routeBelts, type RoutedBelt } from '../chart/l
 import type { ItemId, Point, Viewport } from '../types';
 import type { ViewContext } from './context';
 
-const DETAILS_WIDTH = 388;
+export const DETAILS_WIDTH = 388;
 /** Smaller than this, the cards can't be read. */
 const READABLE_ZOOM = 0.78;
 

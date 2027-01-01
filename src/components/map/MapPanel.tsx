@@ -1,15 +1,11 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trapFocus } from '../../planner/FocusKeeper';
-import type { Item } from '../../view';
-import { DraftBar } from '../Draft';
-import { SwitchTrack } from '../ui/controls';
 import { SearchField } from '../ui/fields';
 import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/IconButton';
 import { ItemIcon } from '../ui/ItemIcon';
 import type { MapView } from './FactoryMap';
-import { MinerSettings } from './MinerSettings';
-import { Spots } from './Spots';
+import { MapKey } from './PlanOnMap';
 
 type PanelView = MapView['panel'];
 
@@ -18,14 +14,14 @@ interface MapPanelProps {
   isNarrow: boolean;
 }
 
-/** Next to the map, or below it on a small screen. */
-export function MapPanel({ map, isNarrow }: MapPanelProps) {
+/** What the factories of the world make and use, next to the map, on top of it or below it. */
+export function WorldPanel({ map, isNarrow }: MapPanelProps) {
   const { panel } = map;
-  const { overview, factory, allOres, overlay } = panel;
+  const { overview, picked, overlay } = panel;
   const box = useRef<HTMLElement>(null);
   const overviewTop = useRef(0);
   const isOverview = !!overview && !overview.part;
-  const content = overview?.part?.name ?? factory?.makes ?? '';
+  const content = overview?.part?.name ?? picked?.title ?? '';
   // One takes the place of the other in the same panel. Only the overview is something to come back to.
   useLayoutEffect(() => {
     if (box.current) box.current.scrollTop = isOverview ? overviewTop.current : 0;
@@ -50,24 +46,34 @@ export function MapPanel({ map, isNarrow }: MapPanelProps) {
       >
         {overlay && <IconButton icon="cross" label="Close" class="side-close" onClick={overlay.close} />}
         {overview && <Overview overview={overview} />}
-        {factory && <SelectedFactory factory={factory} spots={map.spots} settle={isNarrow ? null : map.settle} />}
-        <div class="part">
-          <button type="button" class="switch-row" onClick={allOres.toggle} role="switch" aria-checked={allOres.isOn}>
-            <span>{allOres.name}</span>
-            <SwitchTrack isOn={allOres.isOn} />
-          </button>
-          {panel.hasUnbuilt && (
-            <p class="soft small map-key is-planned">
-              <i /> Not fully built
-            </p>
-          )}
-          {panel.hasUsedNodes && (
-            <p class="soft small map-key">
-              <i /> Used
-            </p>
-          )}
-        </div>
+        {picked && <Picked picked={picked} />}
+        <MapKey panel={panel} />
       </section>
+    </>
+  );
+}
+
+/** The nodes that were selected for a new factory. */
+function Picked({ picked }: { picked: NonNullable<PanelView['picked']> }) {
+  return (
+    <>
+      <h2>{picked.title}</h2>
+      {picked.miner && <p class="soft lead">{picked.miner}</p>}
+      {picked.rows.map((row) => (
+        <div key={row.name} class="link">
+          <ItemIcon at={row.icon} size={30} />
+          <span>
+            {row.name}
+            <span class="soft">{row.text}</span>
+          </span>
+          <b>{row.amount}</b>
+        </div>
+      ))}
+      <div class="stack-buttons">
+        <button type="button" class="filled wide" onClick={picked.clear}>
+          Clear
+        </button>
+      </div>
     </>
   );
 }
@@ -177,144 +183,5 @@ function PartFactories({ part }: { part: NonNullable<OverviewView['part']> }) {
         </div>
       ))}
     </>
-  );
-}
-
-interface SelectedFactoryProps {
-  factory: FactoryView;
-  spots: MapView['spots'];
-  /** On a small screen, the button for it is on the map. */
-  settle: MapView['settle'];
-}
-function SelectedFactory({ factory, spots, settle }: SelectedFactoryProps) {
-  const { trial, makeMost } = factory;
-  const hasRaws = factory.needs.length > 0 || factory.lead || factory.water;
-  return (
-    <>
-      <h2>{factory.makes}</h2>
-      {factory.progress && <p class="soft lead">{factory.progress}</p>}
-      {factory.draft && <DraftBar draft={factory.draft} />}
-      {trial && (
-        <>
-          <p class="soft lead">{trial.lead}</p>
-          {spots.length > 0 && <Spots spots={spots} />}
-          {trial.inMiddle && (
-            <button type="button" class="filled wide" onClick={trial.inMiddle}>
-              Put it in the middle
-            </button>
-          )}
-          {settle && (
-            <button type="button" class="primary wide" onClick={settle}>
-              Place here
-            </button>
-          )}
-        </>
-      )}
-      <button type="button" class={`${trial || factory.draft ? 'filled' : 'primary'} wide`} onClick={factory.open}>
-        Open plan
-      </button>
-      {hasRaws && (
-        <div class="part">
-          <h3>Raw materials /min</h3>
-          {factory.lead && <p class="soft lead">{factory.lead}</p>}
-          {factory.sharedText && <p class="alert-text small">{factory.sharedText}</p>}
-          {factory.needs.map((need) => (
-            <Need key={need.name} need={need} />
-          ))}
-          {factory.water && <p class="soft water">{factory.water}</p>}
-          {trial?.picking && (
-            <button
-              type="button"
-              class="switch-row"
-              onClick={trial.picking.toggle}
-              role="switch"
-              aria-checked={trial.picking.isOn}
-            >
-              <span>Pick nodes for me</span>
-              <SwitchTrack isOn={trial.picking.isOn} />
-            </button>
-          )}
-          {makeMost && (
-            <div class="acts">
-              <button type="button" class="filled" onClick={makeMost}>
-                Max output
-              </button>
-            </div>
-          )}
-          {factory.mining && <MinerSettings mining={factory.mining} />}
-        </div>
-      )}
-      {factory.imports.length > 0 && <Trades title="Imports /min" trades={factory.imports} />}
-      {factory.exports.length > 0 && <Trades title="Exports /min" trades={factory.exports} />}
-    </>
-  );
-}
-
-type FactoryView = NonNullable<PanelView['factory']>;
-interface NeedProps {
-  need: Item<FactoryView['needs']>;
-}
-function Need({ need }: NeedProps) {
-  /** What the nodes give of it, once there is a place. */
-  const { use } = need;
-  const isShort = use && !use.isCovered && !use.isUndecided;
-  return (
-    <button
-      type="button"
-      class={`need ${need.isOn ? 'on' : 'ghost'}`}
-      onClick={need.toggle}
-      aria-pressed={need.isOn}
-      title="Show only this on the map"
-    >
-      <ItemIcon at={need.icon} size={34} />
-      <span class="grow">
-        <span class="split">
-          <span class="ore" style={{ '--c': need.color }}>
-            {need.name}
-          </span>
-          <b class={isShort ? 'alert-text' : use?.isUndecided ? 'soft' : ''}>{need.text}</b>
-        </span>
-        {use && (
-          <span class="bar">
-            <i style={{ width: `${use.percent}%`, background: use.isCovered ? 'var(--good)' : 'var(--accent)' }} />
-          </span>
-        )}
-      </span>
-      {use && (
-        <span class={`good-text ${use.isCovered ? '' : 'is-hidden'}`}>
-          <Icon name="tick" />
-        </span>
-      )}
-    </button>
-  );
-}
-
-function Trades({ title, trades }: { title: string; trades: FactoryView['imports'] }) {
-  return (
-    <div class="part">
-      <h3>{title}</h3>
-      {trades.map((trade, i) => {
-        const content = (
-          <>
-            <ItemIcon at={trade.icon} size={30} />
-            <span>
-              {trade.name}
-              <span class="soft">{trade.text}</span>
-              {trade.shortage && <span class="block small alert-text">{trade.shortage}</span>}
-            </span>
-            <b>{trade.distance}</b>
-          </>
-        );
-        return trade.open ? (
-          <button key={i} type="button" class="link ghost" onClick={trade.open}>
-            {content}
-          </button>
-        ) : (
-          <div key={i} class="link">
-            {content}
-          </div>
-        );
-      })}
-    </div>
   );
 }

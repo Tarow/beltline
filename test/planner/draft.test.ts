@@ -39,13 +39,13 @@ const rowInList = (name: string) => buildView(planner).plans!.factories.find((f)
 
 test('a change to a factory is a draft that shows how it was', () => {
   expect(setup().draft).toBeNull();
-  expect(rowOf(setup().ins, 'Crude Oil')).toMatchObject({ amount: '180', was: '', note: 'Oil Field, 220 left' });
+  expect(rowOf(setup().ins, 'Crude Oil')).toMatchObject({ amount: '180', was: '', note: 'Oil Field, 360 m, 220 left' });
 
   make(200);
   const { ins, outs, goals, was, draft } = setup();
   expect(draft).not.toBeNull();
   expect(goals[0].was).toBe('100');
-  expect(rowOf(ins, 'Crude Oil')).toMatchObject({ amount: '360', was: '180', note: 'Oil Field, 40 left' });
+  expect(rowOf(ins, 'Crude Oil')).toMatchObject({ amount: '360', was: '180', note: 'Oil Field, 360 m, 40 left' });
   expect(rowOf(ins, 'Coal')).toMatchObject({ amount: '160', was: '80' });
   expect(rowOf(outs, 'Turbofuel')).toMatchObject({ amount: '200', was: '100', note: '80 to Packaging, 120 free' });
   expect(rowOf(outs, 'Polymer Resin')).toMatchObject({ amount: '180', was: '90', note: 'Left over' });

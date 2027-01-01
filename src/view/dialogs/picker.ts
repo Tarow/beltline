@@ -3,6 +3,7 @@ import { parseAmount } from '../../core/format';
 import type { ItemId } from '../../types';
 import { firstGoal, PRODUCTS } from '../../plan/content';
 import { label, type ViewContext } from '../context';
+import { makeMost } from '../most';
 
 /** For picking a product, for this plan or for a new one. */
 export function buildPicker(ctx: ViewContext, picking = ctx.state.picking) {
@@ -13,8 +14,10 @@ export function buildPicker(ctx: ViewContext, picking = ctx.state.picking) {
   const current = isNewPlan ? undefined : used[picking];
   const pick = (id: ItemId, amount?: number) => {
     if (isNewPlan) {
-      planner.library.start(id, amount, state.newAt);
+      const nodes = state.picked.filter((i) => !(i in ctx.owners));
+      planner.library.start(id, amount, state.newAt, nodes);
       planner.close();
+      if (nodes.length && !amount) makeMost(planner);
       return;
     }
     if (id !== current) {

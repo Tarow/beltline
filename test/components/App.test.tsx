@@ -22,13 +22,14 @@ describe('the app', () => {
   });
   afterEach(cleanup);
 
-  test('starts with the plan that was open last and its two tabs', async () => {
+  test('starts with the plan that was open last and its three views', async () => {
     expect(button('Flowchart')).toHaveProperty('ariaPressed', 'true');
     expect(button(/^Heavy Modular Frame, 4 a minute/)).toBeTruthy();
     await user.click(button('Build list'));
     expect(screen.getByRole('region', { name: 'Build list' })).toBeTruthy();
-    await user.click(button('Try on map'));
-    expect(screen.getByRole('heading', { name: '4 Heavy Modular Frame, 10 Motor' })).toBeTruthy();
+    await user.click(button('Map'));
+    expect(planner.isOnMap).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Motor a minute' })).toBeTruthy();
   });
 
   test('changes an amount by typing and with the buttons, and undoes it', async () => {

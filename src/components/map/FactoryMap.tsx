@@ -7,7 +7,7 @@ import { ItemIcon } from '../ui/ItemIcon';
 
 export type MapView = Part<'map'>;
 
-export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean }) {
+export function FactoryMap({ map }: { map: MapView }) {
   const { view, tip, scale } = map;
   const mine = map.pins.filter((p) => p.isMine);
   const others = map.pins.filter((p) => !p.isMine);
@@ -58,7 +58,10 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
           {others.map((pin) => (
             <Pin key={pin.id} pin={pin} />
           ))}
-          {map.offer && (
+          {map.offer?.fromNodes && (
+            <i class="new-place" style={{ left: `${map.offer.x}px`, top: `${map.offer.y}px` }} />
+          )}
+          {map.offer && !map.offer.fromNodes && (
             <button
               type="button"
               class="pin up offer"
@@ -79,9 +82,14 @@ export function FactoryMap({ map, isNarrow }: { map: MapView; isNarrow: boolean 
           </div>
         )}
       </div>
-      {isNarrow && map.settle && (
+      {map.settle && (
         <button type="button" class="here" onClick={map.settle}>
           Place here
+        </button>
+      )}
+      {map.offer?.fromNodes && (
+        <button type="button" class="here" onClick={map.offer.start}>
+          {map.offer.fromNodes}
         </button>
       )}
       <div class="stage-controls float">

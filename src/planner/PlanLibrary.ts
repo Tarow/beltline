@@ -22,7 +22,7 @@ export class PlanLibrary {
   constructor(private readonly planner: Planner) {}
 
   /** @param site where on the map to try it out */
-  start(item: ItemId, amount?: number, site: Point | null = null) {
+  start(item: ItemId, amount?: number, site: Point | null = null, nodes: number[] = []) {
     const { planner } = this;
     planner.flush();
     const data = planner.store.load();
@@ -31,13 +31,16 @@ export class PlanLibrary {
       miner: planner.state.gear.miner,
       site,
       isTrial: !!site,
-      autoNodes: !!site,
+      autoNodes: !!site && !nodes.length,
+      nodes,
     };
     const plan: SavedPlan = { id: newId(), name: '', ...packPlan(content) };
     planner.write({ ...data, plans: [...data.plans, plan] });
     planner.setState({ deleted: null });
     if (site) {
       planner.map.openFactory(plan.id);
+      // Its nodes can be anywhere around it.
+      if (!nodes.length) planner.map.showFactory();
       return;
     }
     planner.show(plan);
@@ -148,7 +151,7 @@ export class PlanLibrary {
     planner.write({ ...data, plans });
     const open = removed.find((r) => r.plan.id === planner.state.planId);
     if (open) {
-      const { page } = planner.state;
+      const page = planner.isOnMap ? 'map' : planner.state.page;
       const mapView = (planner.isOnMap && planner.map.frame?.view) || null;
       planner.show(plans[Math.min(open.index, plans.length - 1)]);
       planner.setState({ page, mapView });

@@ -45,7 +45,7 @@ interface PageHeaderProps {
 }
 /** Where this is, with the way up, and how to look at it. */
 export function PageHeader({ header, company, isNarrow }: PageHeaderProps) {
-  const { parent, name, groups, tabs, more, hasUndo, undo, redo, main, share, isTight } = header;
+  const { parent, name, groups, tabs, more, hasUndo, undo, redo, share, isTight } = header;
   return (
     <header class="page-header">
       <div class="where">
@@ -104,11 +104,6 @@ export function PageHeader({ header, company, isNarrow }: PageHeaderProps) {
           ))}
         {more && <Menu label={more.label} choices={more.choices} />}
       </div>
-      {main && (
-        <button type="button" class="primary main-action" onClick={main.run}>
-          {main.label}
-        </button>
-      )}
     </header>
   );
 }

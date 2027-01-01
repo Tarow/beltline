@@ -27,6 +27,8 @@ export interface ViewContext extends Derived {
   tab: Tab;
   /** The part whose details are open. */
   open: ItemId | null;
+  /** On the map, the raw material whose nodes stand out. */
+  ore: ItemId | null;
   /** The part to highlight, with everything it connects to. */
   focus: ItemId | null;
   /** What uses each part, the largest amount first. */
@@ -49,6 +51,7 @@ export function createContext(planner: Planner, derived: Derived): ViewContext {
   const { tab } = planner;
   const known = (id: ItemId | null) => (id && hasKey(nodes, id) ? id : null);
   const open = state.page ? null : known(state.open);
+  const ore = open ?? state.ore;
 
   const uses: ViewContext['uses'] = {};
   const supplies: ViewContext['supplies'] = {};
@@ -77,6 +80,7 @@ export function createContext(planner: Planner, derived: Derived): ViewContext {
     dark: state.dark ?? window.matchMedia('(prefers-color-scheme: dark)').matches,
     tab,
     open,
+    ore: planner.isOnMap && derived.nodeUse.needs.some((n) => n.id === ore) ? ore : null,
     focus: known(state.hover) ?? open,
     uses,
     supplies,

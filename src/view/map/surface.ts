@@ -1,4 +1,5 @@
 import type { Point } from '../../types';
+import { countOf } from '../../core/format';
 import { oreColor } from '../../chart/colors';
 import { NODES } from '../../data/world';
 import { ITEMS_ON_MAP, nodeOutput } from '../../map/siting';
@@ -32,8 +33,9 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
 
   // With nothing selected, no node is more useful than another.
   const wanted = mode === 'overview' && state.allOres ? new Set(ITEMS_ON_MAP) : new Set(nodeUse.needs.map((n) => n.id));
-  const chosen = new Set(state.nodes);
+  const chosen = new Set(mode === 'overview' ? state.picked : state.nodes);
   const nodes = buildNodes(ctx, frame, { chosen, wanted, highlighted: ore });
+  const picked = mode === 'overview' ? state.picked.length : 0;
   const matches = found && new Set(found.map((f) => f.factory.id));
   const spots = buildSpots(ctx, frame, suggestions, others, trades);
   const { pins, covered } = buildPins(
@@ -82,9 +84,10 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
     spots,
     /** Makes the place that is tried out final. */
     settle: mode === 'trial' && site ? () => planner.map.settle() : null,
-    /** Where a new factory can go. */
+    /** Where a new factory can go. Its button isn't there when nodes are selected, because it would cover the next one. */
     offer: newAt && {
       ...toMap(newAt),
+      fromNodes: picked ? `New factory from ${countOf(picked, 'node')}` : '',
       start: () => {
         planner.openDialog('picker');
         planner.setState({ picking: 'new' });

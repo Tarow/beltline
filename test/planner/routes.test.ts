@@ -5,10 +5,10 @@ const ROUTES: [string, Route][] = [
   ['#/plans', { at: 'plans', group: null }],
   ['#/shared/abc', { at: 'plans', group: 'abc' }],
   ['#/settings', { at: 'settings' }],
-  ['#/map', { at: 'map', group: null, id: null }],
-  ['#/map/p1', { at: 'map', group: null, id: 'p1' }],
-  ['#/shared/abc/map', { at: 'map', group: 'abc', id: null }],
-  ['#/shared/abc/map/p1', { at: 'map', group: 'abc', id: 'p1' }],
+  ['#/map', { at: 'map', group: null }],
+  ['#/shared/abc/map', { at: 'map', group: 'abc' }],
+  ['#/plans/p1/map', { at: 'plan', group: null, id: 'p1', tab: 'map', part: null }],
+  ['#/shared/abc/p1/map', { at: 'plan', group: 'abc', id: 'p1', tab: 'map', part: null }],
   ['#/plans/p1/flowchart?part=ironplate', { at: 'plan', group: null, id: 'p1', tab: 'flow', part: 'ironplate' }],
   ['#/plans/a%2Fb/list', { at: 'plan', group: null, id: 'a/b', tab: 'list', part: null }],
   ['#/shared/abc/p1/list', { at: 'plan', group: 'abc', id: 'p1', tab: 'list', part: null }],
@@ -17,6 +17,13 @@ const ROUTES: [string, Route][] = [
 test.each(ROUTES)('%s is read and written the same', (address, route) => {
   expect(readRoute(address)).toEqual(route);
   expect(writeRoute(route)).toBe(address);
+});
+
+test.each([
+  ['#/map/p1', '#/plans/p1/map'],
+  ['#/shared/abc/map/p1', '#/shared/abc/p1/map'],
+])('the older address %s still works', (older, address) => {
+  expect(readRoute(older)).toEqual(readRoute(address));
 });
 
 test('an address that means nothing says so', () => {

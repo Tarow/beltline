@@ -22,7 +22,7 @@ import { progressOf, stepsOf, type Progress } from '../plan/progress';
 import { fuelOf, recipesFor } from '../plan/recipesFor';
 import type { ItemId, Objective, Point, Recipe, Solution, Target, Unlocked } from '../types';
 import type { Cache } from './cache';
-import { isViewing, type PlannerState, type Savings } from './state';
+import type { PlannerState, Savings } from './state';
 
 /** A plan as the others see it. */
 export interface Factory {
@@ -110,7 +110,7 @@ export class PlanNetwork {
   factories(): Factory[] {
     const s = this.state();
     const { planId, title, shared } = s;
-    const isSeen = isViewing(s);
+    const isSeen = !s.page;
     const key = [s.plans, planId, title, shared, isSeen, ...(Object.values(contentOf(s)) as unknown[])];
     if (this.listed && key.every((k, i) => k === this.listed!.key[i])) return this.listed.factories;
     const isOpen = (id: string) => id === planId && !shared;

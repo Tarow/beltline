@@ -18,7 +18,8 @@ import { Flowchart } from './Flowchart';
 import { GuestBar } from './GuestBar';
 import { Missing } from './Missing';
 import { FactoryMap } from './map/FactoryMap';
-import { MapPanel } from './map/MapPanel';
+import { WorldPanel } from './map/MapPanel';
+import { BelowMap } from './map/PlanOnMap';
 import { PanelContext } from './PanelContext';
 import { MainNav, PageHeader } from './Navigation';
 import { Plans } from './pages/Plans';
@@ -51,7 +52,7 @@ export function App({ planner }: { planner: Planner }) {
 /** The whole app, drawn from its view and nothing else. */
 function Screen({ view }: { view: View }) {
   const { panel, isNarrow, isDark, setup, map, chart, list, details } = view;
-  const isPlan = !!(chart || list);
+  const isPlan = !!(chart || list || (map && !view.isWorld));
   return (
     <PanelContext.Provider value={panel}>
       <div
@@ -75,12 +76,13 @@ function Screen({ view }: { view: View }) {
           {chart && <Flowchart chart={chart} isNarrow={isNarrow} />}
           {map && (
             <>
-              <FactoryMap map={map} isNarrow={isNarrow} />
-              <MapPanel map={map} isNarrow={isNarrow} />
+              <FactoryMap map={map} />
+              {view.isWorld && <WorldPanel map={map} isNarrow={isNarrow} />}
+              {isPlan && isNarrow && <BelowMap map={map} setup={setup} />}
             </>
           )}
           {list && <BuildList list={list} isNarrow={isNarrow} hasDetailsBeside={!!details && view.isDetailsBeside} />}
-          {!isNarrow && (chart || list) && <SetupPanel setup={setup} />}
+          {!isNarrow && isPlan && <SetupPanel setup={setup} map={map} />}
           {!isNarrow && details && <Details details={details} isBeside={view.isDetailsBeside} />}
         </main>
         {isNarrow && details && <DetailsSheet details={details} />}

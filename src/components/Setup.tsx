@@ -1,6 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import type { Item, Part } from '../view';
-import { DraftBar, Was } from './Draft';
+import { DraftBar } from './Draft';
+import { InOut } from './InOut';
+import type { MapView } from './map/FactoryMap';
+import { Nodes } from './map/Nodes';
+import { MapKey, Places } from './map/PlanOnMap';
 import { AmountField } from './ui/fields';
 import { RadioDot, SettingButtons } from './ui/controls';
 import { Icon } from './ui/Icon';
@@ -9,11 +13,13 @@ import { ItemIcon } from './ui/ItemIcon';
 
 type SetupView = Part<'setup'>;
 
-/** On a wide screen: always open, next to the chart. */
-export function SetupPanel({ setup }: { setup: SetupView }) {
+/** On a wide screen: always open, next to the chart, the list or the map. */
+export function SetupPanel({ setup, map }: { setup: SetupView; map: MapView | null }) {
   return (
     <div class="setup float">
-      <SetupContent setup={setup}>{setup.draft && <DraftBar draft={setup.draft} />}</SetupContent>
+      <SetupContent setup={setup} map={map}>
+        {setup.draft && <DraftBar draft={setup.draft} />}
+      </SetupContent>
     </div>
   );
 }
@@ -47,10 +53,17 @@ export function SetupDrawer({ setup }: { setup: SetupView }) {
   );
 }
 
-/** @param children what stays in sight with the totals */
-function SetupContent({ setup, children }: { setup: SetupView; children?: ComponentChildren }) {
+interface SetupContentProps {
+  setup: SetupView;
+  /** Only where there is room next to it. */
+  map?: MapView | null;
+  /** What stays in sight with the totals. */
+  children?: ComponentChildren;
+}
+function SetupContent({ setup, map, children }: SetupContentProps) {
   return (
     <>
+      {map && <Places map={map} />}
       <h2 class="only-said">What to make</h2>
       <div class="goals">
         {setup.goals.map((goal, i) => (
@@ -58,10 +71,22 @@ function SetupContent({ setup, children }: { setup: SetupView; children?: Compon
           <Goal key={i} goal={goal} />
         ))}
       </div>
-      <button type="button" class="filled add-goal" onClick={setup.addGoal}>
-        <Icon name="plus" />
-        Add product
-      </button>
+      <div class="goal-actions">
+        <button type="button" class="filled add-goal" onClick={setup.addGoal}>
+          <Icon name="plus" />
+          Add product
+        </button>
+        {setup.most && (
+          <button
+            type="button"
+            class="filled"
+            onClick={setup.most}
+            title="As much as the nodes and other factories allow"
+          >
+            Max output
+          </button>
+        )}
+      </div>
 
       {setup.ways.length > 0 && (
         <>
@@ -85,45 +110,11 @@ function SetupContent({ setup, children }: { setup: SetupView; children?: Compon
       </div>
 
       <InOut title="In /min" rows={setup.ins} />
+      {setup.nodes && !setup.nodes.isBelowMap && <Nodes nodes={setup.nodes} />}
       <InOut title="Out /min" rows={setup.outs} />
+      {map && <MapKey panel={map.panel} />}
       <Totals setup={setup}>{children}</Totals>
     </>
-  );
-}
-
-function InOut({ title, rows }: { title: string; rows: SetupView['ins'] }) {
-  if (!rows.length) return null;
-  return (
-    <div class="in-out">
-      <h3>{title}</h3>
-      {rows.map((row) => {
-        const content = (
-          <>
-            <ItemIcon at={row.icon} size={32} />
-            <span class="grow">
-              <span class="split">
-                <span class="tight">{row.name}</span>
-                <span class="strong nowrap">
-                  <Was was={row.was} />
-                  {row.amount}
-                </span>
-              </span>
-              {row.note && <span class="block small soft tight">{row.note}</span>}
-              {row.shortage && <span class="block small alert-text tight">{row.shortage}</span>}
-            </span>
-          </>
-        );
-        return row.open ? (
-          <button key={row.name} type="button" class="ghost panel-row" onClick={row.open}>
-            {content}
-          </button>
-        ) : (
-          <div key={row.name} class="panel-row">
-            {content}
-          </div>
-        );
-      })}
-    </div>
   );
 }
 

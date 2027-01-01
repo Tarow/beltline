@@ -33,6 +33,8 @@ export function buildView(planner: Planner) {
   const alerts = buildAlerts(ctx);
 
   const selectPart = (id: ItemId) => {
+    // On the map, the nodes of an open part stand out instead.
+    if (state.ore) planner.setState({ ore: null });
     if (open === id) {
       planner.close();
       return;
@@ -42,17 +44,20 @@ export function buildView(planner: Planner) {
     const isMovedByHand = !!state.view && state.view !== 'fit' && tab === 'flow' && detailsBeside;
     const revealed = isMovedByHand ? stage.reveal(id, width - 412) : null;
     planner.openDetails(id, revealed ? { view: revealed } : {});
+    if (planner.isOnMap && detailsBeside) planner.map.uncoverNodes(id);
   };
 
   const { dialog, toast } = state;
   const plan = !state.page;
-  const map = state.page === 'map' ? buildMap(ctx) : null;
+  const map = planner.isOnMap ? buildMap(ctx) : null;
   return {
     rootRef: planner.window.rootRef,
     panel: planner.panel,
     isNarrow: narrow,
     isDark: ctx.dark,
     isDetailsBeside: detailsBeside,
+    /** The map shows all factories, and not one plan. */
+    isWorld: state.page === 'map',
     centre: map?.panel.overlay ? '50%' : stage.centre,
     setup: buildSetup(ctx, alerts, selectPart),
     nav: buildNav(ctx),

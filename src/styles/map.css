@@ -161,6 +161,17 @@
   color: var(--chipInk);
   white-space: nowrap;
 }
+.map .new-place {
+  position: absolute;
+  z-index: 4;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--tile);
+  pointer-events: none;
+}
 .map .pin .clip {
   margin-left: 4px;
 }
@@ -254,7 +265,7 @@
   opacity: 1;
 }
 .map .spot,
-.side .num {
+:is(.side, .setup) .num {
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -272,7 +283,7 @@
   height: 40px;
   box-shadow: 0 0 0 3px var(--tile);
 }
-.side .on .num {
+:is(.side, .setup) .on .num {
   background: var(--accentInk);
   color: var(--chipInk);
 }
@@ -322,7 +333,7 @@
   overflow: visible;
   margin: 12px;
 }
-.side .lead {
+:is(.side, .setup) .lead {
   margin: 4px 0 12px;
   font-size: 14px;
   text-wrap: pretty;
@@ -330,20 +341,20 @@
 .side h3 {
   margin-bottom: 4px;
 }
-.side .spots {
+:is(.side, .setup) .spots {
   display: grid;
   gap: 6px;
   margin-bottom: 18px;
 }
-.side .choice {
+:is(.side, .setup) .choice {
   border-radius: 12px;
   background: var(--fill);
 }
-.side .choice.on {
+:is(.side, .setup) .choice.on {
   background: var(--top);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-.side .look {
+:is(.side, .setup) .look {
   width: 100%;
   min-height: 54px;
   padding: 8px 10px;
@@ -352,47 +363,20 @@
   gap: 10px;
   border-radius: 12px;
 }
-.side .look b,
-.side .look .soft,
+:is(.side, .setup) .look b,
+:is(.side, .setup) .look .soft,
 .side .link .soft {
   display: block;
   line-height: 1.3;
 }
-.side .look .soft,
+:is(.side, .setup) .look .soft,
 .side .link .soft {
   font-size: 14px;
 }
 .side b {
   font-weight: 600;
 }
-.side .need {
-  width: calc(100% + 16px);
-  min-height: 48px;
-  margin: 0 -8px;
-  padding: 5px 8px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.side .need.on {
-  background: var(--fill);
-}
-.side .bar {
-  display: block;
-  height: 5px;
-  margin-top: 5px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--line);
-}
-.side .bar i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  transition: width 0.2s;
-}
-.side .water,
+:is(.side, .setup) .water,
 .side .fine {
   margin-top: 8px;
   font-size: 14px;
@@ -401,23 +385,28 @@
   font-size: 13px;
   line-height: 1.35;
 }
-.side .acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
+.places {
+  margin-bottom: 18px;
 }
-.side .acts button {
-  flex: 1 1 auto;
-  min-height: 40px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: var(--fill);
-  font-weight: 500;
-  font-size: 14px;
-  text-align: center;
+.places .spots {
+  margin-bottom: 0;
 }
-.side .part {
+.setup .places {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.stack-buttons {
+  margin-top: 16px;
+}
+.side.low > .in-out:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.nodes-lead {
+  margin-top: 6px;
+}
+:is(.side, .setup) .part {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -518,34 +507,34 @@
   gap: 8px;
   margin-left: -8px;
 }
-.side .part .lead {
+:is(.side, .setup) .part .lead {
   margin-top: 0;
 }
-.side .wide + .wide {
+:is(.side, .setup) .wide + .wide {
   margin-top: 8px;
 }
-.side .wide {
+:is(.side, .setup) .wide {
   text-align: center;
   display: block;
   width: 100%;
   min-height: 44px;
   border-radius: 12px;
 }
-.side .miners {
+:is(.side, .setup) .miners {
   margin-top: 10px;
 }
-.side .miners summary {
+:is(.side, .setup) .miners summary {
   min-height: 40px;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
 }
-.side .miners summary span:last-child {
+:is(.side, .setup) .miners summary span:last-child {
   flex: 1;
   text-align: right;
 }
-.side .miners summary::before {
+:is(.side, .setup) .miners summary::before {
   content: '';
   width: 7px;
   height: 7px;
@@ -553,7 +542,7 @@
   border-width: 0 2px 2px 0;
   transform: rotate(-45deg);
 }
-.side .miners[open] summary::before {
+:is(.side, .setup) .miners[open] summary::before {
   transform: rotate(45deg);
 }
 .side .link {
@@ -576,21 +565,9 @@
 .side .link > span:nth-child(2) {
   flex: 1;
 }
-.side .ore {
-  white-space: nowrap;
-}
-.side .ore::before {
-  content: '';
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--c);
-}
 .here {
   position: absolute;
-  left: 50%;
+  left: var(--centre);
   bottom: 74px;
   z-index: 9;
   transform: translateX(-50%);
@@ -600,16 +577,14 @@
   background: var(--chip);
   color: var(--chipInk);
   font-weight: 700;
+  white-space: nowrap;
   box-shadow: var(--float);
 }
 .side.low .choice-group button {
   height: 40px;
 }
-.side .miner {
+:is(.side, .setup) .miner {
   margin-top: 12px;
-}
-.side .need b {
-  white-space: nowrap;
 }
 @media (max-width: 819px) {
   .tool {
@@ -626,7 +601,7 @@
 .side .split {
   align-items: center;
 }
-.side .switch-row {
+:is(.side, .setup) .switch-row {
   min-height: 44px;
 }
 /* Nodes that another factory uses */

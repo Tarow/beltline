@@ -83,7 +83,7 @@ test('someone who was only gone themselves sees the others at once', async () =>
 test('a dropped factory stays where it is for the others', async () => {
   const { ada, ben, id } = await together();
   ben.planner.openPlan(id);
-  ben.planner.setState({ page: 'map', selected: true });
+  ben.planner.setState({ page: null, tab: 'map' });
   ben.planner.change({ site: { x: 1000, y: 2000 } });
   ben.planner.flush();
   ada.addPlan('Other');

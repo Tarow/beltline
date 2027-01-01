@@ -1,20 +1,23 @@
 import { POWER } from '../core/catalog';
-import { formatAmount } from '../core/format';
+import { countOf, formatAmount } from '../core/format';
 import { NOTICEABLE } from '../plan/flows';
 import type { ItemId, Solution, Target } from '../types';
+import { distance, formatDistance } from '../map/terrain';
 import { inputRate, label, overLimit, wasText, type ViewContext } from './context';
+import { coverageOf } from './nodes';
 
 /** What can be done with changes to a factory that aren't kept yet. Null without any. */
 export const buildDraft = ({ planner, before }: ViewContext) =>
   before && { keep: () => planner.keepDraft(), discard: () => planner.discardDraft() };
 
-const outputOf = ({ nodes }: Solution, targets: Target[], id: ItemId) =>
+const outputOf = ({ nodes }: Solution, id: ItemId, targets: Target[]) =>
   targets.filter((t) => t.id === id).reduce((sum, t) => sum + t.rate, 0) + (nodes[id]?.spare ?? 0);
 
 /** Everything that goes in and out, with how it was before the draft. */
 export function buildInOut(ctx: ViewContext, selectPart: (id: ItemId) => void) {
-  const { solution, targets, before } = ctx;
-  const rowsOf = (rateOf: (s: Solution, t: Target[], id: ItemId) => number, describe: (id: ItemId) => Note) => {
+  const { planner, solution, targets, before, narrow, detailsBeside, ore } = ctx;
+  const { isOnMap } = planner;
+  const rowsOf = (rateOf: (s: Solution, id: ItemId, t: Target[]) => number, describe: (id: ItemId) => Note) => {
     const ids = [
       ...targets.map((t) => t.id),
       ...solution.order,
@@ -22,25 +25,31 @@ export function buildInOut(ctx: ViewContext, selectPart: (id: ItemId) => void) {
       ...(before?.solution.order ?? []),
     ];
     return [...new Set(ids)].flatMap((id) => {
-      const now = rateOf(solution, targets, id);
-      const was = before ? rateOf(before.solution, before.targets, id) : 0;
+      const now = rateOf(solution, id, targets);
+      const was = before ? rateOf(before.solution, id, before.targets) : 0;
       if (now <= NOTICEABLE && was <= NOTICEABLE) return [];
       const unit = id === POWER ? ' MW' : '';
       const amount = formatAmount(now) + unit;
+      const coverage = isOnMap && rateOf === inputRate ? coverageOf(ctx, id) : null;
+      const isOre = isOnMap && rateOf === inputRate && ctx.nodeUse.needs.some((n) => n.id === id);
+      const open = solution.nodes[id] ? () => selectPart(id) : null;
+      /** Lets its nodes stand out on the map. */
+      const showNodes = isOre ? () => planner.setState({ ore: ore === id ? null : id, open: null }) : null;
       return {
         ...label(id),
         amount,
         was: wasText(ctx, amount, () => formatAmount(was) + unit),
         ...(now > NOTICEABLE ? describe(id) : { note: '', shortage: '' }),
-        open: solution.nodes[id] ? () => selectPart(id) : null,
+        coverage,
+        isOn: isOre && ore === id,
+        showNodes,
+        // Where the details would cover the map, the nodes are what counts.
+        open: showNodes && !narrow && !detailsBeside ? showNodes : open,
       };
     });
   };
   return {
-    ins: rowsOf(
-      (s, _, id) => inputRate(s, id),
-      (id) => describeInput(ctx, id),
-    ),
+    ins: rowsOf(inputRate, (id) => describeInput(ctx, id)),
     outs: rowsOf(outputOf, (id) => describeOutput(ctx, id)),
   };
 }
@@ -53,12 +62,22 @@ interface Note {
 function describeInput(ctx: ViewContext, id: ItemId): Note {
   const { planner, state, supplies } = ctx;
   const supply = supplies[id];
-  const short = supply?.short || overLimit(ctx, id);
-  const shortage = short ? `${formatAmount(short)} short` : '';
-  if (!supply) return { note: state.bring[id] ? (state.shared ? 'Imported' : 'Not decided') : '', shortage };
+  const coverage = coverageOf(ctx, id);
+  const short = supply?.short || overLimit(ctx, id) || coverage?.short || 0;
+  const shortage = short > NOTICEABLE ? `${formatAmount(short)} short` : '';
+  if (!supply) {
+    const origin = state.bring[id] ? (state.shared ? 'Imported' : 'Not decided') : '';
+    const water = id === 'water' && ctx.mining.items.find((m) => m.id === id);
+    const extractors = water ? countOf(water.machines[0].count, 'water extractor') : '';
+    return { note: [origin, coverage?.note, extractors].filter(Boolean).join(', '), shortage };
+  }
   const flows = planner.network.flows();
   const left = supply.suppliers.reduce((sum, s) => sum + Math.max(0, flows.free(s.id, id, state.planId) - s.rate), 0);
-  return { note: supply.name + (shortage ? '' : `, ${formatAmount(left)} left`), shortage };
+  const [only, ...more] = supply.suppliers;
+  const from = only?.factory?.at;
+  const way = state.site && from && !more.length ? formatDistance(distance(state.site, from)) : '';
+  const rest = shortage ? '' : `${formatAmount(left)} left`;
+  return { note: [supply.name, way, rest, coverage?.note].filter(Boolean).join(', '), shortage };
 }
 
 function describeOutput({ planner, state, nodes, targets }: ViewContext, id: ItemId): Note {

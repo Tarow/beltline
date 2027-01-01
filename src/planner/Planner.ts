@@ -59,7 +59,6 @@ import {
   FRESH_MAP,
   FRESH_PLAN_VIEW,
   initialState,
-  isViewing,
   NARROW_WIDTH,
   type Dialog,
   type HistoryEntry,
@@ -269,20 +268,6 @@ export class Planner {
     const mining = miningOf(plan, solution);
     return { targets, solution, mining, power: solution.power + mining.power };
   }
-  /**
-   * Shows what the chosen nodes could make. The amounts are only tried out: the plan takes the new products, not these
-   * limits, because nodes can change later.
-   */
-  makeMost() {
-    const { needs, output } = this.derive().nodeUse;
-    const { have } = this.state;
-    const offered = {
-      ...have,
-      ...Object.fromEntries(needs.map((n) => [n.id, Math.min(output[n.id] ?? 0, have[n.id] ?? Infinity)])),
-    };
-    this.openDialog('limits');
-    this.setState({ trial: { offered, limits: offered } });
-  }
   /** The power for another way to make the same products, with the same nodes. */
   powerFor(solution: Solution) {
     return solution.power + (this.state.site ? miningOf(this.state, solution).power : 0);
@@ -429,12 +414,11 @@ export class Planner {
 
   // ---- Raw materials at hand
 
-  /** The amounts that count right now: tried out from the map or kept, with the one being typed. */
+  /** The amounts that count right now, with the one being typed. */
   limits(): Rates {
-    const { typed, dialog, trial, have } = this.state;
-    const base = dialog === 'limits' && trial ? trial.limits : have;
-    if (!typed) return base;
-    const limits = { ...base };
+    const { typed, have } = this.state;
+    if (!typed) return have;
+    const limits = { ...have };
     const amount = parseAmount(typed.text);
     if (amount >= 0) limits[typed.id] = Math.min(amount, MAX_SUPPLY);
     else if (!typed.text.trim()) delete limits[typed.id];
@@ -442,12 +426,11 @@ export class Planner {
   }
 
   commitLimit() {
-    const { have, typed, trial } = this.state;
+    const { have, typed } = this.state;
     if (!typed) return;
     const limits = this.limits();
     this.setState({ typed: null });
-    if (trial) this.setState({ trial: { ...trial, limits } });
-    else if (limits[typed.id] !== have[typed.id]) this.change({ have: limits });
+    if (limits[typed.id] !== have[typed.id]) this.change({ have: limits });
   }
 
   // ---- Saving
@@ -680,7 +663,7 @@ export class Planner {
     const { page, shared, planId, open } = this.state;
     const { tab, groupId: group } = this;
     if (page === 'plans') return { at: 'plans', group };
-    if (page === 'map') return { at: 'map', group, id: this.isPlanOpen ? planId : null };
+    if (page === 'map') return { at: 'map', group };
     if (page) return { at: page };
     if (shared) return null;
     return { at: 'plan', group, id: planId, tab, part: open };
@@ -691,7 +674,7 @@ export class Planner {
     if (route.at === 'settings') return true;
     const { group } = route;
     const isKnown = !group || group === this.groupId || !!this.sharing?.groups.some((g) => g.id === group);
-    if (!isKnown || route.at === 'plans' || !route.id) return isKnown;
+    if (!isKnown || route.at !== 'plan') return isKnown;
     if (group === this.groupId) return this.state.plans.some((p) => p.id === route.id);
     return !!group || this.store.own().plans.some((p) => p.id === route.id);
   }
@@ -702,21 +685,23 @@ export class Planner {
     await this.group.switchTo(id);
     return this.groupId === id;
   }
-  /** Puts a view on screen. Its group has to be open already. */
-  goTo(route: Route) {
+  /**
+   * Puts a view on screen. Its group has to be open already.
+   *
+   * @param isBack for going through the history
+   */
+  goTo(route: Route, isBack = false) {
     const { page, shared, planId } = this.state;
-    if (route.at === 'map') {
-      if (!route.id) this.map.showAll();
-      else if (!this.map.openFactory(route.id)) this.openPage('missing');
-    } else if (route.at !== 'plan') {
+    if (route.at === 'map') this.map.showAll(isBack);
+    else if (route.at !== 'plan') {
       if (page !== route.at) this.openPage(route.at);
     } else {
       const isThere = !page && !shared && planId === route.id;
-      if (!isThere && !this.openPlan(route.id)) {
+      const { tab, part } = route;
+      if (!isThere && !(tab === 'map' ? this.map.openFactory(route.id) : this.openPlan(route.id))) {
         this.openPage('missing');
         return;
       }
-      const { tab, part } = route;
       if (!part) this.close();
       this.setState({ tab, open: part && hasKey(this.derive().solution.nodes, part) ? part : null, hover: null });
     }
@@ -730,7 +715,6 @@ export class Planner {
       ...CLOSED_DIALOG,
       ...FRESH_MAP,
       page,
-      selected: false,
       planQuery: '',
       mapQuery: page === 'map' ? this.state.mapQuery : '',
       mapPart: page === 'map' ? this.state.mapPart : null,
@@ -753,26 +737,31 @@ export class Planner {
     const { page } = this.state;
     const titles: Record<Page, string> = {
       plans: this.sharing?.open?.name ?? 'Plans',
-      map: 'Map',
+      map: 'World',
       settings: 'Settings',
       missing: '',
     };
-    return [page && !this.isPlanOpen ? titles[page] : this.planName, APP_TITLE].filter(Boolean).join(' - ');
+    return [page ? titles[page] : this.planName, APP_TITLE].filter(Boolean).join(' - ');
   }
 
   /** Which way of looking at a plan is on screen. */
   get tab(): Tab {
-    return this.state.tab ?? (this.isNarrow ? 'list' : 'flow');
+    const { tab, shared } = this.state;
+    // A plan from a link has its place in the world of whoever sent it.
+    return tab && !(shared && tab === 'map') ? tab : this.isNarrow ? 'list' : 'flow';
   }
   showTab(tab: Tab) {
     // On a small screen the open settings would hide what was asked for.
     this.setState({ page: null, tab, hover: null, setupOpen: false });
   }
+  /** In the world with all factories, or where the plan on screen has its place. */
   get isOnMap() {
-    return this.state.page === 'map';
+    const { page } = this.state;
+    return page ? page === 'map' : this.tab === 'map';
   }
+  /** Behind a page, the last plan only waits. */
   get isPlanOpen() {
-    return isViewing(this.state);
+    return !this.state.page;
   }
   /** Whether an address holds a plan someone shared, or an invite to a group. */
   isLink(hash: string) {
@@ -868,9 +857,10 @@ export class Planner {
     // A view that follows the factory would jump whenever someone else moves it.
     if (this.isOnMap && !this.state.mapView && this.map.frame) this.state.mapView = this.map.frame.view;
     if (lost && wasOpen) {
-      const mapView = this.isOnMap ? this.state.mapView : null;
+      const isOnMap = this.isOnMap;
+      const mapView = isOnMap ? this.state.mapView : null;
       this.replacePlan(data.plans[0]);
-      Object.assign(this.state, CLOSED_DIALOG, { page: before.page ?? 'plans', mapView });
+      Object.assign(this.state, CLOSED_DIALOG, { page: isOnMap ? 'map' : 'plans', mapView });
     } else if (lost) this.swapPlan(data.plans[0]);
     this.setState({});
     this.backup.update();

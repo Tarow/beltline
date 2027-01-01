@@ -111,11 +111,12 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
   });
 }
 
-/** What happens when a node is selected: it is taken, given back, or used as the place to build. */
+/** What happens when a node is selected: the plan takes it or gives it back, or a new one starts there. */
 export function selectNode({ planner, state, nodeUse, owners }: ViewContext, index: number, mode: MapMode) {
   const n = NODES[index];
   const owner = planner.network.find(owners[index]);
-  if ((mode === 'trial' && !state.site) || (mode === 'overview' && !owner)) planner.map.placeNear(n);
+  if (mode === 'overview' && !owner) planner.map.pickNode(index);
+  else if (mode === 'trial' && !state.site) planner.map.placeNear(n);
   else if (state.nodes.includes(index)) planner.map.toggleNode(index);
   else if (owner)
     planner.say(`${owner.name} uses this node.`, {

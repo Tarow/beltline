@@ -12,7 +12,7 @@ export interface Link {
   /** How much of that isn't there. */
   short: number;
 }
-/** The same, as the selected factory sees it. */
+/** The same, as the open factory sees it. */
 export interface Trade {
   item: ItemId;
   other: Factory;

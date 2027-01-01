@@ -84,7 +84,7 @@ export function buildPower({ planner, state, targets, imports, solution, nodes, 
         share: Math.max(2, Math.round((m.power / most) * 100)),
         open: () => {
           planner.close();
-          planner.map.openFactory(state.planId);
+          planner.map.showNodes(m.id);
         },
         load: m.power,
       })),

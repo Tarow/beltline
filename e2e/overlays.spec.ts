@@ -144,12 +144,12 @@ test('going back closes the overview of the map, and its list is where it was le
 test('on a phone held sideways, a finger gets past the map and the flowchart', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'Needs a finger');
   await page.setViewportSize({ width: 740, height: 360 });
-  await page.goto('/#/map/f1');
-  const openPlan = page.getByRole('button', { name: 'Open plan' });
-  await expect(openPlan).toBeAttached();
+  await page.goto('/#/plans/f1/map');
+  const below = page.getByRole('switch', { name: 'Other ores' });
+  await expect(below).toBeAttached();
   const { y: end } = (await page.locator('.main-nav').boundingBox())!;
-  await swipe(page, 370, end - 8, -200);
-  await expect(openPlan).toBeInViewport({ ratio: 1 });
+  for (let i = 0; i < 4; i++) await swipe(page, 370, end - 8, -200);
+  await expect(below).toBeInViewport({ ratio: 1 });
 
   await page.goto('/#/plans/big/flowchart');
   await expect(page.locator('.chart')).toBeVisible();

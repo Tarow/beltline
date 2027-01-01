@@ -34,10 +34,10 @@ test('loading the page again stays on the same view', async ({ page }) => {
   await page.goto('/#/plans/rods/list');
   await page.reload();
   await expect(tab(page, 'Build list')).toHaveAttribute('aria-pressed', 'true');
-  await page.goto('/#/map/rods');
+  await page.goto('/#/plans/rods/map');
   await expect(page.getByRole('button', { name: /^Spot 1,/ })).toBeVisible();
   await page.reload();
-  await expect(page).toHaveURL(/#\/map\/rods$/);
+  await expect(page).toHaveURL(/#\/plans\/rods\/map$/);
   await expect(page.getByRole('button', { name: /^Spot 1,/ })).toBeVisible();
 });
 
@@ -58,10 +58,10 @@ test('an address that is gone says so', async ({ page }) => {
 });
 
 test('the main navigation is always in sight and means the same', async ({ page }) => {
-  for (const address of ['plans', 'plans/rods/flowchart', 'plans/rods/list', 'map', 'map/rods', 'settings']) {
+  for (const address of ['plans', 'plans/rods/flowchart', 'plans/rods/list', 'plans/rods/map', 'map', 'settings']) {
     await page.goto(`/#/${address}`);
     await expect(page).toHaveURL(new RegExp(`#/${address}$`));
-    for (const name of ['Plans', 'Map', 'Settings']) await expect(place(page, name)).toBeInViewport({ ratio: 0.9 });
+    for (const name of ['Plans', 'World', 'Settings']) await expect(place(page, name)).toBeInViewport({ ratio: 0.9 });
   }
   await place(page, 'Plans').click();
   await expect(page).toHaveURL(/#\/plans$/);

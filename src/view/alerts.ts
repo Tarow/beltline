@@ -33,7 +33,6 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     planner.focus.enter();
     planner.openDetails(id);
   };
-  const showMap = () => void planner.map.openFactory(state.planId);
   const alert = (id: string, amount: number, note: string, go: () => void): Alert => ({
     icon: itemIcon(id),
     text: `${itemName(id)}: ${formatAmount(amount)} short`,
@@ -68,7 +67,7 @@ export function buildAlerts(ctx: ViewContext): Alert[] {
     );
   const fromNodes = nodeLacks(nodeUse)
     .filter(({ id }) => !overLimit(ctx, id))
-    .map(({ id, rate }) => alert(id, rate, 'from the nodes you picked', showMap));
+    .map(({ id, rate }) => alert(id, rate, 'from the nodes you picked', () => planner.map.showNodes(id)));
   const inLoop = solution.loops && solution.order.find((id) => isInLoop(id, nodes));
   const loops = inLoop
     ? [

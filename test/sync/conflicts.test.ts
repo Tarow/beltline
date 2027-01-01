@@ -153,13 +153,13 @@ describe('on the map', () => {
     await soon(() => expect(ben.plans).toEqual(['Other']));
     expect(ben.planner.state).toMatchObject(seen);
   });
-  test('the map stays where it is when the selected factory is deleted', async () => {
+  test('the map stays where it is when the open factory is deleted', async () => {
     const { ada, ben, id } = await atFactory();
     const mapView = { k: 1, x: 5, y: 6 };
     ben.planner.setState({ mapView });
     ada.remove(id);
     await soon(() => expect(ben.plans).toEqual([]));
-    expect(ben.planner.state).toMatchObject({ page: 'map', selected: false, mapView });
+    expect(ben.planner.state).toMatchObject({ page: 'map', mapView });
     expect(ben.planner.state.toast?.action?.label).toBe('Bring it back');
   });
 });

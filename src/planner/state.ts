@@ -1,5 +1,5 @@
 import { emptyPlan, newId, packPlan, type PlanContent, type SavedPlan } from '../plan/content';
-import type { ItemId, Point, Rates, Unlocked, Viewport } from '../types';
+import type { ItemId, Point, Unlocked, Viewport } from '../types';
 import type { FoundFactory } from '../save/found';
 import type { ImportedPlan } from '../save/toPlans';
 import type { SavedGame } from '../save/types';
@@ -49,8 +49,8 @@ type Importing = { is: 'reading' } | { is: 'failed'; error: string } | SaveChoic
 /** Below this width the panels are stacked instead of floating over the chart. */
 export const NARROW_WIDTH = 820;
 
-export type Tab = 'flow' | 'list';
-/** What is on screen instead of a plan. The one behind it stays open. */
+export type Tab = 'flow' | 'list' | 'map';
+/** What is on screen instead of a plan. The one behind it stays open. 'map' is the world with all factories. */
 export type Page = 'plans' | 'map' | 'settings' | 'missing';
 export type Dialog =
   | 'limits'
@@ -110,8 +110,6 @@ export interface PlannerState extends Snapshot {
   plans: SavedPlan[];
   /** Null while a plan is on screen. */
   page: Page | null;
-  /** On the map, whether the open plan is selected there. Otherwise none is. */
-  selected: boolean;
   /** An amount taken from another factory while it is being typed. */
   typing: { field: string; text: string } | null;
   importing: Importing | null;
@@ -152,6 +150,8 @@ export interface PlannerState extends Snapshot {
   mapBusy: boolean;
   /** The empty place that was selected, where a new factory can go. */
   newAt: Point | null;
+  /** The nodes that were selected for it. */
+  picked: number[];
   /** The only ore to highlight. */
   ore: ItemId | null;
   /** The node with a note next to it. */
@@ -166,8 +166,6 @@ export interface PlannerState extends Snapshot {
   bookSwitched: boolean;
   /** An amount of raw material while it is being typed. */
   typed: { id: ItemId; text: string } | null;
-  /** Limits that are only tried out: what nodes on the map offer, and that with what was typed over it. */
-  trial: { offered: Rates; limits: Rates } | null;
   renaming: { id: string; text: string } | null;
   /** The plans that were just deleted, and where they were in the list. */
   deleted: { plans: { plan: SavedPlan; index: number }[]; label: string } | null;
@@ -193,10 +191,6 @@ export interface PlannerState extends Snapshot {
   history: HistoryView;
 }
 
-/** Whether a plan is on screen or selected on the map. Elsewhere, the last one only waits behind the page. */
-export const isViewing = ({ page, selected }: Pick<PlannerState, 'page' | 'selected'>) =>
-  !page || (page === 'map' && selected);
-
 /** What is behind the list of plans while there are none. It is never stored. */
 export const noPlan = (): SavedPlan => ({ id: newId(), name: '', ...packPlan(emptyPlan([])) });
 
@@ -208,7 +202,6 @@ export const CLOSED_DIALOG = {
   bookQuery: '',
   bookSwitched: false,
   typed: null,
-  trial: null,
   renaming: null,
   note: '',
   shareCode: '',
@@ -223,6 +216,7 @@ export const CLOSED_DIALOG = {
 /** The map when nothing is going on there. */
 export const FRESH_MAP = {
   newAt: null,
+  picked: [],
   ore: null,
   tip: null,
   overviewOpen: false,
@@ -232,7 +226,6 @@ export const FRESH_MAP = {
 export const FRESH_PLAN_VIEW = {
   ...FRESH_MAP,
   page: null,
-  selected: false,
   past: [],
   future: [],
   open: null,
@@ -242,7 +235,6 @@ export const FRESH_PLAN_VIEW = {
   view: null,
   mapView: null,
   typed: null,
-  trial: null,
   typing: null,
   moving: false,
   drag: null,

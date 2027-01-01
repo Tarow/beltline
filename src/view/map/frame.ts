@@ -1,12 +1,15 @@
 import type { Point, Viewport } from '../../types';
 import type { MapFrame, MapMode } from '../../planner/MapController';
 import type { ViewContext } from '../context';
+import { DETAILS_WIDTH } from '../stage';
 
 const MAX_ZOOM = 2.2;
 /** Below this, the panel would take too much of the map. */
 const OVERLAY_WIDTH = 1100;
 /** What the page has above and below the map on a small screen. */
 const PHONE_BARS = 104;
+/** What a phone shows of the map. The rest is for the amounts above it and the nodes below. */
+const PHONE_SHARE = 0.46;
 /** On a phone held sideways, the panel below the map has to stay in reach. */
 const LOW_HEIGHT = 600;
 /** What such a phone needs for its bars and the start of that panel. */
@@ -19,7 +22,7 @@ const LAND = [
 
 /** Fits the map in the space the panels leave free. */
 export function frameMap(
-  { state, width, height: windowHeight, narrow }: ViewContext,
+  { state, width, height: windowHeight, narrow, open, detailsBeside }: ViewContext,
   mode: MapMode,
   hasFactories: boolean,
   /** What to show at first. Null is the whole map. */
@@ -27,12 +30,15 @@ export function frameMap(
 ): MapFrame & { height: number } {
   const isOverlaid = mode === 'overview' && hasFactories && width < OVERLAY_WIDTH;
   const covered = narrow || isOverlaid ? 0 : 320;
+  const right = open && detailsBeside ? width - DETAILS_WIDTH : width;
   const openHeight =
-    windowHeight < LOW_HEIGHT ? Math.min(340, windowHeight - LOW_REST) : Math.max(340, Math.round(windowHeight * 0.56));
+    windowHeight < LOW_HEIGHT
+      ? Math.min(340, windowHeight - LOW_REST)
+      : Math.max(300, Math.round(windowHeight * PHONE_SHARE));
   const height = narrow ? Math.max(180, isOverlaid ? windowHeight - PHONE_BARS : openHeight) : windowHeight;
   const padding = narrow
     ? { left: 30, right: 30, top: height < 340 ? 40 : 74, bottom: height < 340 ? 64 : 84 }
-    : { left: covered + 52, right: 56, top: 76, bottom: 96 };
+    : { left: covered + 52, right: width - right + 56, top: 76, bottom: 96 };
   const middle = { x: (padding.left + width - padding.right) / 2, y: (padding.top + height - padding.bottom) / 2 };
 
   const fitZoom = (w: number, h: number) =>
@@ -52,7 +58,7 @@ export function frameMap(
   const view = state.mapView === 'world' ? world() : (state.mapView ?? home());
   const free = narrow
     ? { left: 50, right: width - 50, top: 24, bottom: height - 84 }
-    : { left: covered + 50, right: width - 60, top: 36, bottom: height - 90 };
+    : { left: covered + 50, right: right - 60, top: 36, bottom: height - 90 };
   const toScreen = (p: Point) => ({ x: view.x + p.x, y: view.y + p.y });
   const shiftInto = (v: number, low: number, high: number) => Math.max(low - v, Math.min(high - v, 0));
   return {
@@ -68,7 +74,7 @@ export function frameMap(
     },
     isHidden: (p) => {
       const { x, y } = toScreen(p);
-      return x < covered || (isOverlaid && x < 160 && y < 60) || y > height - 70;
+      return x < covered || x > right || (isOverlaid && x < 160 && y < 60) || y > height - 70;
     },
     bringIn: (p) => {
       const { x, y } = toScreen(p);

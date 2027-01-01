@@ -48,6 +48,10 @@
   align-items: center;
   gap: 8px;
 }
+/* The button to go on with stays in reach. */
+.is-wide:has(.here) > .toast {
+  bottom: 134px;
+}
 .is-narrow .toast {
   position: fixed;
   left: 12px;

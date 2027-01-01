@@ -1,4 +1,3 @@
-import { isPlaced } from '../plan/content';
 import type { Page, Tab } from '../planner/state';
 import type { Planner } from '../planner/Planner';
 import { writeRoute, type Route } from '../planner/routes';
@@ -9,10 +8,11 @@ import { listPlanActions } from './plans';
 const TABS: [Tab, string][] = [
   ['flow', 'Flowchart'],
   ['list', 'Build list'],
+  ['map', 'Map'],
 ];
 const PAGE_NAMES: Record<Page, string> = {
   plans: 'Plans',
-  map: 'Map',
+  map: 'World',
   settings: 'Settings',
   missing: 'Not found',
 };
@@ -35,7 +35,7 @@ export function buildNav(ctx: ViewContext) {
         isOn: place === 'plans',
       },
       {
-        ...linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId, id: null }),
+        ...linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId }),
         icon: 'map' as const,
         isOn: place === 'map',
       },
@@ -80,17 +80,14 @@ export function buildHeader(ctx: ViewContext) {
     planner.focus.rescue(`[aria-label=${other}]`);
   };
   const choices = listMore();
-  const parent = page
-    ? linkTo(planner, PAGE_NAMES.map, { at: 'map', group: planner.groupId, id: null })
-    : linkTo(planner, plansName, { at: 'plans', group: planner.groupId });
   return {
     /** On a wide screen the main navigation leads to the same place, but doesn't say which group. */
-    parent: isPlanOpen && (narrow || (open && !page)) ? parent : null,
+    parent: isPlanOpen && (narrow || open) ? linkTo(planner, plansName, { at: 'plans', group: planner.groupId }) : null,
     name,
     groups: isList ? buildGroups(ctx) : null,
     tabs: page
       ? []
-      : TABS.map(([planTab, tabName]) => ({
+      : TABS.filter(([planTab]) => planTab !== 'map' || !state.shared).map(([planTab, tabName]) => ({
           name: tabName,
           isOn: tab === planTab,
           go: () => planner.showTab(planTab),
@@ -99,14 +96,6 @@ export function buildHeader(ctx: ViewContext) {
     hasUndo: isPlanOpen,
     undo: planner.canUndo ? travel(() => planner.undo(), 'Redo') : null,
     redo: planner.canRedo ? travel(() => planner.redo(), 'Undo') : null,
-    /** A plan from a link has to be kept first. */
-    main:
-      page || state.shared
-        ? null
-        : {
-            label: isPlaced(state) ? 'Show on map' : 'Try on map',
-            run: () => void planner.map.openFactory(state.planId),
-          },
     share: share(),
     isTight: ctx.width < TIGHT_WIDTH,
   };

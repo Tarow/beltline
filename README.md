@@ -6,7 +6,8 @@ Plan factories for Satisfactory, on your own or together with friends. Try it at
 
 - **Plan:** pick what to make, from a part to a power plant, and get every step as a flowchart or as a list to build from.
 - **Recipes:** compare the fewest machines with the least raw material, and see what an alternate recipe would save you.
-- **Map:** try out places and nodes for a plan, and place it where it fits to make it a factory. Connect factories to see what each one sends to the others, and what is short.
+- **Map:** every plan has its own map next to its flowchart and build list. Try out places and nodes there, get the most out of them, and place the plan where it fits to make it a factory.
+- **World:** all factories on one map, with what each one sends to the others and what is short. Select ore nodes to start a factory that makes the most of them.
 - **Extend:** change a factory to see what it would take, next to how it is now. Nothing else is affected until you keep the changes.
 - **Your save:** import the factories you have already built. The file is read in your browser and never sent anywhere.
 - **Share:** send a plan as a link. With the server, friends work on the same plans live.

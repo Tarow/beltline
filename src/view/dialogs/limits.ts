@@ -1,14 +1,12 @@
-import { itemName, POWER } from '../../core/catalog';
-import { formatAmount, joinNames } from '../../core/format';
-import { scaleToSupply, type ScaleResult } from '../../core/optimizer';
-import type { Rates, Target } from '../../types';
+import { formatAmount } from '../../core/format';
+import type { ScaleResult } from '../../core/optimizer';
+import type { Target } from '../../types';
 import type { Planner } from '../../planner/Planner';
-import { recipesFor } from '../../plan/recipesFor';
 import { label, overLimit, ownRate, RATE_COLOR, type ViewContext } from '../context';
 import { freeFor } from '../draft';
+import { describeMost, mostFor } from '../most';
 
 const RECALCULATE_AFTER_MS = 300;
-const exact = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 5 });
 
 interface Search {
   latest: { key: string; result: ScaleResult | null } | null;
@@ -33,18 +31,7 @@ export function buildLimits(ctx: ViewContext) {
   const key = JSON.stringify([start, limits, ctx.imports, preset, speed, owned, recipeNames]);
 
   const calculate = () => {
-    const find = () =>
-      Object.keys(limits).length
-        ? scaleToSupply({
-            goals: start,
-            have: limits,
-            imports: ctx.imports,
-            maxClock: speed,
-            recipesFor: (goals) => recipesFor(state, goals, owned),
-            adaptive: preset === 'machines' || preset === 'ore',
-          })
-        : null;
-    search.latest = { key, result: planner.cache.get(['scale', key], find) };
+    search.latest = { key, result: mostFor(ctx, start, limits) };
     return search.latest.result;
   };
   // On big plans this takes a moment, so while someone is typing it waits for a pause.
@@ -68,7 +55,7 @@ export function buildLimits(ctx: ViewContext) {
     const goals = state.goals.map((g, i) => ({ ...g, text: String(to[i].rate) }));
     search.scaledFrom = { goals: JSON.stringify(goals), targets: start };
     planner.setState({ typed: null });
-    planner.change({ goals, have: limitsToKeep(ctx) });
+    planner.change({ goals, have: limits });
     planner.close();
     planner.settle();
   };
@@ -89,31 +76,9 @@ export function buildLimits(ctx: ViewContext) {
         commit: () => planner.commitLimit(),
       };
     }),
-    text: describe(result),
+    text: result?.to ? `Enough for ${describeMost(result)}` : result ? describeMost(result) : '',
     isStale,
     apply,
     canApply: isStale || (!!result?.to && !isSame(result.to)),
   };
-}
-
-function describe(result: ScaleResult | null) {
-  if (!result) return '';
-  const { to, by } = result;
-  if (!to) return `There isn't enough ${by ? itemName(by) : 'material'} to make anything.`;
-  const isPower = (g: Target) => g.id === POWER;
-  const names = [...to.filter(isPower), ...to.filter((g) => !isPower(g))].map(
-    (g) => `${exact(g.rate)} ${isPower(g) ? 'MW' : itemName(g.id)}`,
-  );
-  return `Enough for ${joinNames(names)}${to.every(isPower) ? '' : ' /min'}.${by ? ` ${itemName(by)} runs out first.` : ''}`;
-}
-
-/** Amounts that came from nodes on the map are not kept as limits, only what was typed over them. */
-function limitsToKeep({ state: { trial, have }, limited, limits }: ViewContext): Rates {
-  if (!trial) return limits;
-  const kept = { ...have };
-  limited.forEach((id) => {
-    if (limits[id] === undefined) delete kept[id];
-    else if (limits[id] !== trial.offered[id]) kept[id] = limits[id];
-  });
-  return kept;
 }

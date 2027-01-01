@@ -1,7 +1,7 @@
 import { ChoiceGroup } from '../ui/controls';
-import type { MapView } from './FactoryMap';
+import type { Part } from '../../view';
 
-type Mining = NonNullable<NonNullable<MapView['panel']['factory']>['mining']>;
+type Mining = NonNullable<Part<'setup'>['nodes']>['mining'];
 
 /** The kind of miner, and how fast it may run. Folded away, because one choice mostly does for good. */
 export function MinerSettings({ mining }: { mining: Mining }) {

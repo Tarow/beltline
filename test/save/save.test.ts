@@ -187,7 +187,7 @@ describe('picking factories from a save', () => {
     review().rows[0].rename('Plate works');
     expect(review().addText).toBe('Add 3 factories');
     review().add();
-    expect(planner.state).toMatchObject({ dialog: null, page: 'map', selected: false });
+    expect(planner.state).toMatchObject({ dialog: null, page: 'map' });
     const { plans } = planner.store.load();
     expect(plans.slice(0, before.length)).toEqual(before);
     expect(plans.slice(before.length).map((p) => p.name)).toEqual(['Plate works', '', '']);

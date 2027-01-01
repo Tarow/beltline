@@ -162,16 +162,13 @@ describe('making the most of what there is', () => {
     expect(alertsOf(planner)).toEqual([]);
   });
 
-  test('a limit that was cleared over what the map gives stays cleared', () => {
+  test('"Max output" stays below a limit that is lower than what the nodes give', () => {
     const site = { x: 0, y: 0 };
-    const planner = plannerWith({ name: 'x', goals: [goal('motor', 1)], have: { ironore: 15 }, site });
+    const planner = plannerWith({ name: 'x', goals: [goal('ironingot', 5)], have: { ironore: 15 }, site });
     takeNearest(planner);
-    planner.makeMost();
-    const iron = () => buildView(planner).limits!.rows.find((r) => r.name === 'Iron Ore')!;
-    iron().type('');
-    iron().commit();
-    buildView(planner).limits!.apply();
-    expect(planner.state.have).toEqual({});
+    buildView(planner).setup.most!();
+    expect(amounts(planner)).toEqual(['15']);
+    expect(planner.state.have).toEqual({ ironore: 15 });
   });
 
   test('says so when nothing can be made', () => {

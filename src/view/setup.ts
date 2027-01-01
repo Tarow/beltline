@@ -8,6 +8,8 @@ import type { Alert } from './alerts';
 import { generatorsFor } from './fuel';
 import { amountText, label, wasText, wholeAmount, type ViewContext } from './context';
 import { buildDraft, buildInOut } from './draft';
+import { buildMost } from './most';
+import { buildNodesPart } from './nodes';
 import { buildCommonSettings } from './settings';
 
 const WAYS: [Preset, string][] = [
@@ -134,7 +136,9 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
       },
       gear,
     ],
+    most: buildMost(ctx),
     ...buildInOut(ctx, selectPart),
+    nodes: buildNodesPart(ctx),
     alerts,
     machines,
     machinesNoun: nounFor(solution.machines, 'machine'),
