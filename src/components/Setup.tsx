@@ -81,9 +81,10 @@ function SetupContent({ setup, map, children }: SetupContentProps) {
             class="filled"
             onClick={setup.most.run ?? undefined}
             disabled={!setup.most.run}
-            title="As much as the nodes, other factories and limits allow"
+            title={setup.most.title}
           >
             Max output
+            {setup.most.usedUp && <span class="used-up small clip">{setup.most.usedUp}</span>}
           </button>
         )}
       </div>

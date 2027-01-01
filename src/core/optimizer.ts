@@ -4,6 +4,8 @@ import { isBroughtIn, solve } from './solver';
 import type { Incoming, ItemId, Objective, PlanNode, Rates, RecipeChoice, Target, Unlocked } from '../types';
 
 const MAX_PASSES = 8;
+/** How far over a limit still counts as used up. */
+const ROUNDING = 0.005;
 
 /**
  * Finds the unlocked recipes that need the fewest machines, or the least raw material. Swaps one recipe at a time and
@@ -66,63 +68,104 @@ export interface ScaleOptions {
 export interface ScaleResult {
   /** The largest amounts that fit, or null if nothing does. */
   to: Target[] | null;
-  /** What runs out first. */
-  by: ItemId | null;
+  /** What runs out, the first one first. Empty if nothing does. */
+  by: ItemId[];
 }
 
 const FIRST_LOOK_MS = 2500;
 const SEARCH_MS = 900;
+/** For each time after the first, when only some of the products are left. */
+const MORE_SEARCH_MS = 300;
 
-/**
- * How far the raw materials and imports at hand stretch. Products that share a limited material keep their proportions, the others
- * stay as they are. Returns null when no product uses a limited material.
- */
-export function scaleToSupply({
-  goals,
-  have,
-  imports,
-  maxClock,
-  recipesFor,
-  adaptive,
-}: ScaleOptions): ScaleResult | null {
-  type Nodes = Record<ItemId, PlanNode>;
-  const run = (g: Target[], recipes: RecipeChoice, from = imports) => solve(g, recipes, from, {}, maxClock).nodes;
-  const known = new Map<string, RecipeChoice>();
-  const recipesAt = (g: Target[]) => {
-    const key = g.map((x) => x.rate).join();
-    const recipes = known.get(key) ?? recipesFor(g);
-    known.set(key, recipes);
-    return recipes;
-  };
-  const limits = Object.keys(have);
-  const use = (nodes: Nodes, id: ItemId) => {
-    if (isBroughtIn(imports, id)) return nodes[id]?.brought ?? 0;
-    return nodes[id]?.made ? 0 : (nodes[id]?.rate ?? 0);
-  };
-  const usedLimits = (nodes: Nodes) => limits.filter((id) => use(nodes, id) > 1e-9);
-  /** How much more of a limited material is used than there is. Negative if some of each is left. */
-  const excess = (nodes: Nodes) =>
-    Math.max(...limits.filter((id) => have[id] || use(nodes, id)).map((id) => use(nodes, id) - have[id]));
-  const scarcest = (nodes: Nodes) =>
-    usedLimits(nodes).reduce<ItemId | null>(
-      (most, id) => (most && use(nodes, most) / have[most] >= use(nodes, id) / have[id] ? most : id),
-      null,
-    );
-  const fits = (g: Target[]) => {
-    const nodes = run(g, recipesAt(g));
-    return usedLimits(nodes).every((id) => use(nodes, id) <= have[id] + 0.005);
-  };
+type Nodes = Record<ItemId, PlanNode>;
 
-  const first = recipesAt(goals);
+/** How much of a raw material or an import is taken from what there is. */
+const takenOf = (nodes: Nodes, imports: Incoming, id: ItemId) => {
+  if (isBroughtIn(imports, id)) return nodes[id]?.brought ?? 0;
+  return nodes[id]?.made ? 0 : (nodes[id]?.rate ?? 0);
+};
+
+/** Which of these materials a product takes when it is made alone. */
+export function materialsOf(goal: Target, ids: ItemId[], recipes: RecipeChoice, imports: Incoming, maxClock: number) {
   // What only partly comes in could cover each product alone, but not all of them.
   const whole: Incoming = {};
   Object.keys(imports).forEach((id) => isBroughtIn(imports, id) && (whole[id] = true));
-  const scaled = goals.filter((g) => usedLimits(run([g], first, whole)).length);
+  const { nodes } = solve([goal], recipes, whole, {}, maxClock);
+  return ids.filter((id) => takenOf(nodes, imports, id) > 1e-9);
+}
+
+/**
+ * How far the raw materials and imports at hand stretch. All products that use a limited material grow together until
+ * one of these runs out. Those that don't use it go on from there. The others stay as they are. Returns null when no
+ * product uses a limited material.
+ */
+export function scaleToSupply(options: ScaleOptions): ScaleResult | null {
+  const known = new Map<string, RecipeChoice>();
+  const recipesFor = (goals: Target[]) => {
+    const key = goals.map((g) => g.rate).join();
+    const recipes = known.get(key) ?? options.recipesFor(goals);
+    known.set(key, recipes);
+    return recipes;
+  };
+  const held = new Set<ItemId>();
+  const by: ItemId[] = [];
+  let to: Target[] | null = null;
+  for (;;) {
+    const step = scaleTogether({ ...options, goals: to ?? options.goals, recipesFor }, held);
+    if (!step) break;
+    if (step.by) by.push(step.by);
+    const before: Target[] = to ?? [];
+    if (!to || step.to?.every((g, i) => g.rate >= before[i].rate)) to = step.to;
+    if (!to || !step.held.length) break;
+    step.held.forEach((id) => held.add(id));
+  }
+  return to || by.length ? { to, by } : null;
+}
+
+/**
+ * The products that use a limited material keep their proportions, up to where the first one runs out.
+ *
+ * @param held products that can't grow any more
+ */
+function scaleTogether(
+  { goals, have, imports, maxClock, recipesFor: recipesAt, adaptive }: ScaleOptions,
+  held: Set<ItemId>,
+) {
+  const run = (g: Target[], recipes: RecipeChoice) => solve(g, recipes, imports, {}, maxClock).nodes;
+  const limits = Object.keys(have);
+  const use = (nodes: Nodes, id: ItemId) => takenOf(nodes, imports, id);
+  const materials = (g: Target, recipes: RecipeChoice) => materialsOf(g, limits, recipes, imports, maxClock);
+  const usedLimits = (nodes: Nodes) => limits.filter((id) => use(nodes, id) > 1e-9);
+  /** How much more of a limited material is used than there is. Negative if some of each is left. */
+  const excess = (nodes: Nodes) =>
+    Math.max(
+      ...limits
+        .filter((id) => have[id] || use(nodes, id))
+        .map((id) => ({ id, over: use(nodes, id) - have[id] }))
+        // What has run out before is rounded, and that should stop nothing else.
+        .map(({ id, over }) => (isInPlay(id) || over > ROUNDING ? over : -Infinity)),
+    );
+  const scarcest = (nodes: Nodes) =>
+    usedLimits(nodes)
+      .filter(isInPlay)
+      .reduce<ItemId | null>(
+        (most, id) => (most && use(nodes, most) / have[most] >= use(nodes, id) / have[id] ? most : id),
+        null,
+      );
+  const fits = (g: Target[]) => {
+    const nodes = run(g, recipesAt(g));
+    return usedLimits(nodes).every((id) => use(nodes, id) <= have[id] + ROUNDING);
+  };
+
+  const first = recipesAt(goals);
+  const scaled = goals.filter((g) => !held.has(g.id) && materials(g, first).length);
   if (!scaled.length) return null;
+  const inPlay = new Set(scaled.flatMap((g) => materials(g, first)));
+  const isInPlay = (id: ItemId) => !held.size || inPlay.has(id);
   const cap = Math.min(...scaled.map((g) => MAX_RATE / g.rate));
   const at = (factor: number) => goals.map((g) => (scaled.includes(g) ? { ...g, rate: g.rate * factor } : g));
 
-  const deadline = Date.now() + SEARCH_MS;
+  const deadline = Date.now() + (held.size ? MORE_SEARCH_MS : SEARCH_MS);
   let top = 0;
   const found: number[] = [];
   // The best recipes change with the amount, so every amount is tried again with the recipes it would really use.
@@ -168,5 +211,7 @@ export function scaleToSupply({
     .flatMap((f) => [cut(f, 2), cut(f * 0.99, 2), cut(f * 0.97, 2), cut(f, 3), cut(f, 5)]);
   const to = candidates.find((g) => g.every((x) => x.rate > 0) && fits(g)) ?? null;
   const last = to ?? goals;
-  return { to, by: to && top >= cap ? null : scarcest(run(last, recipesAt(last))) };
+  const recipes = recipesAt(last);
+  const by = to && top >= cap ? null : scarcest(run(last, recipes));
+  return { to, by, held: by ? scaled.filter((g) => materials(g, recipes).includes(by)).map((g) => g.id) : [] };
 }

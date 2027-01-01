@@ -1,6 +1,6 @@
 import { itemName, POWER } from '../core/catalog';
 import { joinNames } from '../core/format';
-import { scaleToSupply, type ScaleResult } from '../core/optimizer';
+import { materialsOf, scaleToSupply, type ScaleResult } from '../core/optimizer';
 import { recipesFor } from '../plan/recipesFor';
 import type { Planner } from '../planner/Planner';
 import type { Rates, Target } from '../types';
@@ -26,14 +26,16 @@ function mostFor({ planner, state, imports }: ViewContext, goals: Target[], have
   );
 }
 
-/** "320 Steel Pipe /min. Iron Ore runs out first." */
+/** "320 Steel Pipe /min. Iron Ore runs out first, then Coal." */
 export function describeMost({ to, by }: ScaleResult) {
-  if (!to) return `There isn't enough ${by ? itemName(by) : 'material'} to make anything.`;
+  if (!to) return `There isn't enough ${by.length ? itemName(by[0]) : 'material'} to make anything.`;
   const isPower = (g: Target) => g.id === POWER;
   const names = [...to.filter(isPower), ...to.filter((g) => !isPower(g))].map(
     (g) => `${exact(g.rate)} ${isPower(g) ? 'MW' : itemName(g.id)}`,
   );
-  return `${joinNames(names)}${to.every(isPower) ? '' : ' /min'}.${by ? ` ${itemName(by)} runs out first.` : ''}`;
+  const [first, ...others] = by.map(itemName);
+  const then = others.length ? `, then ${joinNames(others)}` : '';
+  return `${joinNames(names)}${to.every(isPower) ? '' : ' /min'}.${first ? ` ${first} runs out first${then}.` : ''}`;
 }
 
 /**
@@ -83,13 +85,27 @@ export function makeMost(planner: Planner) {
  * that is rarely used up to the last bit.
  */
 export function buildMost(ctx: ViewContext) {
-  const { planner, state, targets, supplies, limits, limited } = ctx;
+  const { planner, state, targets, supplies, limits, limited, recipes, imports } = ctx;
   const hasLimits = Object.keys(limits).length > 0;
   if (state.shared || !(state.site || hasLimits || Object.keys(supplies).length)) return null;
   const offered = offeredBy(ctx);
-  const covered = Math.min(...offered.map((o) => o.rate / o.need));
-  const isReached = targets.some((t) => t.rate * Math.abs(covered - 1) < 0.01);
+  const ids = offered.map((o) => o.id);
+  const uses = planner.cache.latest('materials of products', [targets, recipes, imports, state.speed, ids.join()], () =>
+    targets.map((t) => ({ rate: t.rate, ids: materialsOf(t, ids, recipes, imports, state.speed) })),
+  );
+  const isUsedUp = ({ id, rate, need }: (typeof offered)[number]) =>
+    uses.some((u) => u.ids.includes(id) && u.rate * Math.abs(rate / need - 1) < 0.01);
+  const usedUp = offered.filter(isUsedUp).map((o) => o.id);
+  const isShort = offered.some((o) => o.rate < o.need && !usedUp.includes(o.id));
+  const canGrow = uses.some((u) => u.ids.length && !u.ids.some((id) => usedUp.includes(id)));
   // A limit can also be for something that only a larger amount takes.
-  const isOpen = offered.length ? !isReached : Object.keys(limits).some((id) => !limited.includes(id));
-  return { run: isOpen ? () => makeMost(planner) : null };
+  const isOpen = offered.length ? isShort || canGrow : Object.keys(limits).some((id) => !limited.includes(id));
+  const names = usedUp.map(itemName);
+  return {
+    run: isOpen ? () => makeMost(planner) : null,
+    /** Why there is no more. */
+    usedUp: isOpen || !names.length ? '' : `Out of ${names.length > 1 ? `${names.length} items` : names[0]}`,
+    title:
+      isOpen || !names.length ? 'As much as the nodes, other factories and limits allow' : `Out of ${joinNames(names)}`,
+  };
 }

@@ -88,6 +88,18 @@ describe('making the most of what there is', () => {
     expect(isGood(amounts(planner)[0])).toBe(true);
   });
 
+  test.each(['standard', 'machines'] as const)('goes on with what does not need what ran out: %s', (preset) => {
+    const goals = [goal('ironplate', 5), goal('ironrod', 10), goal('wire', 100), goal('concrete', 7)];
+    const planner = makeMost(goals, { preset, have: { ironore: 120, copperore: 120 } });
+    expect(amounts(planner)).toEqual(['34.28', '68.57', '240', '7']);
+    const { most } = buildView(planner).setup;
+    expect(most).toMatchObject({ run: null, usedUp: 'Out of 2 items' });
+    planner.setState({ dialog: 'limits' });
+    expect(buildView(planner).limits!.text).toMatch(/Copper Ore runs out first, then Iron Ore\.$/);
+    planner.setState({ have: { ironore: 120, copperore: 240 } });
+    expect(buildView(planner).setup.most!.run, 'the wire can still grow').not.toBeNull();
+  });
+
   test('leaves products alone that don’t need what is scarce', () => {
     const planner = makeMost([goal('ironrod', 100), goal('concrete', 10)], { have: { limestone: 1 } });
     expect(amounts(planner)).toEqual(['100', '0.33']);
