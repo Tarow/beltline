@@ -82,6 +82,27 @@ test('friends work on the same plans', async ({ page, browser, contextOptions })
   expect(errors).toEqual([]);
 });
 
+test('a part that moves to another plan arrives for everyone, and so does the undo', async ({
+  page,
+  browser,
+  contextOptions,
+}) => {
+  const friend = await friendOf(browser, contextOptions);
+  await join(friend, await share(page));
+  await toPlans(friend);
+  await expect(row(friend, 'Iron works')).toBeVisible();
+  await row(page, 'Iron works').click();
+  await page.getByRole('button', { name: 'Build list', exact: true }).click();
+  await page.locator('.step-main').filter({ hasText: 'Wire' }).first().click();
+  await page.getByRole('button', { name: 'Move to…' }).click();
+  await page.getByRole('button', { name: 'New plan' }).click();
+  await expect(row(friend, '60 Wire')).toBeVisible();
+  await page.getByRole('complementary', { name: 'Details' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row(friend, '60 Wire')).toBeHidden();
+  await expect(row(friend, 'Iron works')).toBeVisible();
+});
+
 test('without a connection the work goes on, and arrives later', async ({ page, browser, contextOptions }) => {
   const context = await browser.newContext(contextOptions);
   const friend = await context.newPage();

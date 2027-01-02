@@ -285,7 +285,7 @@ export class Planner {
   /**
    * Every change to the plan goes through here, so it can be undone.
    *
-   * @param also what the change did to another plan
+   * @param also what the change did to other plans
    * @param sameStep makes it part of the step before
    */
   change(patch: Partial<PlannerState>, { also, sameStep = false }: { also?: SideEffect; sameStep?: boolean } = {}) {
@@ -312,6 +312,13 @@ export class Planner {
       const text = `${joinNames(replaced.map(itemName))} ${replaced.length > 1 ? 'are' : 'is'} made here now and no longer imported.`;
       this.say(text);
     }
+  }
+
+  /** Changes the plan on screen and others in one step, which is saved at once. `plans` are all of them as they are after it. */
+  changeSeveral(own: SavedPlan, plans: SavedPlan[], also: SideEffect) {
+    this.change(unpackPlan(own), { also });
+    this.savedPlan = own;
+    this.write({ ...this.store.load(), plans });
   }
 
   /** Moves something with the arrow keys. A run of key presses is one step to undo. */
@@ -379,6 +386,8 @@ export class Planner {
       toast: null,
       tip: null,
     });
+    // The others have it already, so this plan shouldn't lag behind.
+    if (also) this.flush();
     if (this.isOnMap && siteBefore !== JSON.stringify(this.state.site)) this.map.showFactory();
   }
 

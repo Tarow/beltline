@@ -2,7 +2,7 @@ import { isFluid, isRaw } from '../core/catalog';
 import { isBroughtIn, TINY } from '../core/solver';
 import type { Incoming, ItemId, MinerTier, Point, Solution, Target } from '../types';
 import { NODES, type ResourceNode } from '../data/world';
-import { distance, isDry, nearbyLand, pointAround } from './terrain';
+import { distance, isDry, keepOnMap, nearbyLand, pointAround } from './terrain';
 
 const MINER_RATES = [60, 120, 240];
 const OIL_EXTRACTOR_RATE = 120;
@@ -167,4 +167,18 @@ export function suggestSites({ needs, owners, miner, speed = 1, connected = [] }
   });
   // Plans that need most of the map have only one sensible answer.
   return best.length ? best : found.slice(0, 1);
+}
+
+/** Closer than this, two factories would stand on each other. */
+const FACTORY_CLEARANCE = 70;
+/** A place next to a factory, clear of nodes and of the others. */
+export function placeBeside(at: Point, others: Point[]): Point {
+  const isClear = (p: Point) =>
+    others.every((o) => distance(o, p) >= FACTORY_CLEARANCE) && NODES.every((n) => distance(n, p) >= NODE_CLEARANCE);
+  for (let radius = 90; radius <= 600; radius += 30)
+    for (let step = 0; step < 16; step++) {
+      const p = keepOnMap(pointAround(at, radius, step, 16));
+      if (isClear(p)) return p;
+    }
+  return keepOnMap({ x: at.x + (at.x > 0 ? -90 : 90), y: at.y });
 }

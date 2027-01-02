@@ -6,11 +6,10 @@ import type { SavedGame } from '../save/types';
 import type { WorldContent } from '../store/world';
 import { NO_GEAR, type Gear } from '../store/gear';
 
-/** The plan that a change started, so that undo can take that back too. With `add`, it has to be put back. */
+/** The other plans that a change touched, so that undo can take that back too. One that is only in `after` is new. */
 export interface SideEffect {
-  planId: string;
-  plan: SavedPlan;
-  add: boolean;
+  before: SavedPlan[];
+  after: SavedPlan[];
 }
 
 /** The parts of the state that undo brings back. */
@@ -69,6 +68,7 @@ export type Dialog =
   | 'open'
   | 'invite'
   | 'picker'
+  | 'move'
   | 'sharing'
   | 'world'
   | 'import'

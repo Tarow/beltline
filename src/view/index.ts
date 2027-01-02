@@ -7,6 +7,7 @@ import { createContext } from './context';
 import { buildDetails } from './details';
 import { buildGear } from './dialogs/gear';
 import { buildLimits } from './dialogs/limits';
+import { buildMove } from './dialogs/move';
 import { buildPicker } from './dialogs/picker';
 import { buildPower } from './dialogs/power';
 import { buildRecipeBook } from './dialogs/recipeBook';
@@ -72,6 +73,7 @@ export function buildView(planner: Planner) {
     map,
     details: open ? buildDetails(ctx, open) : null,
     picker: dialog === 'picker' ? buildPicker(ctx) : null,
+    move: dialog === 'move' ? buildMove(ctx) : null,
     book: dialog === 'book' ? buildRecipeBook(ctx) : null,
     limits: dialog === 'limits' ? buildLimits(ctx) : null,
     gear: dialog === 'gear' ? buildGear(ctx) : null,

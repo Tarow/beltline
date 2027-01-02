@@ -485,6 +485,30 @@
   margin-top: 10px;
 }
 
+/* Where a part goes */
+.move-row {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.move-row:disabled {
+  opacity: 0.55;
+}
+.move-new {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
 /* Factories in a save */
 .found-settings {
   flex: 1;
