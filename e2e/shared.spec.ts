@@ -165,7 +165,7 @@ test('a factory that a friend drags stays where it is dropped', async ({ page, b
       if (seen.at(-1) !== left) seen.push(left);
     }, 10);
   });
-  const at = (await friend.locator('.pin.mine').boundingBox())!;
+  const at = (await friend.locator('.pin.mine .grip').boundingBox())!;
   await friend.mouse.move(at.x + 10, at.y + 10);
   await friend.mouse.down();
   await friend.mouse.move(at.x + 90, at.y + 60, { steps: 12 });

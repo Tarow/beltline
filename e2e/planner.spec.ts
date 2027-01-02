@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { BIG_PLAN, keep, replaceWith, watchErrors } from './keep';
 
 /** On a phone the settings are folded away. */
@@ -144,6 +144,46 @@ test('an empty place on the map takes a new factory, and a click elsewhere stays
   await page.locator('.pin', { hasText: 'Cable' }).click();
   await expect(page.getByRole('heading', { name: 'Cable', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/#\/w\/\w+\/\w+\/map$/);
+});
+
+test('a factory moves by its grip, also onto water, and a drag of its name moves the map', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'A mouse is needed to drag.');
+  // Out at sea, off the west coast.
+  await replaceWith(page, {
+    cur: 'a',
+    plans: [{ id: 'a', name: 'Coast', goals: [{ id: 'cable', text: '20' }], site: { x: -2800, y: 0 } }],
+  });
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  const pin = page.locator('[data-pin=mine]');
+  const site = () =>
+    page.evaluate(() => {
+      const layer = new DOMMatrix(getComputedStyle(document.querySelector('.map-layer')!).transform);
+      const { left, top } = document.querySelector<HTMLElement>('[data-pin=mine]')!.style;
+      return { inMap: [left, top].join(), layer: [layer.e, layer.f].join() };
+    });
+  const drag = async (target: Locator, dx: number) => {
+    const { x, y, width, height } = (await target.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + dx, y + height / 2 + 30, { steps: 6 });
+    await page.mouse.up();
+  };
+  await expect(pin).toBeVisible();
+  const first = await site();
+  await drag(pin.locator('.clip'), 60);
+  const panned = await site();
+  expect(panned.inMap, 'the factory stays').toBe(first.inMap);
+  expect(panned.layer, 'the map moves').not.toBe(first.layer);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await drag(pin.locator('.grip'), -120);
+  const moved = await site();
+  expect(moved.inMap).not.toBe(first.inMap);
+  expect(moved.layer).toBe(panned.layer);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await site()).inMap).toBe(first.inMap);
 });
 
 test('nodes that are selected in the world become a factory that makes the most of them', async ({ page }) => {

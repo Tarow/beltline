@@ -165,6 +165,11 @@ function Pin({ pin }: { pin: Item<MapView['pins']> }) {
       aria-label={pin.label}
       style={{ left: `${pin.x}px`, top: `${pin.y}px` }}
     >
+      {pin.isMine && (
+        <span class="grip" title="Drag to move">
+          <Icon name="grip" />
+        </span>
+      )}
       {!pin.isDot && pin.icons.map((icon) => <ItemIcon key={icon} at={icon} size={30} />)}
       <span class="clip">{pin.name}</span>
       <Faces faces={pin.visitors} />
@@ -177,7 +182,7 @@ function ResourceNode({ node, map }: { node: Item<MapView['nodes']>; map: MapVie
     <button
       type="button"
       class={`node ${node.hasPicture ? '' : 'far'} ${node.isUsed ? 'used' : ''}`}
-      // A drag that starts on a node under the factory's name moves the factory.
+      // While a place is tried out, a drag that starts on a node under the factory's name moves the factory.
       data-over={node.isCovered ? 'mine' : ''}
       onClick={() => map.selectNode(node.index)}
       onMouseEnter={() => map.showTip(node.index)}

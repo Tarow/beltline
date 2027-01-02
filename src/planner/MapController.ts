@@ -2,7 +2,7 @@ import type { ItemId, Point, Viewport } from '../types';
 import { NODES } from '../data/world';
 import { isPlaced } from '../plan/content';
 import { pickNodes } from '../map/siting';
-import { distance, isAtSea, keepOnMap, nearestLand } from '../map/terrain';
+import { keepOnMap } from '../map/terrain';
 import type { Planner } from './Planner';
 import { DRAG_THRESHOLD, keepUnscrolled } from './StageController';
 import { FRESH_MAP } from './state';
@@ -16,12 +16,13 @@ const CLOSE_LOOK = 0.25;
 /** On touch screens, a note next to a node leaves by itself. */
 const TIP_MS = 1800;
 const MY_PIN = '.pin.mine';
+const MY_GRIP = '.pin.mine .grip';
 const FIRST_SPOT = '.choice .look';
 
 const hasNoHover = () => window.matchMedia('(hover: none)').matches;
 
 /** Next to a node, not on top of it. */
-const beside = ({ x, y }: Point) => nearestLand({ x: x + 50, y: y + 50 });
+const beside = ({ x, y }: Point) => ({ x: x + 50, y: y + 50 });
 
 /** All factories, a quick plan that tries out places, or a factory in its place. */
 export type MapMode = 'overview' | 'trial' | 'factory';
@@ -130,8 +131,7 @@ export class MapController {
   placeInMiddle() {
     if (!this.frame) return;
     const { view, middle } = this.frame;
-    const at = keepOnMap({ x: (middle.x - view.x) / view.k, y: (middle.y - view.y) / view.k });
-    this.place(nearestLand(at));
+    this.place({ x: (middle.x - view.x) / view.k, y: (middle.y - view.y) / view.k });
   }
 
   /** Whether the nodes of a trial follow its pin. Turned off, it keeps the ones it has. */
@@ -183,8 +183,6 @@ export class MapController {
     const { site } = planner.state;
     if (!site || !frame) return;
     const to = keepOnMap({ x: site.x + dx * NUDGE_STEP, y: site.y + dy * NUDGE_STEP });
-    // Out at sea only the way back is open.
-    if (isAtSea(to) && distance(to, nearestLand(to)) >= distance(site, nearestLand(site))) return;
     const { view } = frame;
     // The map comes along when the pin would leave the part in sight.
     const step = NUDGE_STEP * view.k;
@@ -354,6 +352,14 @@ export class MapController {
     let pin: { from: Point; finish: ReturnType<Planner['beginDrag']> } | null = null;
     const restart = () => (start = { view: viewNow(), points: [...pointers.values()] });
 
+    /** A factory in its place only moves by its grip, so that dragging the map can't move it. */
+    const isOnHandle = (e: PointerEvent) => {
+      if (planner.state.isTrial) return !!(e.target as Element).closest('[data-pin=mine], [data-over=mine]');
+      // By its place, because a node can lie on top of it.
+      const grip = element.querySelector(MY_GRIP)?.getBoundingClientRect();
+      const { clientX: x, clientY: y } = e;
+      return !!grip && x >= grip.left && x <= grip.right && y >= grip.top && y <= grip.bottom;
+    };
     const down = (e: PointerEvent) => {
       if (e.button) return;
       this.stopGliding();
@@ -363,8 +369,7 @@ export class MapController {
       if (pointers.size > 1) return;
       moved = false;
       const { site: from } = planner.state;
-      const onPin = (e.target as Element).closest('[data-pin=mine], [data-over=mine]');
-      pin = onPin && from ? { from, finish: planner.beginDrag() } : null;
+      pin = from && isOnHandle(e) ? { from, finish: planner.beginDrag() } : null;
       this.cancelDrag = pin && cancel;
     };
 
@@ -400,18 +405,11 @@ export class MapController {
       const dropped = this.isCarrying ? pin : null;
       pin = null;
       this.cancelDrag = null;
-      let { site } = planner.state;
+      const { site } = planner.state;
       if (!dropped || !moved || !site) return;
-      const isLost = isAtSea(site);
-      if (isLost) {
-        const { x, y } = nearestLand(site);
-        site = { x: Math.round(x), y: Math.round(y) };
-        planner.setState({ site });
-      }
       dropped.finish();
       // For the others, it would go back to the old place until this is saved.
       if (planner.store.shared) planner.flush();
-      if (isLost) planner.say('Moved to the nearest land.');
       const at = scaled(site, viewNow().k);
       // Dropped under the side panel or the zoom bar, the pin would be gone.
       if (this.frame!.isHidden(at)) this.glideTo(this.frame!.bringIn(at));
@@ -440,11 +438,9 @@ export class MapController {
       const view = viewNow();
       planner.setState({ mapView: view });
       const at = keepOnMap({ x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k });
-      if (this.frame.mode === 'overview') this.offerPlace(isAtSea(at) ? null : at);
+      if (this.frame.mode === 'overview') this.offerPlace(at);
       // A factory isn't left, or moved, by a click that just missed a node.
-      if (this.frame.mode !== 'trial') return;
-      this.place(nearestLand(at));
-      if (isAtSea(at)) planner.say('Placed on the nearest land.');
+      if (this.frame.mode === 'trial') this.place(at);
     };
 
     const point = (at: Point | null) => {

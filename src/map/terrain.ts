@@ -3,8 +3,6 @@ import { DRY_GROUND, NODES, NORTH, SPAN, WEST } from '../data/world';
 
 const GRID_SIZE = 125;
 const CELL = SPAN / GRID_SIZE;
-/** Further out than this is open sea. */
-const SHORE = 150;
 
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const formatDistance = (metres: number) =>
@@ -16,7 +14,7 @@ export const pointAround = (p: Point, radius: number, step: number, steps: numbe
   y: Math.round(p.y + radius * Math.sin((step * 2 * Math.PI) / steps)),
 });
 
-/** Whether a factory can stand here: on land, and not right at a shore or an edge. */
+/** Whether this is a good place to suggest: on land, and not right at a shore or an edge. */
 export const isDry = (p: Point) => {
   const column = Math.floor((p.x - WEST) / CELL);
   const row = Math.floor((p.y - NORTH) / CELL);
@@ -35,26 +33,6 @@ export const nearbyLand = (p: Point): Point => {
     }
   return p;
 };
-
-/** The closest dry ground, however far out at sea the point is. */
-export const nearestLand = (p: Point): Point => {
-  const near = nearbyLand(p);
-  if (isDry(near)) return near;
-  let best = p;
-  let shortest = Infinity;
-  for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
-    const q = { x: WEST + ((i % GRID_SIZE) + 0.5) * CELL, y: NORTH + (Math.floor(i / GRID_SIZE) + 0.5) * CELL };
-    const d = distance(p, q);
-    if (d < shortest && isDry(q)) {
-      best = q;
-      shortest = d;
-    }
-  }
-  return best;
-};
-
-/** Whether this is open sea, too far out for a factory. */
-export const isAtSea = (p: Point) => distance(p, nearestLand(p)) > SHORE;
 
 const clamp = (v: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, v)));
 /** The same point, moved to the edge if it is off the map. */

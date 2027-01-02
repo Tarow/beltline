@@ -33,6 +33,7 @@ interface Memory {
 }
 const memories = new WeakMap<Planner, Memory>();
 const OUT_OF_SIGHT = 1000;
+const GRIP_WIDTH = 26;
 const HIDES_PIN = 60;
 const HIDES_OWN_NODE = 20;
 /** How much better another side has to be before a name moves there. */
@@ -108,8 +109,8 @@ export function buildPins(
           return { side, box, cost: badness(box) - (memory.sides[factory.id] === side ? STAYS : 0) };
         })
         .reduce((a, b) => (b.cost < a.cost ? b : a));
-    const icons = Math.min(2, factory.products.length) * (isMine ? 32 : 30);
-    const named = best(Math.min(200, 26 + icons + factory.name.length * 8.4));
+    const icons = Math.min(2, factory.products.length) * (isMine ? 32 : 30) + (isMine ? GRIP_WIDTH : 0);
+    const named = best(Math.min(isMine ? 200 + GRIP_WIDTH : 200, 26 + icons + factory.name.length * 8.4));
     const bare = named.cost % OUT_OF_SIGHT >= HIDES_OWN_NODE - STAYS ? best(14 + icons) : named;
     const isBare = bare.cost < named.cost;
     const { side, box, cost } = isBare ? bare : named;
