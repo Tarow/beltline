@@ -1,4 +1,4 @@
-import { findFactories, mergeFound, splitFound } from '../save/found';
+import { findFactories, mergeFound, splitFound, type FoundFactory } from '../save/found';
 import { toPlans } from '../save/toPlans';
 import type { SavedGame } from '../save/types';
 import type { WorkerAnswer } from '../save/worker';
@@ -6,7 +6,8 @@ import { automaticName, cleanName } from '../plan/content';
 import { cleanGear } from '../store/gear';
 import type { Unlocked } from '../types';
 import type { Planner } from './Planner';
-import type { SaveChoice } from './state';
+import { FoundMap } from './FoundMap';
+import type { FoundView, SaveChoice } from './state';
 
 const MAX_SAVE_BYTES = 500e6;
 export const SETTINGS_TAKEN = 'Recipes, miner, belt and pipe imported.';
@@ -33,6 +34,7 @@ const readInWorker: Reader = async (file) => {
 export class SaveImport {
   /** The file being read. An older one that is finished later is dropped. */
   private reading: symbol | null = null;
+  readonly map = new FoundMap((mapView) => this.look(mapView));
 
   constructor(
     private readonly planner: Planner,
@@ -85,7 +87,19 @@ export class SaveImport {
       planner.say(`${SETTINGS_TAKEN} There are no factories in it.`, { label: 'Undo', run: undoSettings });
       return;
     }
-    planner.setState({ importing: { is: 'read', game, found, picked: [], plans: null, undoSettings } });
+    planner.setState({
+      importing: {
+        is: 'read',
+        game,
+        found,
+        plans: this.plansFor(game, found),
+        picked: [],
+        shown: '',
+        names: {},
+        mapView: 'all',
+        undoSettings,
+      },
+    });
     planner.focus.rescue();
   }
 
@@ -113,36 +127,63 @@ export class SaveImport {
   pickAll(isOn: boolean) {
     this.choose({ picked: isOn ? this.choice.found.filter((f) => !f.twin).map((f) => f.id) : [] });
   }
-  merge() {
-    const { game, found, picked } = this.choice;
-    const result = mergeFound(game, found, picked, this.planner.network.factories());
-    this.choose({ found: result.found, picked: [result.merged.id] });
+  /** Closes the details, where they are part of the list. */
+  hide() {
+    this.choose({ shown: '' });
   }
-  split(id: string) {
-    const { game, found, picked } = this.choice;
-    this.choose({
-      found: splitFound(game, found, id, this.planner.network.factories()),
-      picked: picked.filter((p) => p !== id),
-    });
-  }
-  review() {
-    const { game, found, picked } = this.choice;
-    const usedNodes = new Set(this.planner.network.factories().flatMap((f) => f.nodes));
-    const chosen = found.filter((f) => picked.includes(f.id));
-    this.choose({ plans: toPlans(game, chosen, usedNodes) });
-  }
-  backToPicking() {
-    this.choose({ plans: null });
+  /** Opens the details of one. Picked from the list, the map goes there too. */
+  show(id: string, isFromMap = false) {
+    this.choose({ shown: id, ...(isFromMap ? { mapView: this.map.frame?.view ?? null } : {}) });
+    if (!isFromMap) this.map.showHome();
   }
   rename(id: string, name: string) {
-    const { plans } = this.choice;
-    this.choose({ plans: plans!.map((p) => (p.plan.id === id ? { ...p, plan: { ...p.plan, name } } : p)) });
+    this.choose({ names: { ...this.choice.names, [id]: name } });
+  }
+  /** Puts two together. The first keeps its place in the list, and a name that was typed. */
+  merge(id: string, other: string) {
+    const { game, found, picked, names } = this.choice;
+    const result = mergeFound(game, found, [id, other], this.planner.network.factories());
+    const { merged } = result;
+    const name = names[id] ?? names[other];
+    this.regroup(result.found, {
+      shown: merged.id,
+      picked: [id, other].some((p) => picked.includes(p)) ? [...picked, merged.id] : picked,
+      names: name === undefined ? names : { ...names, [merged.id]: name },
+    });
+    this.map.showHome();
+  }
+  /** Takes one apart. Its parts are picked if it was, and the map stays, so that both are in sight. */
+  split(id: string, into: number[][]) {
+    const { game, found, picked } = this.choice;
+    const result = splitFound(game, found, id, into, this.planner.network.factories());
+    const parts = result.filter((f) => !found.includes(f)).map((f) => f.id);
+    this.regroup(result, {
+      shown: parts[0],
+      picked: picked.includes(id) ? [...picked, ...parts] : picked,
+      mapView: this.map.frame?.view ?? null,
+    });
+  }
+  private regroup(found: FoundFactory[], patch: Partial<SaveChoice>) {
+    const isHere = (id: string) => found.some((f) => f.id === id);
+    const picked = (patch.picked ?? this.choice.picked).filter(isHere);
+    this.choose({ ...patch, found, plans: this.plansFor(this.choice.game, found), picked });
+  }
+  private look(mapView: FoundView) {
+    if (this.planner.state.importing?.is === 'read') this.planner.setState({ importing: { ...this.choice, mapView } });
+  }
+
+  private plansFor(game: SavedGame, chosen: FoundFactory[]) {
+    return toPlans(game, chosen, new Set(this.planner.network.factories().flatMap((f) => f.nodes)));
   }
   add() {
-    const factories = this.choice.plans!.map(({ plan }) => {
-      const name = cleanName(plan.name.trim());
-      return { ...plan, name: name === automaticName(plan.goals) ? '' : name };
-    });
+    const { game, found, picked, names } = this.choice;
+    const chosen = found
+      .filter((f) => picked.includes(f.id))
+      .map((f) => ({ ...f, name: cleanName(names[f.id]?.trim()) || f.name }));
+    const factories = this.plansFor(game, chosen).map(({ plan }) => ({
+      ...plan,
+      name: plan.name === automaticName(plan.goals) ? '' : plan.name,
+    }));
     this.planner.library.addFactories(factories);
   }
 

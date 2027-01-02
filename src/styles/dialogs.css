@@ -487,18 +487,74 @@
 
 /* Factories in a save */
 .found-settings {
-  margin: 0 24px 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--fill);
+  flex: 1;
 }
 .found-settings button {
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* As high as it gets, so that it stays where it is with every factory. */
+.dialog:has(> .found-body) {
+  height: 84vh;
+}
+.is-narrow .dialog:has(> .found-body) {
+  height: 100%;
+}
+.found-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border-top: 1px solid var(--line);
+}
+.is-narrow .found-body {
+  flex-direction: column;
+}
 .found {
-  padding: 0 24px 12px;
+  flex: none;
+  box-sizing: border-box;
+  padding: 8px 12px 12px;
+}
+.is-narrow .found {
+  flex: 1;
+}
+.found-look {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+.found-map {
+  --centre: 50%;
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.found-map .map {
+  cursor: grab;
+}
+.found-map .pin.mine {
+  max-width: 280px;
+  cursor: pointer;
+}
+.found-map .stage-controls {
+  left: auto;
+  right: 8px;
+  bottom: 8px;
+  transform: none;
+}
+.found-map .pin.over::after {
+  display: none;
+}
+.found-dots {
+  stroke: var(--off);
+}
+.found-dots.on {
+  stroke: var(--accent);
 }
 .found-all {
   min-height: 40px;
@@ -506,58 +562,107 @@
   border-radius: 9px;
   font-weight: 500;
 }
+.found-item {
+  border-radius: 12px;
+}
+.found-item.on {
+  background: var(--fill);
+}
 .found-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
 }
-.found-row .option {
+.found-tick {
+  flex: none;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+}
+.found-show {
   flex: 1;
   min-width: 0;
   min-height: 60px;
+  display: flex;
   align-items: center;
-  box-shadow: none;
-}
-.found-row > .filled {
-  flex: none;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 9px;
-  font-weight: 500;
+  gap: 8px;
+  padding: 8px 10px 8px 4px;
+  border-radius: 12px;
 }
 .found-icons {
   flex: none;
   width: 72px;
   display: flex;
 }
-.found-plan {
-  display: flex;
-  gap: 12px;
-  padding: 12px 0;
+.found-details {
+  flex: 1;
 }
-.found-plan + .found-plan {
-  border-top: 1px solid var(--line);
+.found-shown {
+  padding: 14px 20px 18px;
 }
-.found-plan .name-field {
-  width: 100%;
-  margin: 0 0 6px;
+.found-item .found-shown {
+  padding: 4px 12px 14px;
 }
-.found-plan summary {
-  min-height: 28px;
-  cursor: pointer;
-}
-.found-plan ul {
+.found-shown .name-field {
+  flex: 1 1 220px;
   margin: 0;
-  padding-left: 18px;
+}
+.found-item .name-field,
+.found-item .found-group > * {
+  background: var(--panel);
+}
+.found-flows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+}
+.found-flows > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.found-amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.found-shown dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 12px 0 0;
+}
+.found-shown dd {
+  margin: 0;
+}
+.found-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.found-group select {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+.is-narrow .found-group select {
+  flex-grow: 1;
+}
+.found-group button {
+  flex: none;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-weight: 500;
 }
 .found-acts {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 24px 20px;
+  gap: 8px 16px;
+  padding: 12px 24px 16px;
   border-top: 1px solid var(--line);
 }
-.found-acts button {
+.found-acts .primary {
+  flex: none;
   min-height: 46px;
   padding: 0 18px;
   border-radius: 10px;

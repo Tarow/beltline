@@ -1,7 +1,7 @@
 import { distance, regionName } from '../map/terrain';
 import { automaticName, newId } from '../plan/content';
 import type { ItemId, Point } from '../types';
-import { groupBuildings } from './group';
+import { groupBuildings, splitGroup } from './group';
 import { productsOf } from './rates';
 import type { SavedBuilding, SavedGame } from './types';
 
@@ -86,13 +86,21 @@ export function mergeFound(game: SavedGame, found: FoundFactory[], ids: string[]
   return { merged, found: found.flatMap((f) => (f === chosen[0] ? [merged] : chosen.includes(f) ? [] : [f])) };
 }
 
-/** Takes a merged one apart again. */
-export function splitFound(game: SavedGame, found: FoundFactory[], id: string, known: Known[]) {
+/** What a factory can be split into: what was merged, or else the two sides of its widest gap. Null if it can't. */
+export function partsOf({ buildings, feeds }: SavedGame, { parts }: FoundFactory): number[][] | null {
+  if (parts.length > 1) return parts;
+  const halves = splitGroup(parts[0], buildings, feeds);
+  const makesSomething = (part: number[]) => productsOf(part.map((i) => buildings[i])).length > 0;
+  return halves?.every(makesSomething) ? halves : null;
+}
+
+/** Puts these parts in the place of a factory. */
+export function splitFound(game: SavedGame, found: FoundFactory[], id: string, parts: number[][], known: Known[]) {
   const taken = new Set([...known, ...found.filter((f) => f.id !== id)].map((f) => f.name));
   return found.flatMap((f) =>
     f.id !== id
       ? [f]
-      : f.parts.map((part) => {
+      : parts.map((part) => {
           const factory = describe(game, [part], known, taken);
           taken.add(factory.name);
           return factory;

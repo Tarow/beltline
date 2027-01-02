@@ -191,7 +191,7 @@
   border-radius: 9px;
   background: var(--fill);
 }
-.option[aria-checked='true'] .tick-box {
+:is(.option, .found-tick)[aria-checked='true'] .tick-box {
   border-color: var(--accent);
   background: var(--accent);
 }

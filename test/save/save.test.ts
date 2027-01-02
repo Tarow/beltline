@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { NODES } from '../../src/data/world';
 import { extractGame } from '../../src/save/extract';
-import { groupBuildings } from '../../src/save/group';
+import { groupBuildings, splitGroup } from '../../src/save/group';
 import { productsOf, ratesOf } from '../../src/save/rates';
 import type { SavedGame } from '../../src/save/types';
 import { buildView } from '../../src/view';
@@ -170,23 +170,25 @@ describe('picking factories from a save', () => {
     const planner = uploading();
     planner.saveImport.ask();
     await planner.saveImport.open(file());
-    return { planner, pick: () => buildView(planner).save!.pick!, review: () => buildView(planner).save!.review! };
+    return { planner, pick: () => buildView(planner).save!.pick! };
   };
+  const namesIn = ({ rows }: { rows: { name: string }[] }) => rows.map((r) => r.name);
 
   test('nothing is picked at first, and all of them are added in one step that can be undone', async () => {
-    const { planner, pick, review } = await opened();
+    const { planner, pick } = await opened();
     const before = planner.store.load().plans;
-    expect(pick().rows.map((r) => [r.name, r.size, r.isOn])).toEqual([
+    expect(pick().rows.map((r) => [r.name, r.about.replace(/.*, /, ''), r.isOn])).toEqual([
       ['Iron Plate', '4 machines', false],
       ['Power', '2 machines', false],
       ['Reinforced Iron Plate', '1 machine', false],
     ]);
-    expect(pick().next).toBeNull();
+    expect(pick().add).toBeNull();
+    expectSaneView(planner);
     pick().all!.run();
-    pick().next!();
-    review().rows[0].rename('Plate works');
-    expect(review().addText).toBe('Add 3 factories');
-    review().add();
+    pick().shown!.rename('Plate works');
+    expect(namesIn(pick())[0]).toBe('Plate works');
+    expect(pick().addText).toBe('Add 3 factories');
+    pick().add!();
     expect(planner.state).toMatchObject({ dialog: null, page: 'map' });
     const { plans } = planner.store.load();
     expect(plans.slice(0, before.length)).toEqual(before);
@@ -196,40 +198,138 @@ describe('picking factories from a save', () => {
     expect(planner.store.load().plans).toEqual(before);
   });
 
+  test('the details say what goes in and out, and from which factory it comes', async () => {
+    const { pick } = await opened();
+    expect(pick().shown).toMatchObject({
+      name: 'Iron Plate',
+      outs: [{ name: 'Iron Plate', amount: '60' }],
+      // The second constructor makes double, so the plan needs more than the one smelter gives.
+      ins: [{ name: 'Iron Ingot', amount: '30', from: '' }],
+      nodes: '1 Iron Ore',
+    });
+    expect(pick().shown!.machines).toContain('2 Constructors');
+    pick().shown!.rename('Plate works');
+    pick().rows[2].show();
+    expect(pick().shown).toMatchObject({
+      name: 'Reinforced Iron Plate',
+      ins: [{ name: 'Iron Plate', amount: '30', from: 'Plate works' }, { name: 'Screws' }],
+      nodes: '',
+    });
+    expect(pick().rows.map((r) => r.isOn)).toEqual([false, false, false]);
+  });
+
+  test('a factory can be looked at from the map, which stays where it is', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as never);
+    const { planner, pick } = await opened();
+    const { view } = pick().map;
+    pick().map.pins[2].show();
+    expect(pick().shown!.name).toBe('Reinforced Iron Plate');
+    expect(pick().map.view).toEqual(view);
+    planner.saveImport.map.showHome();
+    await expect.poll(() => pick().map.view.k).toBeGreaterThan(view.k * 1.5);
+    const { x, y } = pick().map.pins[2];
+    const at = { x: pick().map.view.x + x, y: pick().map.view.y + y };
+    expect(at.x).toBeGreaterThan(0);
+    expect(at.x).toBeLessThan(pick().map.width);
+    expect(at.y).toBeGreaterThan(0);
+    expect(at.y).toBeLessThan(pick().map.height);
+  });
+
+  test('on a phone the list starts closed, and its rows open and close', async () => {
+    const { planner, pick } = await opened();
+    planner.setState({ width: 400, height: 800 });
+    expect(pick().shown).toBeNull();
+    expectSaneView(planner);
+    pick().rows[1].show();
+    expect(pick().shown!.name).toBe('Power');
+    pick().rows[1].show();
+    expect(pick().shown).toBeNull();
+  });
+
   test('the second time, what is here already is recognized and not selected with the rest', async () => {
-    const { planner, pick, review } = await opened();
+    const { planner, pick } = await opened();
     pick().rows[0].toggle();
-    pick().next!();
-    review().add();
+    pick().add!();
     await planner.saveImport.open(file());
     expect(pick().rows.map((r) => r.twin)).toEqual(['Looks like Iron Plate', '', '']);
+    expect(pick().map.known.map((f) => f.name)).toEqual(['Iron Plate, already here']);
     pick().all!.run();
     expect(pick().rows.map((r) => r.isOn)).toEqual([false, true, true]);
     expect(pick().all!.text).toBe('Select none');
   });
 
-  test('two that belong together can be merged, and split again', async () => {
-    const { pick, review } = await opened();
-    const names = pick().rows.map((r) => r.name);
-    pick().rows[0].toggle();
-    expect(pick().merge).toBeNull();
+  test('two that belong together can be merged whatever else is picked, and split again', async () => {
+    const { pick } = await opened();
+    const names = namesIn(pick());
+    pick().rows[1].toggle();
     pick().rows[2].toggle();
-    pick().merge!();
-    expect(pick().rows).toMatchObject([
-      { size: '5 machines', isOn: true },
-      { size: '2 machines', isOn: false },
+    pick().shown!.rename('Plate works');
+    expect(pick().shown!.others.map((o) => o.text)).toEqual([
+      expect.stringMatching(/^Reinforced Iron Plate, \d+ m$/),
+      expect.stringMatching(/^Power, [\d.]+ km$/),
     ]);
-    pick().next!();
-    expect(review().rows).toHaveLength(1);
-    review().back();
-    pick().rows[0].split!();
-    expect(
-      pick()
-        .rows.map((r) => r.name)
-        .sort(),
-    ).toEqual(names.sort());
-    expect(pick().next).toBeNull();
+    pick().shown!.merge(pick().shown!.others[0].id);
+    expect(pick().rows).toMatchObject([
+      { name: 'Plate works', isOn: true, isShown: true },
+      { name: 'Power', isOn: true, isShown: false },
+    ]);
+    expect(pick().rows[0].about).toContain('5 machines');
+    expect(pick().addText).toBe('Add 2 factories');
+    pick().shown!.split!();
+    expect(namesIn(pick()).sort()).toEqual(names.sort());
+    expect(pick().rows.every((r) => r.isOn)).toBe(true);
   });
+});
+
+test('a factory comes apart at its widest gap, and each miner goes with what it feeds', () => {
+  const at = (x: number, kind: 'machine' | 'miner' = 'machine') =>
+    ({ kind, machine: kind === 'miner' ? 'Miner Mk.1' : 'Smelter', x, y: 0, clock: 1 }) as const;
+  const miner = at(95, 'miner');
+  const buildings = [at(0), at(10), at(50), at(60), at(70), miner];
+  const feeds = [{ item: 'ironore', from: 5, to: 0 }];
+  const all = buildings.map((_, i) => i);
+  expect(splitGroup(all, buildings, feeds)).toEqual([
+    [0, 1, 5],
+    [2, 3, 4],
+  ]);
+  expect(splitGroup(all, buildings, [])).toEqual([
+    [2, 3, 4, 5],
+    [0, 1],
+  ]);
+  expect(splitGroup([0, 5], buildings, feeds), 'one machine with its miner').toBeNull();
+  // With the same gap everywhere, in the middle.
+  const row = [0, 10, 20, 30].map((x) => at(x));
+  expect(splitGroup([0, 1, 2, 3], row, [])).toEqual(
+    expect.arrayContaining([
+      [0, 1],
+      [2, 3],
+    ]),
+  );
+});
+
+test('a detected factory can be split, and its parts keep what they send each other', async () => {
+  const planner = uploading();
+  await planner.saveImport.open(file());
+  const pick = () => buildView(planner).save!.pick!;
+  pick().rows[0].toggle();
+  const { view } = pick().map;
+  const before = pick().rows.length;
+  pick().shown!.split!();
+  expect(pick().rows).toHaveLength(before + 1);
+  expect(
+    pick()
+      .rows.slice(0, 2)
+      .every((r) => r.isOn),
+  ).toBe(true);
+  expect(pick().map.view).toEqual(view);
+  const plates = pick().rows.findIndex((r) => r.makes.includes('60 Iron Plate'));
+  pick().rows[plates].show();
+  expect(pick().shown!.ins).toMatchObject([{ name: 'Iron Ingot', from: 'Iron Ingot' }]);
+  expectSaneView(planner);
+  const [first, second] = pick().rows;
+  first.show();
+  pick().shown!.merge(second.id);
+  expect(pick().rows).toHaveLength(before);
 });
 
 test('a save that says nothing about belts leaves what was set', async () => {

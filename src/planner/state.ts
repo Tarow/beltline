@@ -33,14 +33,21 @@ export interface Savings {
   plans: number;
 }
 
+export type FoundView = Viewport | 'all' | null;
 /** A save that was read, and what to take from it. */
 export interface SaveChoice {
   is: 'read';
   game: SavedGame;
   found: FoundFactory[];
+  /** What each of them becomes if all are taken, in the same order. */
+  plans: ImportedPlan[];
   picked: string[];
-  /** What the picked ones become, once they are being reviewed. */
-  plans: ImportedPlan[] | null;
+  /** The one whose details are open. Empty at first, which is the first one where there is room for it. */
+  shown: string;
+  /** Names that were typed, by id. */
+  names: Record<string, string>;
+  /** 'all' shows all of them, and null the one whose details are open. */
+  mapView: FoundView;
   /** Takes the recipes and the gear back. Null once that is done. */
   undoSettings: (() => void) | null;
 }

@@ -1,9 +1,10 @@
-import type { Point, Viewport } from '../../types';
+import type { Point } from '../../types';
 import type { MapFrame, MapMode } from '../../planner/MapController';
+import { fitTo } from '../../planner/viewport';
 import type { ViewContext } from '../context';
 import { DETAILS_WIDTH } from '../stage';
 
-const MAX_ZOOM = 2.2;
+export const MAX_ZOOM = 2.2;
 /** Below this, the panel would take too much of the map. */
 const OVERLAY_WIDTH = 1100;
 /** What the page has above and below the map on a small screen. */
@@ -20,7 +21,7 @@ const PHONE_PLACES_HEIGHT = 44;
 /** How much higher the map is on a phone while there is a place to choose, for those and the button below them. */
 const PHONE_TRIAL_EXTRA = 90;
 /** The part of the world that has land on it. */
-const LAND = [
+export const LAND = [
   { x: -2950, y: -3100 },
   { x: 4100, y: 2950 },
 ];
@@ -54,13 +55,7 @@ export function frameMap(
     Math.min(MAX_ZOOM, (width - padding.left - padding.right) / w, (height - padding.top - padding.bottom) / h);
   const minZoom = Math.max(0.03, fitZoom(LAND[1].x - LAND[0].x, LAND[1].y - LAND[0].y)) * 0.75;
   const clamp = (k: number) => Math.max(minZoom, Math.min(MAX_ZOOM, k));
-  const fit = (points: Point[], minSpan: number): Viewport => {
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => p.y);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const k = clamp(fitZoom(Math.max(minSpan, x1 - x0), Math.max(minSpan, y1 - y0)));
-    return { k, x: middle.x - ((x0 + x1) / 2) * k, y: middle.y - ((y0 + y1) / 2) * k };
-  };
+  const fit = (points: Point[], minSpan: number) => fitTo(points, minSpan, middle, (w, h) => clamp(fitZoom(w, h)));
   const world = () => fit(LAND, 100);
   const home = () => (subject?.length ? fit(subject, 420) : world());
 

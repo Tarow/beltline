@@ -28,7 +28,7 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
   const { frame, factories, links, trades, suggestions, found } = scene;
   const { site, miner, minerSpeed, newAt } = state;
   const { view, mode, ore } = frame;
-  planner.map.paint(view, width, frame.height, dark);
+  planner.map.terrain.paint(view, width, frame.height, dark);
   const toMap = (p: Point) => scaled(p, view.k);
 
   // With nothing selected, no node is more useful than another.
@@ -63,7 +63,7 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
 
   return {
     ref: planner.map.ref,
-    canvasRef: planner.map.canvasRef,
+    canvasRef: planner.map.terrain.ref,
     height: frame.height,
     view,
     cursor: state.mapBusy ? 'grabbing' : mode === 'trial' ? 'crosshair' : 'grab',

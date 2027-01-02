@@ -1,15 +1,14 @@
 import type { ItemId, Point, Viewport } from '../types';
 import { NODES } from '../data/world';
 import { isPlaced } from '../plan/content';
-import { paintTerrain } from '../map/paintTerrain';
 import { pickNodes } from '../map/siting';
 import { distance, isAtSea, keepOnMap, nearestLand } from '../map/terrain';
 import type { Planner } from './Planner';
 import { DRAG_THRESHOLD, keepUnscrolled } from './StageController';
 import { FRESH_MAP } from './state';
-import { pinch, pointerIn, scaled, wheelFactor, zoomAround } from './viewport';
+import { TerrainCanvas } from './TerrainCanvas';
+import { glide, pinch, pointerIn, prefersNoMotion, scaled, wheelFactor, zoomAround } from './viewport';
 
-const GLIDE_MS = 420;
 /** How far one press of an arrow key moves the pin, in metres. */
 const NUDGE_STEP = 20;
 /** Near enough to see what is around a place, in pixels for each metre. */
@@ -19,7 +18,6 @@ const TIP_MS = 1800;
 const MY_PIN = '.pin.mine';
 const FIRST_SPOT = '.choice .look';
 
-const prefersNoMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hasNoHover = () => window.matchMedia('(hover: none)').matches;
 
 /** Next to a node, not on top of it. */
@@ -65,9 +63,8 @@ export class MapController {
   cancelDrag: (() => void) | null = null;
   private element: HTMLElement | null = null;
   private detach: (() => void) | null = null;
-  private canvas: HTMLCanvasElement | null = null;
-  private painted: { key: string; paint: (canvas: HTMLCanvasElement) => void } | null = null;
-  private animation = 0;
+  readonly terrain = new TerrainCanvas();
+  private stopMotion: (() => void) | null = null;
   private tipTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly planner: Planner) {}
@@ -284,25 +281,16 @@ export class MapController {
   // ---- Moving the view
 
   private stopGliding() {
-    if (this.animation) cancelAnimationFrame(this.animation);
-    this.animation = 0;
+    this.stopMotion?.();
+    this.stopMotion = null;
   }
 
   /** @param keep what to remember at the end: a view that refits when the window changes, or this exact one */
   glideTo(to: Viewport, keep: Viewport | 'world' | null = to) {
     this.stopGliding();
     const from = this.frame?.view;
-    if (!from || prefersNoMotion()) {
-      this.planner.setState({ mapView: keep });
-      return;
-    }
-    const start = performance.now();
-    const step = (time: number) => {
-      const progress = Math.min(1, Math.max(0, (time - start) / GLIDE_MS));
-      this.animation = progress < 1 ? requestAnimationFrame(step) : 0;
-      this.planner.setState({ mapView: progress === 1 ? keep : between(from, to, 1 - Math.pow(1 - progress, 3)) });
-    };
-    this.animation = requestAnimationFrame(step);
+    if (from) this.stopMotion = glide(from, to, (view) => this.planner.setState({ mapView: view ?? keep }));
+    else this.planner.setState({ mapView: keep });
   }
   showWorld() {
     if (this.frame) this.glideTo(this.frame.world(), 'world');
@@ -316,9 +304,10 @@ export class MapController {
   }
   private afterRedraw(run: () => void) {
     this.stopGliding();
-    this.animation = requestAnimationFrame(() => {
+    const waiting = requestAnimationFrame(() => {
       if (this.planner.isOnMap && this.frame) run();
     });
+    this.stopMotion = () => cancelAnimationFrame(waiting);
   }
   /** Goes to a place that someone else points at. */
   showPlace(at: Point) {
@@ -346,20 +335,6 @@ export class MapController {
   /** Moves the focus along when the button that had it goes away. */
   private focusOn(selector: string) {
     this.planner.focus.rescue(selector);
-  }
-
-  // ---- The terrain, painted on a canvas
-
-  readonly canvasRef = (canvas: HTMLCanvasElement | null) => {
-    this.canvas = canvas;
-    if (canvas) this.painted?.paint(canvas);
-  };
-  /** Paints together with everything else on the map, so the two never drift apart. */
-  paint(view: Viewport, width: number, height: number, dark: boolean) {
-    const key = JSON.stringify([view, width, height, dark]);
-    if (this.painted?.key === key) return;
-    this.painted = { key, paint: (canvas) => paintTerrain(canvas, view, width, height, dark) };
-    if (this.canvas) this.painted.paint(this.canvas);
   }
 
   // ---- Pointers
@@ -515,13 +490,4 @@ export class MapController {
       if (mapBusy || tip !== null) planner.setState({ mapBusy: false, tip: null });
     };
   }
-}
-
-/** A view on the way from one to another. Moves in step with the zoom, so the target does not swing away on the way there. */
-function between(from: Viewport, to: Viewport, eased: number): Viewport {
-  const k = from.k * Math.pow(to.k / from.k, eased);
-  const f = Math.abs(to.k - from.k) < 1e-6 ? eased : (1 / from.k - 1 / k) / (1 / from.k - 1 / to.k);
-  const centreX = -from.x / from.k + f * (from.x / from.k - to.x / to.k);
-  const centreY = -from.y / from.k + f * (from.y / from.k - to.y / to.k);
-  return { k, x: -centreX * k, y: -centreY * k };
 }
