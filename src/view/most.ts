@@ -5,7 +5,7 @@ import { recipesFor } from '../plan/recipesFor';
 import type { Planner } from '../planner/Planner';
 import type { Rates, Target } from '../types';
 import { createContext, ownRate, type ViewContext } from './context';
-import { freeFor } from './draft';
+import { ownAvailable } from './available';
 
 const exact = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 5 });
 
@@ -43,10 +43,9 @@ export function describeMost({ to, by }: ScaleResult) {
  * limit. Without any of these, there is as much as the plan needs.
  */
 function offeredBy(ctx: ViewContext) {
-  const { nodeUse, limited, limits, supplies, nodes } = ctx;
+  const { nodeUse, limited, nodes } = ctx;
   return [...new Set([...nodeUse.needs.map((n) => n.id), ...limited])].flatMap((id) => {
-    const source = supplies[id] ? freeFor(ctx, id) : nodeUse.output[id] || Infinity;
-    const rate = Math.min(source, limits[id] ?? Infinity);
+    const rate = ownAvailable(ctx, id);
     return rate < Infinity ? [{ id, rate, need: ownRate(nodes[id]) }] : [];
   });
 }
@@ -100,12 +99,5 @@ export function buildMost(ctx: ViewContext) {
   const canGrow = uses.some((u) => u.ids.length && !u.ids.some((id) => usedUp.includes(id)));
   // A limit can also be for something that only a larger amount takes.
   const isOpen = offered.length ? isShort || canGrow : Object.keys(limits).some((id) => !limited.includes(id));
-  const names = usedUp.map(itemName);
-  return {
-    run: isOpen ? () => makeMost(planner) : null,
-    /** Why there is no more. */
-    usedUp: isOpen || !names.length ? '' : `Out of ${names.length > 1 ? `${names.length} items` : names[0]}`,
-    title:
-      isOpen || !names.length ? 'As much as the nodes, other factories and limits allow' : `Out of ${joinNames(names)}`,
-  };
+  return { run: isOpen ? () => makeMost(planner) : null };
 }

@@ -5,7 +5,6 @@ import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/IconButton';
 import { ItemIcon } from '../ui/ItemIcon';
 import type { MapView } from './FactoryMap';
-import { MapKey } from './PlanOnMap';
 
 type PanelView = MapView['panel'];
 
@@ -50,6 +49,26 @@ export function WorldPanel({ map, isNarrow }: MapPanelProps) {
         <MapKey panel={panel} />
       </section>
     </>
+  );
+}
+
+/** What the signs on the map mean. */
+function MapKey({ panel }: { panel: PanelView }) {
+  const { hasUnbuilt, hasUsedNodes } = panel;
+  if (!hasUnbuilt && !hasUsedNodes) return null;
+  return (
+    <div class="part">
+      {hasUnbuilt && (
+        <p class="soft small map-key is-planned">
+          <i /> Not fully built
+        </p>
+      )}
+      {hasUsedNodes && (
+        <p class="soft small map-key">
+          <i /> Used
+        </p>
+      )}
+    </div>
   );
 }
 

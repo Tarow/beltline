@@ -2,6 +2,7 @@ import { buildView } from '../../src/view';
 import { describe, expect, test } from 'vitest';
 import type { Planner } from '../../src/planner/Planner';
 import type { ItemId } from '../../src/types';
+import { formatAmount } from '../../src/core/format';
 import { NODES } from '../../src/data/world';
 import { nodeOutput } from '../../src/map/siting';
 import {
@@ -429,9 +430,42 @@ test('ores without a node are not decided, and only picked nodes that give too l
     ['No node yet', false, ''],
   ]);
   planner.change({ nodes: nodesOf('ironore', 1).map((n) => n.index), miner: 1 });
-  expect(needs()[0]).toEqual([expect.stringMatching(/^1 node, \d+$/), false, expect.stringMatching(/ short$/)]);
+  expect(needs()[0]).toEqual(['1 node', false, expect.stringMatching(/ short$/)]);
   planner.showTab('flow');
   expect(alertsOf(planner)).toHaveLength(1);
+});
+
+test('what goes in says how much there is of it, with the miners as they are set', () => {
+  const planner = withNodes(60, 2);
+  const ore = () => factoryOf(planner).ins[0];
+  const full = nodesOf('ironore', 2).reduce((sum, n) => sum + nodeOutput(n, 2), 0);
+  expect(ore()).toMatchObject({ amount: '60', available: formatAmount(full) });
+  planner.change({ minerSpeed: 2 });
+  expect(ore().available).toBe(formatAmount(full * 2));
+  planner.change({ have: { ironore: 100 } });
+  expect(ore().available, 'never more than the limit').toBe('100');
+  planner.change({ have: {}, nodes: [] });
+  expect(ore().available, 'nothing is decided without a node').toBe('');
+});
+
+test('the most of ore that is also brought in is up to its nodes', () => {
+  const nodes = nodesOf('ironore', 1);
+  const planner = plannerWith(
+    {
+      id: 'a',
+      name: 'A',
+      goals: [goal('ironingot', 100)],
+      site: at(0, 0),
+      nodes: nodes.map((n) => n.index),
+      bring: { ironore: [{ from: 'm' }] },
+      partly: { ironore: 30 },
+    },
+    { id: 'm', name: 'Mine', goals: [goal('ironore', 50)], site: at(500, 0) },
+  );
+  const mined = nodeOutput(nodes[0], 2);
+  expect(factoryOf(planner).ins[0]).toMatchObject({ amount: '100', available: '' });
+  factoryOf(planner).most!.run!();
+  expect(factoryOf(planner).ins[0].amount, 'only the mined part grows').toBe(formatAmount(mined + 30));
 });
 
 test('a pin is outlined until everything is built', () => {
@@ -785,7 +819,7 @@ test('faster miners give more per node, need fewer nodes, and can be undone', ()
   pick();
   expect(planner.state.nodes.length).toBeLessThan(length);
   expect(factoryOf(planner).ins[0].coverage!.isEnough).toBe(true);
-  expect(factoryOf(planner).nodes!.mining.text).toMatch(/^[\d,]+ MW, \d+ power shards, up to 2[0-9]+%$/);
+  expect(factoryOf(planner).nodes!.mining.text).toMatch(/^\d+ power shards$/);
   expectSaneView(planner);
   planner.undo();
   planner.undo();

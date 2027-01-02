@@ -21,6 +21,14 @@ export function InOut({ title, rows }: { title: string; rows: Rows }) {
                 <span class="strong nowrap">
                   <Was was={row.was} />
                   {row.amount}
+                  {row.available && (
+                    <span class="available soft">
+                      <span aria-hidden="true"> / </span>
+                      <span class="only-said"> of </span>
+                      {row.available}
+                      <span class="only-said"> available</span>
+                    </span>
+                  )}
                 </span>
               </span>
               {/* On one line, so that the rows below stay where they are. */}

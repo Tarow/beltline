@@ -148,7 +148,7 @@ test('an empty place on the map takes a new factory, and a click elsewhere stays
 
 test('nodes that are selected in the world become a factory that makes the most of them', async ({ page }) => {
   await goTo(page, 'World map');
-  await page.getByRole('switch', { name: 'Ore nodes' }).click();
+  await page.getByRole('button', { name: 'All ores' }).click();
   await page.locator('.fp').evaluate((app) => (app.scrollTop = 0));
   // Two next to each other, with nothing else that near.
   const near = () =>

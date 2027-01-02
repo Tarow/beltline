@@ -145,7 +145,7 @@ test('on a phone held sideways, a finger gets past the map and the flowchart', a
   test.skip(!hasTouch, 'Needs a finger');
   await page.setViewportSize({ width: 740, height: 360 });
   await page.goto('/#/w/w/f1/map');
-  const below = page.getByRole('switch', { name: 'Other ores' });
+  const below = page.locator('.miners summary');
   await expect(below).toBeAttached();
   const { y: end } = (await page.locator('.main-nav').boundingBox())!;
   for (let i = 0; i < 4; i++) await swipe(page, 370, end - 8, -200);
@@ -156,6 +156,20 @@ test('on a phone held sideways, a finger gets past the map and the flowchart', a
   await page.locator('.fp').evaluate((app) => (app.scrollTop = app.scrollHeight));
   const { y } = (await page.locator('.chart').boundingBox())!;
   expect(y, 'some of the page is left to drag').toBeGreaterThan(40);
+});
+
+test('all ores can be shown from the world and from a plan, also on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const allOres = page.getByRole('button', { name: 'All ores' });
+  await page.goto('/#/w/w/map');
+  await allOres.click();
+  await expect(allOres).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/#/w/w/f1/map');
+  await expect(page.getByRole('button', { name: 'Factory', exact: true })).toBeVisible();
+  await expect(allOres).toHaveAttribute('aria-pressed', 'true');
+  const bar = (await page.locator('.stage-controls').boundingBox())!;
+  expect(bar.x).toBeGreaterThanOrEqual(0);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(360);
 });
 
 test('the list of plans is where it was left', async ({ page }) => {

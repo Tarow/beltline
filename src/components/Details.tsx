@@ -31,7 +31,7 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
   useLayoutEffect(() => {
     header.current!.parentElement!.scrollTop = 0;
   }, [details.name]);
-  const { supplier, portion, suppliers, machines, generators, byproducts, makers, uses, customers, built } = details;
+  const { supplier, portion, suppliers, machines, byproducts, makers, uses, customers, built } = details;
   return (
     <aside
       class={`details float appears ${isBeside ? 'is-beside' : ''}`}
@@ -72,15 +72,6 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
         <button type="button" class="filled wide-button" onClick={details.showNodes}>
           Show nodes on the map
         </button>
-      )}
-      {generators && (
-        <div class="machines">
-          <div class="grow">
-            <div class="strong">{generators.title}</div>
-            <span class="soft small block">{generators.power}</span>
-            {generators.extra && <span class="soft small block">{generators.extra}</span>}
-          </div>
-        </div>
       )}
       {details.hasRecipes && (
         <div class="stack">

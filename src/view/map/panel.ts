@@ -16,7 +16,7 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   const { planner, state, owners } = ctx;
   const { frame, factories } = scene;
   const { mode } = frame;
-  const { allOres, overviewOpen, mapPart, mapQuery } = state;
+  const { overviewOpen, mapPart, mapQuery } = state;
   const picked = mode === 'overview' ? buildPicked(ctx) : null;
   return {
     /** Where there is no room next to the map. Closed, its button says what the map is searched for. */
@@ -31,11 +31,6 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
     overview: mode === 'overview' && !picked ? buildOverview(ctx, scene) : null,
     picked,
     places: buildPlaces(ctx, scene),
-    allOres: {
-      name: mode === 'overview' ? 'Ore nodes' : 'Other ores',
-      isOn: allOres,
-      toggle: () => planner.setState({ allOres: !allOres }),
-    },
     hasUsedNodes: Object.keys(owners).length > 0,
     hasUnbuilt: factories.some((f) => {
       const { done, total, isTracked } = planner.network.progress(f.id);

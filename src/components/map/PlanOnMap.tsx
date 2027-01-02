@@ -31,36 +31,14 @@ export function Places({ map }: { map: MapView }) {
   );
 }
 
-/** What else the map shows, and what its signs mean. */
-export function MapKey({ panel }: { panel: MapView['panel'] }) {
-  const { allOres, hasUnbuilt, hasUsedNodes } = panel;
-  return (
-    <div class="part">
-      <button type="button" class="switch-row" onClick={allOres.toggle} role="switch" aria-checked={allOres.isOn}>
-        <span>{allOres.name}</span>
-        <SwitchTrack isOn={allOres.isOn} />
-      </button>
-      {hasUnbuilt && (
-        <p class="soft small map-key is-planned">
-          <i /> Not fully built
-        </p>
-      )}
-      {hasUsedNodes && (
-        <p class="soft small map-key">
-          <i /> Used
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** On a small screen, what belongs to the map is below it. The rest of the plan is folded away above. */
-export function BelowMap({ map, setup }: { map: MapView; setup: Part<'setup'> }) {
+export function BelowMap({ setup }: { setup: Part<'setup'> }) {
+  const rows = setup.ins.flatMap((r) => (r.showNodes ? [{ ...r, open: r.showNodes }] : []));
+  if (!rows.length && !setup.nodes) return null;
   return (
     <section class="float side low" aria-label="About the map">
-      <InOut title="Nodes /min" rows={setup.ins.flatMap((r) => (r.showNodes ? [{ ...r, open: r.showNodes }] : []))} />
+      <InOut title="Nodes /min" rows={rows} />
       {setup.nodes && <Nodes nodes={setup.nodes} />}
-      <MapKey panel={map.panel} />
     </section>
   );
 }

@@ -2,7 +2,7 @@ import { formatAmount } from '../../core/format';
 import type { ScaleResult } from '../../core/optimizer';
 import type { Planner } from '../../planner/Planner';
 import { label, overLimit, ownRate, RATE_COLOR, type ViewContext } from '../context';
-import { freeFor } from '../draft';
+import { freeFor } from '../available';
 import { describeMost, findMost } from '../most';
 
 const RECALCULATE_AFTER_MS = 300;

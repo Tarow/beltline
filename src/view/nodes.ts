@@ -1,13 +1,12 @@
 import { isFluid } from '../core/catalog';
-import { countOf, formatAmount, joinNames } from '../core/format';
+import { countOf, joinNames } from '../core/format';
 import { NODES } from '../data/world';
 import type { Mining } from '../map/mining';
 import { covers } from '../map/siting';
-import { distance, formatDistance } from '../map/terrain';
 import { SPEEDS } from '../plan/content';
 import { shardsOf } from '../plan/progress';
 import type { ItemId, MinerTier } from '../types';
-import { percent, wholeAmount, type ViewContext } from './context';
+import { percent, type ViewContext } from './context';
 
 /** The view stays where it is, or it would follow the nodes. */
 const keepingView = ({ planner }: ViewContext) =>
@@ -35,14 +34,14 @@ export function coverageOf({ state, nodeUse: { needs, output } }: ViewContext, i
   const count = state.nodes.filter((i) => NODES[i].item === id).length;
   const isEnough = covers(got, need.rate);
   return {
-    note: !got ? 'No node yet' : countOf(count, 'node') + (isEnough ? '' : `, ${formatAmount(got)}`),
+    note: !got ? 'No node yet' : countOf(count, 'node'),
     short: got && !isEnough ? need.rate - got : 0,
     percent: Math.min(100, (got / need.rate) * 100),
     isEnough,
   };
 }
 
-/** The miners, how fast they may run and what that costs. */
+/** The miners, how fast they may run and the shards that takes. */
 function buildMining(ctx: ViewContext) {
   const { planner, state, nodeUse, mining } = ctx;
   const { miner, minerSpeed } = state;
@@ -60,7 +59,7 @@ function buildMining(ctx: ViewContext) {
   const speed = percent(minerSpeed);
   return {
     title: miners ? 'Miners' : 'Extractors',
-    summary: miners ? `Mk.${miner}, up to ${speed}` : `Up to ${speed}`,
+    summary: miners ? `Mk.${miner}, ${speed}` : speed,
     miners,
     speeds: SPEEDS.map((s) => ({
       name: percent(s),
@@ -69,7 +68,7 @@ function buildMining(ctx: ViewContext) {
         if (s !== minerSpeed) change({ minerSpeed: s });
       },
     })),
-    text: state.site ? describeMining(mining) : '',
+    text: state.site ? shardsText(mining) : '',
   };
 }
 
@@ -78,13 +77,8 @@ function explainNodes({ state, nodeUse }: ViewContext) {
   const { needs, output } = nodeUse;
   if (!site) return '';
   if (!needs.every((n) => covers(output[n.id] ?? 0, n.rate))) return 'Select nodes on the map';
-  const used = nodes.filter((i) => needs.some((n) => n.id === NODES[i].item));
-  const spare = nodes.length - used.length;
-  const furthest = Math.max(...used.map((i) => distance(NODES[i], site)));
-  // Keeps the number and its unit on one line.
-  const reach = formatDistance(furthest).replace(' ', '\u00a0');
-  const covered = `${countOf(used.length, 'node')}, ${used.length > 1 ? 'up to ' : ''}${reach} away`;
-  return spare ? `${covered}. ${spare} not needed.` : covered;
+  const spare = nodes.filter((i) => !needs.some((n) => n.id === NODES[i].item)).length;
+  return spare ? `${countOf(spare, 'node')} not needed` : '';
 }
 
 /** Two people can take the same node at once. Both keep it, so both have to know. */
@@ -95,10 +89,7 @@ function explainShared({ planner, state, owners }: ViewContext) {
   return `${countOf(shared.length, 'node')} also used by ${joinNames(names)}`;
 }
 
-/** "71 MW, 10 power shards, up to 200%". The speed is only a limit, so this says what is used. */
-const describeMining = ({ items, power }: Mining) => {
-  const known = items.filter((m) => !m.isEstimate);
-  if (!known.length) return '';
-  const shards = known.reduce((sum, m) => sum + shardsOf(m), 0);
-  return `${wholeAmount(power)} MW${shards ? `, ${countOf(shards, 'power shard')}` : ''}, up to ${percent(Math.max(...known.map((m) => m.clock)))}`;
+const shardsText = ({ items }: Mining) => {
+  const shards = items.filter((m) => !m.isEstimate).reduce((sum, m) => sum + shardsOf(m), 0);
+  return shards ? countOf(shards, 'power shard') : '';
 };

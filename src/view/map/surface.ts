@@ -95,6 +95,10 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
     },
     zoomIn: () => planner.map.zoom(1.5),
     zoomOut: () => planner.map.zoom(1 / 1.5),
+    allOres: {
+      isOn: state.allOres,
+      toggle: () => planner.setState({ allOres: !state.allOres }),
+    },
     showWorld: () => planner.map.showWorld(),
     showHome: site ? () => planner.map.showHome() : null,
     scale: scaleFor(view.k, narrow),

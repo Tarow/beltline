@@ -113,6 +113,9 @@ export function FactoryMap({ map }: { map: MapView }) {
             Factory
           </button>
         )}
+        <button type="button" class="ghost tool" onClick={map.allOres.toggle} aria-pressed={map.allOres.isOn}>
+          All ores
+        </button>
       </div>
     </div>
   );

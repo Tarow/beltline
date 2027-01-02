@@ -28,7 +28,6 @@ import {
   RATE_COLOR,
   type ViewContext,
 } from './context';
-import { generatorsFor } from './fuel';
 import { minedText } from './mining';
 import { buildSuppliers, visitFactory } from './suppliers';
 import { isBuilt, stepOf, type Step } from '../plan/progress';
@@ -93,7 +92,6 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
       !state.shared && !planner.isOnMap && ctx.nodeUse.needs.some((n) => n.id === id)
         ? () => planner.map.showNodes(id)
         : null,
-    generators: generatorsFor(ctx, id),
     recipes,
     recipeTitle: id === POWER ? 'Fuel' : isRaw(id) ? 'Ways to get it' : 'Recipes',
     hasRecipes: recipes.length > 1 || !!made,

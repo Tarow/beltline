@@ -79,11 +79,11 @@ function Screen({ view }: { view: View }) {
             <>
               <FactoryMap map={map} />
               {view.isWorld && <WorldPanel map={map} isNarrow={isNarrow} />}
-              {isPlan && isNarrow && <BelowMap map={map} setup={setup} />}
+              {isPlan && isNarrow && <BelowMap setup={setup} />}
             </>
           )}
           {list && <BuildList list={list} isNarrow={isNarrow} hasDetailsBeside={!!details && view.isDetailsBeside} />}
-          {!isNarrow && isPlan && <SetupPanel setup={setup} map={map} />}
+          {!isNarrow && isPlan && <SetupPanel setup={setup} />}
           {!isNarrow && details && <Details details={details} isBeside={view.isDetailsBeside} />}
         </main>
         {isNarrow && details && <DetailsSheet details={details} />}

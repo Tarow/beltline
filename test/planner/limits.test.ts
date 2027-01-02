@@ -92,8 +92,7 @@ describe('making the most of what there is', () => {
     const goals = [goal('ironplate', 5), goal('ironrod', 10), goal('wire', 100), goal('concrete', 7)];
     const planner = makeMost(goals, { preset, have: { ironore: 120, copperore: 120 } });
     expect(amounts(planner)).toEqual(['34.28', '68.57', '240', '7']);
-    const { most } = buildView(planner).setup;
-    expect(most).toMatchObject({ run: null, usedUp: 'Out of 2 items' });
+    expect(buildView(planner).setup.most!.run).toBeNull();
     planner.setState({ dialog: 'limits' });
     expect(buildView(planner).limits!.text).toMatch(/Copper Ore runs out first, then Iron Ore\.$/);
     planner.setState({ have: { ironore: 120, copperore: 240 } });

@@ -5,7 +5,6 @@ import type { Preset } from '../plan/content';
 import { hasSameRecipes, paceWith } from '../plan/recipesFor';
 import type { Solution } from '../types';
 import type { Alert } from './alerts';
-import { generatorsFor } from './fuel';
 import { amountText, label, wasText, wholeAmount, type ViewContext } from './context';
 import { buildDraft, buildInOut } from './draft';
 import { buildMost } from './most';
@@ -76,7 +75,6 @@ export function buildSetup(ctx: ViewContext, alerts: Alert[], selectPart: (id: s
       return {
         icon,
         name,
-        powers: generatorsFor(ctx, g.id)?.short ?? '',
         unit: g.id === POWER ? 'MW' : '/min',
         amountLabel: `${name} ${g.id === POWER ? 'in MW' : 'a minute'}`,
         text: state.draft?.index === i ? state.draft.text : g.text,

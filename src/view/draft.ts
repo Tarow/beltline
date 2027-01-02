@@ -3,6 +3,7 @@ import { countOf, formatAmount } from '../core/format';
 import { NOTICEABLE } from '../plan/flows';
 import type { ItemId, Solution, Target } from '../types';
 import { distance, formatDistance } from '../map/terrain';
+import { inputAvailable } from './available';
 import { inputRate, label, overLimit, wasText, type ViewContext } from './context';
 import { coverageOf } from './nodes';
 
@@ -31,6 +32,8 @@ export function buildInOut(ctx: ViewContext, selectPart: (id: ItemId) => void) {
       const unit = id === POWER ? ' MW' : '';
       const amount = formatAmount(now) + unit;
       const coverage = rateOf === inputRate ? coverageOf(ctx, id) : null;
+      const available =
+        rateOf === inputRate && !ctx.state.shared && now > NOTICEABLE ? inputAvailable(ctx, id) : Infinity;
       const isOre = isOnMap && rateOf === inputRate && ctx.nodeUse.needs.some((n) => n.id === id);
       const open = solution.nodes[id] ? () => selectPart(id) : null;
       /** Lets its nodes stand out on the map. */
@@ -38,6 +41,8 @@ export function buildInOut(ctx: ViewContext, selectPart: (id: ItemId) => void) {
       return {
         ...label(id),
         amount,
+        /** How much there is of it. Empty if nothing holds it back. */
+        available: available < Infinity ? formatAmount(available) : '',
         was: wasText(ctx, amount, () => formatAmount(was) + unit),
         ...(now > NOTICEABLE ? describe(id) : { note: '', shortage: '' }),
         coverage,
@@ -95,7 +100,3 @@ function describeOutput({ planner, state, nodes, targets }: ViewContext, id: Ite
     shortage: lack > NOTICEABLE ? `${formatAmount(lack)} short` : '',
   };
 }
-
-/** What the suppliers of a part have free for this plan. */
-export const freeFor = ({ planner, state, supplies }: ViewContext, id: ItemId) =>
-  (supplies[id]?.suppliers ?? []).reduce((sum, s) => sum + planner.network.flows().free(s.id, id, state.planId), 0);

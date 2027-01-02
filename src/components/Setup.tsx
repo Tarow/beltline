@@ -2,9 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { Item, Part } from '../view';
 import { DraftBar } from './Draft';
 import { InOut } from './InOut';
-import type { MapView } from './map/FactoryMap';
 import { Nodes } from './map/Nodes';
-import { MapKey } from './map/PlanOnMap';
 import { AmountField } from './ui/fields';
 import { RadioDot, SettingButtons } from './ui/controls';
 import { Icon } from './ui/Icon';
@@ -14,12 +12,10 @@ import { ItemIcon } from './ui/ItemIcon';
 type SetupView = Part<'setup'>;
 
 /** On a wide screen: always open, next to the chart, the list or the map. */
-export function SetupPanel({ setup, map }: { setup: SetupView; map: MapView | null }) {
+export function SetupPanel({ setup }: { setup: SetupView }) {
   return (
     <div class="setup float">
-      <SetupContent setup={setup} map={map}>
-        {setup.draft && <DraftBar draft={setup.draft} />}
-      </SetupContent>
+      <SetupContent setup={setup}>{setup.draft && <DraftBar draft={setup.draft} />}</SetupContent>
     </div>
   );
 }
@@ -55,12 +51,10 @@ export function SetupDrawer({ setup }: { setup: SetupView }) {
 
 interface SetupContentProps {
   setup: SetupView;
-  /** Only where there is room next to it. */
-  map?: MapView | null;
   /** What stays in sight with the totals. */
   children?: ComponentChildren;
 }
-function SetupContent({ setup, map, children }: SetupContentProps) {
+function SetupContent({ setup, children }: SetupContentProps) {
   return (
     <>
       <h2 class="only-said">What to make</h2>
@@ -81,10 +75,9 @@ function SetupContent({ setup, map, children }: SetupContentProps) {
             class="filled"
             onClick={setup.most.run ?? undefined}
             disabled={!setup.most.run}
-            title={setup.most.title}
+            title="As much as the nodes, other factories and limits allow"
           >
             Max output
-            {setup.most.usedUp && <span class="used-up small clip">{setup.most.usedUp}</span>}
           </button>
         )}
       </div>
@@ -124,7 +117,6 @@ function SetupContent({ setup, map, children }: SetupContentProps) {
       <InOut title="Out /min" rows={setup.outs} />
       {/* What not every view has comes last, so that the rest stays in place from one to the next. */}
       {setup.nodes && !setup.nodes.isBelowMap && <Nodes nodes={setup.nodes} />}
-      {map && <MapKey panel={map.panel} />}
       <Totals setup={setup}>{children}</Totals>
     </>
   );
@@ -167,7 +159,6 @@ function Goal({ goal }: { goal: Item<SetupView['goals']> }) {
           onClick={goal.drop}
         />
       )}
-      {goal.powers && <span class="soft small goal-powers">{goal.powers}</span>}
     </div>
   );
 }
