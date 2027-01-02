@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trapFocus } from '../../planner/FocusKeeper';
-import { SearchField } from '../ui/fields';
+import { Filter } from '../Filter';
 import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/IconButton';
 import { ItemIcon } from '../ui/ItemIcon';
@@ -106,28 +106,12 @@ function Overview({ overview }: { overview: OverviewView }) {
       <h2>{overview.title}</h2>
       {overview.power && <p class="strong">{overview.power}</p>}
       <p class="soft lead">{overview.lead}</p>
-      {overview.search && (
-        <SearchField
-          text={overview.search.text}
-          label="Search factories"
-          placeholder="Name, product or input"
-          onType={overview.search.type}
-        />
-      )}
-      {overview.emptyText && <p class="soft fine">{overview.emptyText}</p>}
-      {overview.found?.map((group) => (
-        <div key={group.title} class="map-matches">
-          <h3>{group.title}</h3>
-          {group.rows.map((row) => (
-            <button key={row.id} type="button" class="link ghost" onClick={row.open}>
-              <ItemIcon at={row.icon} size={30} />
-              <span>
-                {row.name}
-                <span class="soft">{row.text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+      {overview.filter && <Filter filter={overview.filter} label="Search factories" />}
+      {overview.found?.map((row) => (
+        <button key={row.id} type="button" class="link ghost is-line" onClick={row.open}>
+          <ItemIcon at={row.icon} size={30} />
+          <span>{row.name}</span>
+        </button>
       ))}
       {overview.newPlan && (
         <button type="button" class="primary wide" onClick={overview.newPlan}>

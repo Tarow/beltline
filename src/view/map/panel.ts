@@ -8,7 +8,7 @@ import type { Factory } from '../../planner/PlanNetwork';
 import type { ItemId, Rates, Target } from '../../types';
 import { balanceOf, lacksOf } from '../balance';
 import { amountText, label, rateText, wholeAmount, type ViewContext } from '../context';
-import { SEARCH_FROM, type Found } from '../search';
+import { buildFilter, filterText, type Found } from '../search';
 import type { Scene } from './scene';
 
 /** What the panel says about the map: the world with all factories, or places for the plan that is open. */
@@ -16,14 +16,14 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   const { planner, state, owners } = ctx;
   const { frame, factories } = scene;
   const { mode } = frame;
-  const { overviewOpen, mapPart, mapQuery } = state;
+  const { overviewOpen, mapPart, filter } = state;
   const picked = mode === 'overview' ? buildPicked(ctx) : null;
   return {
-    /** Where there is no room next to the map. Closed, its button says what the map is searched for. */
+    /** Where there is no room next to the map. Closed, its button says what the map is filtered by. */
     overlay: frame.isOverlaid
       ? {
           isOpen: overviewOpen,
-          name: picked ? picked.text : mapPart ? label(mapPart).name : mapQuery.trim() || 'Overview',
+          name: picked ? picked.text : mapPart ? label(mapPart).name : filterText(filter) || 'Overview',
           open: () => planner.map.showOverview(true),
           close: () => planner.map.showOverview(false),
         }
@@ -40,25 +40,21 @@ export function buildMapPanel(ctx: ViewContext, scene: Scene) {
   };
 }
 
-function buildOverview({ planner, state }: ViewContext, { factories, found }: Scene) {
-  const { mapQuery, mapPart } = state;
+function buildOverview({ planner, state }: ViewContext, { factories, partUse, found }: Scene) {
+  const { mapPart } = state;
   const placed = factories.filter((f) => f.at);
   const count = placed.length;
   const { made, used } = planner.network.power();
   const usedText = `ses ${wholeAmount(used)} MW`;
   return {
-    part: mapPart && found ? buildPart(planner, mapPart, found) : null,
+    part: mapPart && partUse ? buildPart(planner, mapPart, partUse) : null,
     /** One factory alone has it all in its own panel. */
     parts: count > 1 && !found ? buildParts(planner, placed) : null,
     power: count ? (made ? `Makes ${wholeAmount(made)} MW, u${usedText}` : `U${usedText}`) : '',
     title: count ? countOf(count, 'factory') : 'No factories yet',
     lead: 'Select an empty place or ore nodes to add a factory.',
-    search:
-      count >= SEARCH_FROM || mapQuery
-        ? { text: mapQuery, type: (text: string) => planner.setState({ mapQuery: text }) }
-        : null,
+    filter: count ? buildFilter(planner, placed, found?.length ?? 0) : null,
     found: found && !mapPart ? listFound(planner, found) : null,
-    emptyText: found && !found.length ? `Nothing matches "${mapQuery.trim()}"` : '',
     newPlan: count
       ? null
       : () => {
@@ -163,28 +159,15 @@ function buildPart({ network, map }: ViewContext['planner'], id: ItemId, found: 
   };
 }
 
-/** By why they match. One that makes a part and uses another can be in both. */
-function listFound({ map }: ViewContext['planner'], found: Found[]) {
-  const rowsOf = (partsOf: (f: Found) => Target[]) =>
-    found
-      .flatMap((f) => {
-        const parts = partsOf(f);
-        return parts.length ? [{ factory: f.factory, parts }] : [];
-      })
-      .sort((a, b) => byName(a.factory.name, b.factory.name))
-      .map(({ factory: { id, name }, parts }) => ({
-        id,
-        name,
-        icon: label(parts[0].id).icon,
-        text: parts.map((t) => `${label(t.id).name} ${rateText(t.id, t.rate)}`).join(', '),
-        open: () => void map.openFactory(id),
-      }));
-  return [
-    { title: 'Makes', rows: rowsOf((f) => f.makes) },
-    { title: 'Uses', rows: rowsOf((f) => f.uses) },
-    { title: 'By name', rows: rowsOf((f) => (f.makes.length || f.uses.length ? [] : f.factory.targets)) },
-  ].filter((group) => group.rows.length);
-}
+const listFound = ({ map }: ViewContext['planner'], found: Factory[]) =>
+  found
+    .map(({ id, name, products }) => ({
+      id,
+      name,
+      icon: label(products[0]).icon,
+      open: () => void map.openFactory(id),
+    }))
+    .sort((a, b) => byName(a.name, b.name));
 
 /** Where a quick plan can go. Null for a factory, which has its place. */
 function buildPlaces({ planner, state, nodeUse }: ViewContext, { frame, suggestions }: Scene) {

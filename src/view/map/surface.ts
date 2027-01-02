@@ -36,7 +36,7 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
   const chosen = new Set(mode === 'overview' ? state.picked : state.nodes);
   const nodes = buildNodes(ctx, frame, { chosen, wanted, highlighted: ore });
   const picked = mode === 'overview' ? state.picked.length : 0;
-  const matches = found && new Set(found.map((f) => f.factory.id));
+  const matches = found && new Set(found.map((f) => f.id));
   const spots = buildSpots(ctx, frame, suggestions, others, trades);
   const { pins, covered } = buildPins(
     ctx,

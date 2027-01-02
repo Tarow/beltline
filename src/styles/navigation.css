@@ -346,7 +346,8 @@
 .page-actions .search-field {
   flex: 1 1 280px;
 }
-.page .search-field {
+.page .search-field,
+.page .filter-button {
   background: var(--panel);
 }
 .first-product {

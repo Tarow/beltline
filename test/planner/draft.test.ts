@@ -66,7 +66,7 @@ test('a change to a factory is a draft that shows how it was', () => {
 test('everything else goes by the kept version, until the draft is kept', () => {
   make(200);
   planner.openPage('plans');
-  expect(rowInList('Fuel Works')).toMatchObject({ products: '100 Turbofuel', isDraft: true });
+  expect(rowInList('Fuel Works')).toMatchObject({ products: 'Turbofuel', isDraft: true });
   expect(freeOil()).toBe(220);
   planner.openPlan('oil');
   expect(freeOil()).toBe(220);

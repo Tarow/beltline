@@ -27,15 +27,11 @@ const PLATES = { id: 'y', name: 'Plates', goals: [goal('ironplate', 50)] };
 const PLACED = { site: { x: 0, y: 0 } };
 
 describe('parts from another plan', () => {
-  test('are missing in the list of plans on both sides, also once the supplier is gone', () => {
+  test('are still missing once the supplier is gone', () => {
     const planner = plannerWith({ ...FRAMES, ...PLACED }, { ...PLATES, ...PLACED });
-    const warnings = () => {
-      planner.openPage('plans');
-      return buildView(planner).plans!.factories.map((r) => r.status);
-    };
-    expect(warnings()).toEqual(['Iron Plate: 10 short', 'Iron Plate: 10 short for others']);
+    expect(alertTexts(planner)).toEqual(['Iron Plate: 10 short']);
     deletePlan(planner, planner.state.plans[1].id);
-    expect(warnings()).toEqual(['Iron Plate: 60 short']);
+    expect(alertTexts(planner)).toEqual(['Iron Plate: 60 short']);
   });
 
   test('are counted there, and shortages are named on both sides', () => {

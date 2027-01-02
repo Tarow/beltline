@@ -57,11 +57,6 @@ export function Details({ details, isBeside }: { details: DetailsView; isBeside:
           <SwitchTrack isOn={supplier.isOn} />
         </button>
       )}
-      {details.move && (
-        <button type="button" class="filled wide-button" onClick={details.move}>
-          Move to…
-        </button>
-      )}
       {portion && (
         <div class="portion">
           <span class="grow">

@@ -5,6 +5,7 @@ import { pickNodes } from '../map/siting';
 import { keepOnMap } from '../map/terrain';
 import type { Planner } from './Planner';
 import { DRAG_THRESHOLD, keepUnscrolled } from './StageController';
+import { isFiltering, NO_FILTER } from './filter';
 import { FRESH_MAP } from './state';
 import { TerrainCanvas } from './TerrainCanvas';
 import { glide, pinch, pointerIn, prefersNoMotion, scaled, wheelFactor, zoomAround } from './viewport';
@@ -253,7 +254,7 @@ export class MapController {
   /** Leaves the innermost thing open on the map, such as the highlighted ore. */
   stepBack() {
     const { planner } = this;
-    const { dialog, open, ore, newAt, mapQuery, mapPart } = planner.state;
+    const { dialog, open, ore, newAt, filter, mapPart } = planner.state;
     if (this.isDragging && this.cancelDrag) {
       this.cancelDrag();
       return true;
@@ -264,7 +265,7 @@ export class MapController {
     else if (planner.isPlanOpen) return false;
     else if (newAt) this.offerPlace(null);
     else if (mapPart) this.showPart(null);
-    else if (mapQuery) planner.setState({ mapQuery: '' });
+    else if (isFiltering(filter)) planner.setState({ filter: NO_FILTER });
     else return false;
     return true;
   }

@@ -195,6 +195,98 @@
   outline-offset: 2px;
 }
 
+/* A search with menus below it, as wide as there is room for */
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filter > .search-field,
+.filter-result {
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.filter-menu {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.filter-button {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.filter-button .grow {
+  text-align: right;
+}
+.filter-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 9;
+  padding: 8px;
+  border-radius: 12px;
+}
+.filter .filter-list .search-field {
+  background: var(--fill);
+}
+.filter-parts {
+  height: 242px;
+  margin-top: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.filter-parts > p {
+  padding: 10px;
+}
+.filter-part {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.filter-part .tick-box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.filter-part[aria-checked='true'] .tick-box {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.filter-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 36px;
+  padding-left: 4px;
+}
+.filter-result button {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+/* Room for an open menu, which a short panel would cut off. */
+:is(.page, .side):has(.filter-list) {
+  min-height: min(600px, 100%);
+}
+.is-narrow .page:has(.filter-list) {
+  min-height: 620px;
+}
+
 /* An option with a radio dot and more below its name */
 .option {
   border-radius: 12px;

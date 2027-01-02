@@ -13,7 +13,6 @@ import {
 import { formatAmount, nounFor } from '../core/format';
 import { isBroughtIn, solve, TINY } from '../core/solver';
 import { isProduct } from '../plan/content';
-import { canMove } from '../plan/movePart';
 import { paceWith, presetFor, swappedIn } from '../plan/recipesFor';
 import type { ItemId, PlanNode, Rates, Recipe } from '../types';
 import { NOTICEABLE } from '../plan/flows';
@@ -78,7 +77,6 @@ export function buildDetails(ctx: ViewContext, id: ItemId) {
           toggle: () => planner.supply.toggle(id),
         }
       : null,
-    move: !state.shared && canMove(state, ctx.solution, id) ? () => planner.openDialog('move') : null,
     suppliers: state.bring[id] ? buildSuppliers(ctx, id, node.brought) : null,
     portion: state.bring[id]
       ? {

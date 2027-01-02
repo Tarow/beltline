@@ -1,21 +1,16 @@
 import { itemName } from '../core/catalog';
-import { ceilHundredths, floorHundredths, formatAmount, MAX_RATE, parseAmount, toRate } from '../core/format';
+import { ceilHundredths, floorHundredths, formatAmount, MAX_RATE, parseAmount } from '../core/format';
 import { solve } from '../core/solver';
-import { placeBeside } from '../map/siting';
 import { NOTICEABLE } from '../plan/flows';
-import { canMove, movePart } from '../plan/movePart';
-import { recipesFor } from '../plan/recipesFor';
-import { mergePlan } from '../store/content';
+import { mergeFields, mergePlan } from '../store/content';
 import { isSame } from '../store/fields';
 import type { ItemId, Source } from '../types';
 import {
   emptyPlan,
-  isPlaced,
   isStoredDraft,
   newId,
   packPlan,
   sourcesOf,
-  toTargets,
   unpackPlan,
   withSources,
   type PlanContent,
@@ -155,7 +150,9 @@ export class SupplyActions {
     if (planner.state.shared) return;
     planner.save();
     const data = planner.store.load();
-    const name = freeName(item, planner.network.factories());
+    const names = planner.network.factories().map((f) => f.name);
+    let name = itemName(item);
+    for (let i = 2; names.includes(name); i++) name = `${itemName(item)} ${i}`;
     const { gear, speed, preset } = planner.state;
     const { nodes } = solve([{ id: item, rate: amount }], planner.state.rec);
     const rec = Object.fromEntries(Object.entries(planner.state.rec).filter(([id]) => nodes[id]));
@@ -175,112 +172,53 @@ export class SupplyActions {
     planner.settle();
   }
 
-  /** Why a part can't go to another factory, or an empty text. */
-  obstacle(item: ItemId, to: Factory) {
-    if (to.isDraft) return 'Has changes that are not kept yet';
-    const others = (to.plan.bring[item] ?? []).filter((s) => s.from !== this.taker);
-    if (others.length) return `Imports ${itemName(item)} already`;
-    const goal = to.plan.goals.find((g) => g.id === item);
-    const sum = (goal ? toRate(goal.text) : 0) + this.planner.derive().solution.nodes[item].rate;
-    return sum > MAX_RATE ? `Would make more than ${formatAmount(MAX_RATE)}/min` : '';
+  /** The plans that a change started, as long as nobody has worked on them or takes parts from them. */
+  private removable({ before, after }: SideEffect, plans: SavedPlan[]) {
+    const isOther = ({ id }: SavedPlan) =>
+      id !== this.planner.state.planId && ![...before, ...after].some((p) => p.id === id);
+    const isSpare = (plan: SavedPlan) =>
+      isSame(findIn(plans, plan.id), plan) && !plans.some((p) => isOther(p) && sourcesOf(p).has(plan.id));
+    return after.filter((p) => !findIn(before, p.id) && isSpare(p));
   }
-  /** Lets another factory make a part for this one, or a new one next to it. Everything is saved at once. */
-  move(item: ItemId, to: string | null) {
-    const { planner } = this;
-    if (planner.state.shared || planner.isDraft) return;
-    planner.save();
-    const data = planner.store.load();
-    const { network, state } = planner;
-    const factories = network.factories();
-    const target = factories.find((f) => f.id === to);
-    // Someone else may have changed either of them while the dialog was open.
-    if (!canMove(state, planner.derive().solution, item) || (to && (!target || this.obstacle(item, target)))) {
-      planner.close();
-      return;
-    }
-    const places = factories.flatMap((f) => f.at ?? []);
-    // Without a name of its own, it is called after everything it makes.
-    const isTaken = factories.some((f) => f.name === itemName(item));
-    const changed = movePart(
-      {
-        item,
-        from: state.planId,
-        to: to ?? {
-          id: newId(),
-          name: isTaken ? freeName(item, factories) : '',
-          site: isPlaced(state) ? placeBeside(state.site!, places) : null,
-        },
-      },
-      {
-        plans: data.plans,
-        solve: (plan, targets) => network.solve({ plan, targets }),
-        recipesOf: (plan) => recipesFor(plan, toTargets(plan.goals), state.owned),
-        rateOf: (id, giver, taker) => this.flows.supply(taker, id).sources.find((s) => s.from === giver)?.rate ?? 0,
-      },
-    );
-    const [own, ...after] = changed;
-    const before = data.plans.filter((p) => after.some((o) => o.id === p.id));
-    planner.changeSeveral(own, withPlans(data.plans, changed), { before, after });
-    planner.close();
+  /** Whether the plan that would become part of this one again was changed or deleted since. */
+  isOutdated(effect: SideEffect) {
+    const { merged } = effect;
+    if (!merged || !findIn(effect.after, merged.id)) return false;
+    return !findIn(this.removable(effect, this.planner.store.load().plans), merged.id);
   }
-
   /**
    * Takes back what a change did to other plans, and keeps what was done to them since. A new one that was worked on
-   * stays, without the nodes that go back. Returns how to repeat it, or undefined if there was nothing to take back.
+   * stays. Returns how to repeat it, or undefined if there was nothing to take back.
    */
-  revert({ before, after }: SideEffect): SideEffect | undefined {
-    const { store, state } = this.planner;
+  revert(effect: SideEffect): SideEffect | undefined {
+    const { store } = this.planner;
+    const { before, after, merged } = effect;
     const data = store.load();
-    const find = (plans: SavedPlan[], id: string) => plans.find((p) => p.id === id);
-    const isOther = (p: SavedPlan) => p.id !== state.planId && !find(before, p.id) && !find(after, p.id);
-    const canGo = (plan: SavedPlan) => {
-      const now = find(data.plans, plan.id);
-      // Another plan may take parts from it by now.
-      return isSame(now, plan) && !data.plans.some((p) => isOther(p) && sourcesOf(p).has(plan.id));
-    };
-    const gone = after.filter((p) => !find(before, p.id) && canGo(p));
-    const back = before.filter((p) => !find(after, p.id) && !find(data.plans, p.id));
+    const gone = this.removable(effect, data.plans);
+    const back = before.filter((p) => !findIn(after, p.id) && !findIn(data.plans, p.id));
     const changed = after.flatMap((is) => {
-      const stays = !gone.includes(is) && is.nodes.length;
-      const was = find(before, is.id) ?? (stays ? withoutNodes(is, is.nodes) : undefined);
-      const now = find(data.plans, is.id);
-      return was && now ? [{ is, was, now: isSame(now, is) ? was : takeBack(is, was, now) }] : [];
+      const [was, now] = [findIn(before, is.id), findIn(data.plans, is.id)];
+      return was && now ? [{ is, was, now: takeBack(is, was, now) }] : [];
     });
     if (!gone.length && !back.length && !changed.length) return undefined;
-    const plans = withPlans(
-      data.plans.filter((p) => !gone.some((g) => g.id === p.id)),
-      [...changed.map((c) => c.now), ...back],
-    );
-    this.planner.write({ ...data, plans });
-    return { before: [...changed.map((c) => c.is), ...gone], after: [...changed.map((c) => c.was), ...back] };
+    const plans = data.plans
+      .filter((p) => !findIn(gone, p.id))
+      .map((p) => changed.find((c) => c.is.id === p.id)?.now ?? p);
+    this.planner.write({ ...data, plans: plans.toSpliced(merged?.index ?? plans.length, 0, ...back) });
+    return {
+      before: [...changed.map((c) => c.is), ...gone],
+      after: [...changed.map((c) => c.was), ...back],
+      ...(merged && { merged }),
+    };
   }
 }
 
-/** The plans with these in their place, and new ones at the end. */
-const withPlans = (plans: SavedPlan[], changed: SavedPlan[]) => [
-  ...plans.map((p) => changed.find((c) => c.id === p.id) ?? p),
-  ...changed.filter((c) => !plans.some((p) => p.id === c.id)),
-];
-const withoutNodes = (plan: SavedPlan, gone: number[]): SavedPlan => {
-  const nodes = plan.nodes.filter((i) => !gone.includes(i));
-  const kept = plan.kept && { ...plan.kept, nodes: plan.kept.nodes.filter((i) => !gone.includes(i)) };
-  return { ...plan, nodes, kept };
-};
-/** What was done to a plan since stays, and doesn't turn into a draft. */
+const findIn = (plans: SavedPlan[], id: string) => plans.find((p) => p.id === id);
+/** What was done to a plan since stays, and nothing of it turns into a draft. */
 function takeBack(is: SavedPlan, was: SavedPlan, now: SavedPlan): SavedPlan {
+  if (isSame(is, now)) return was;
   const plan = mergePlan(is, was, now);
-  // With nothing else left to make, it goes on with what it got.
-  if (!plan.goals.length)
-    return withoutNodes(
-      now,
-      is.nodes.filter((i) => !was.nodes.includes(i)),
-    );
-  return isStoredDraft(now) ? plan : { ...plan, ...packPlan({ ...unpackPlan(plan), kept: null }) };
-}
-/** "Rotor", or "Rotor 2" if there is one. */
-function freeName(item: ItemId, factories: Factory[]) {
-  const names = factories.map((f) => f.name);
-  let name = itemName(item);
-  for (let i = 2; names.includes(name); i++) name = `${itemName(item)} ${i}`;
-  return name;
+  if (!now.kept) return plan;
+  if (!isStoredDraft(now)) return { ...plan, ...packPlan({ ...unpackPlan(plan), kept: null }) };
+  return is.kept && was.kept ? { ...plan, kept: mergeFields(is.kept, was.kept, now.kept) } : plan;
 }

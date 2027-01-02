@@ -25,11 +25,12 @@ export function mergePlanLists(before: SavedPlan[], after: SavedPlan[], other: S
   return inOrder(applyChanges(changes, byId(other)), orderOf(isMoved ? after : other));
 }
 
-/** The same for a single plan. */
-export function mergePlan(before: SavedPlan, after: SavedPlan, other: SavedPlan): SavedPlan {
-  const changes = changesBetween({ plan: before }, { plan: after });
-  return changes.size ? applyChanges<{ plan: SavedPlan }>(changes, { plan: other }).plan : other;
+/** The same for a single plan, or for what was kept of one. */
+export function mergeFields<T extends object>(before: T, after: T, other: T): T {
+  const changes = changesBetween({ record: before }, { record: after });
+  return changes.size ? applyChanges<{ record: T }>(changes, { record: other }).record : other;
 }
+export const mergePlan = mergeFields<SavedPlan>;
 
 /** The same for what is unlocked. */
 export const mergeUnlocked = (before: Unlocked, after: Unlocked, other: Unlocked): Unlocked => {

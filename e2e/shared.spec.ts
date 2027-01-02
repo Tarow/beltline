@@ -82,7 +82,7 @@ test('friends work on the same plans', async ({ page, browser, contextOptions })
   expect(errors).toEqual([]);
 });
 
-test('a part that moves to another plan arrives for everyone, and so does the undo', async ({
+test('a new plan for an import arrives for everyone, and so does the undo', async ({
   page,
   browser,
   contextOptions,
@@ -94,13 +94,36 @@ test('a part that moves to another plan arrives for everyone, and so does the un
   await row(page, 'Iron works').click();
   await page.getByRole('button', { name: 'Build list', exact: true }).click();
   await page.locator('.step-main').filter({ hasText: 'Wire' }).first().click();
-  await page.getByRole('button', { name: 'Move to…' }).click();
-  await page.getByRole('button', { name: 'New plan' }).click();
-  await expect(row(friend, '60 Wire')).toBeVisible();
-  await page.getByRole('complementary', { name: 'Details' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('switch', { name: 'Import' }).click();
+  await page.getByRole('button', { name: 'New plan for 60/min' }).click();
+  await expect(row(friend, 'Wire')).toBeVisible();
+  const details = page.getByRole('complementary', { name: 'Details' });
+  // Right after a plan was added, clicks don't count for a moment.
+  await expect(async () => {
+    await details.getByRole('button', { name: 'Close' }).click();
+    await expect(details).toBeHidden({ timeout: 300 });
+  }).toPass();
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(row(friend, '60 Wire')).toBeHidden();
+  await expect(row(friend, 'Wire')).toBeHidden();
   await expect(row(friend, 'Iron works')).toBeVisible();
+});
+
+test('a merge arrives for everyone, and so does the undo', async ({ page, browser, contextOptions }) => {
+  const friend = await friendOf(browser, contextOptions);
+  await join(friend, await share(page));
+  await addPlan(page, 'Oil rig');
+  await toPlans(friend);
+  await expect(row(friend, 'Oil rig')).toBeVisible();
+  await page.getByRole('button', { name: 'More for Oil rig' }).click();
+  await page.getByRole('button', { name: 'Merge into…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /^Iron works/ }).click();
+  await dialog.getByRole('button', { name: 'Merge', exact: true }).click();
+  await expect(row(friend, 'Oil rig')).toBeHidden();
+  await expect(row(friend, 'Iron works')).toContainText('60 Cable');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row(friend, 'Oil rig')).toBeVisible();
+  await expect(row(friend, 'Iron works')).toContainText('30 Cable');
 });
 
 test('without a connection the work goes on, and arrives later', async ({ page, browser, contextOptions }) => {

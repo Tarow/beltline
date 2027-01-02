@@ -40,6 +40,7 @@ import { AppWindow } from './AppWindow';
 import { BackupFile } from './BackupFile';
 import { Cache } from './cache';
 import { downloadText } from './download';
+import { NO_FILTER } from './filter';
 import { FocusKeeper } from './FocusKeeper';
 import { GroupActions } from './GroupActions';
 import { GroupHistory } from './GroupHistory';
@@ -314,11 +315,11 @@ export class Planner {
     }
   }
 
-  /** Changes the plan on screen and others in one step, which is saved at once. `plans` are all of them as they are after it. */
-  changeSeveral(own: SavedPlan, plans: SavedPlan[], also: SideEffect) {
-    this.change(unpackPlan(own), { also });
-    this.savedPlan = own;
-    this.write({ ...this.store.load(), plans });
+  /** Changes the plan on screen and others in one step, which is saved at once. */
+  changeSeveral(patch: Partial<PlannerState>, others: SavedPlan[], also: SideEffect) {
+    this.change(patch, { also });
+    this.savedPlan = this.planNow();
+    this.write({ ...this.store.load(), plans: withPlan(others, this.savedPlan) });
   }
 
   /** Moves something with the arrow keys. A run of key presses is one step to undo. */
@@ -376,6 +377,11 @@ export class Planner {
     const entry = this.state[from].at(-1);
     if (!entry) return;
     const { also, ...content } = entry;
+    if (also && this.supply.isOutdated(also)) {
+      this.setState({ [from]: [] });
+      this.say("The merged plan has changed since, so this can't be repeated.");
+      return;
+    }
     const now: HistoryEntry = { ...this.snapshot(), also: also && this.supply.revert(also) };
     const siteBefore = JSON.stringify(this.state.site);
     this.lastNudge = null;
@@ -621,6 +627,16 @@ export class Planner {
     this.focus.rescue('.page-name');
   }
 
+  /** After plans were changed from a page: the one behind it follows. */
+  reopenBehind() {
+    const { page } = this.state;
+    const { plans } = this.store.load();
+    const plan = plans.find((p) => p.id === this.state.planId);
+    if (plan && isSame(this.planNow(), plan)) return;
+    this.show(plan ?? plans[0]);
+    this.setState({ page });
+  }
+
   /** Saves this plan and opens another one, with the details of a part if one is given. */
   openPlan(id: string, item: ItemId | null = null) {
     this.library.finishRenaming();
@@ -631,6 +647,13 @@ export class Planner {
     this.show(plan);
     this.setState({ open: item });
     return true;
+  }
+
+  /** Opens another plan in the same view. */
+  replaceWith(id: string) {
+    const { tab } = this.state;
+    if (this.isOnMap) this.map.openFactory(id);
+    else if (this.openPlan(id)) this.setState({ tab });
   }
 
   /** Shows a plan someone shared, without touching the ones kept here. */
@@ -720,8 +743,6 @@ export class Planner {
       ...CLOSED_DIALOG,
       ...FRESH_MAP,
       page,
-      planQuery: '',
-      mapQuery: page === 'map' ? this.state.mapQuery : '',
       mapPart: page === 'map' ? this.state.mapPart : null,
       allQuick: false,
       open: null,
@@ -947,8 +968,7 @@ export class Planner {
       ...CLOSED_DIALOG,
       ...FRESH_MAP,
       deleted: null,
-      planQuery: '',
-      mapQuery: '',
+      filter: NO_FILTER,
       mapPart: null,
       allQuick: false,
       plans,

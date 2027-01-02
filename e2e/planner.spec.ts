@@ -296,8 +296,42 @@ test('the map is searched by what factories use, and a match can be opened', asy
   if (isMobile) await page.getByRole('button', { name: 'Overview' }).click();
   await page.getByRole('textbox', { name: 'Search factories' }).fill('sulfur');
   await expect(page.locator('.pin.dot')).toHaveCount(6);
-  await page.getByRole('button', { name: /^Place 1\s*Sulfur/ }).click();
+  await page.getByRole('button', { name: 'Place 1', exact: true }).click();
   await expect(page).toHaveURL(/#\/w\/\w+\/p1\/map$/);
+});
+
+test('a filter is picked from a menu, goes along to the map, and is cleared there', async ({ page, isMobile }) => {
+  const items = ['ironrod', 'wire', 'ironplate', ...Array<string>(5).fill('concrete')];
+  const plans = items.map((id, i) => ({
+    id: `p${i}`,
+    name: `Place ${i}`,
+    goals: [{ id, text: '30' }],
+    site: { x: -2000 + 600 * i, y: 0 },
+  }));
+  await replaceWith(page, { plans });
+  await goTo(page, 'Plans');
+  const rows = page.locator('.plan-row');
+  await expect(rows).toHaveCount(8);
+  await page.getByRole('button', { name: 'Outputs: Any' }).click();
+  await page.getByRole('textbox', { name: 'Search outputs' }).fill('iron');
+  await page.getByRole('checkbox', { name: 'Iron Rod' }).click();
+  await page.getByRole('checkbox', { name: 'Iron Plate' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Iron Plate' })).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Outputs: Iron Rod +1' })).toBeVisible();
+  await expect(rows).toHaveCount(2);
+
+  await goTo(page, 'World map');
+  await expect(page.locator('.pin.dot')).toHaveCount(6);
+  if (isMobile) await page.getByRole('button', { name: 'Iron Rod +1' }).click();
+  await page.getByRole('button', { name: 'Inputs: Any' }).click();
+  await page.getByRole('checkbox', { name: 'Iron Ore' }).click();
+  await expect(page.getByText('2 found')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByRole('button', { name: 'Outputs: Any' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeHidden();
 });
 
 test('changes to a factory are tried out, discarded and kept', async ({ page }) => {
@@ -320,7 +354,6 @@ test('changes to a factory are tried out, discarded and kept', async ({ page }) 
   await expect(keep).toBeInViewport();
   await goTo(page, 'Plans');
   await expect(row).toContainText('Changed');
-  await expect(row).toContainText('30 Iron Rod');
   await page.reload();
   await row.click();
   await page.getByRole('button', { name: 'Discard' }).click();
@@ -330,6 +363,48 @@ test('changes to a factory are tried out, discarded and kept', async ({ page }) 
   await keep.click();
   await expect(keep).toBeHidden();
   await goTo(page, 'Plans');
-  await expect(row).toContainText('60 Iron Rod');
   await expect(row).not.toContainText('Changed');
+  await row.click();
+  if (!(await amount.isVisible())) await openSetup(page);
+  await expect(amount).toHaveValue('60');
+});
+
+test('a supplier becomes part of the factory it supplies, from the list and from the plan', async ({ page }) => {
+  const at = { x: -700, y: -1400 };
+  await replaceWith(page, {
+    plans: [
+      { id: 'm', name: 'Motors', goals: [{ id: 'motor', text: '5' }], bring: { stator: [{ from: 's' }] }, site: at },
+      { id: 's', name: 'Stators', goals: [{ id: 'stator', text: '30' }], site: { ...at, x: -500 } },
+    ],
+  });
+  const startMerge = async () => {
+    await page.getByRole('button', { name: 'More for Stators' }).click();
+    await page.getByRole('button', { name: 'Merge into…' }).click();
+    await page
+      .getByRole('button', { name: /^Motors/ })
+      .last()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Stators becomes part of Motors' });
+    await expect(dialog).toContainText('Stator20');
+    await dialog.getByRole('button', { name: 'Merge', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await goTo(page, 'Plans');
+  const other = page.getByRole('button', { name: 'More for Stators' });
+  await startMerge();
+  await expect(other).toBeHidden();
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect(other).toBeVisible();
+
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Stators/ })
+    .click();
+  await startMerge();
+  await expect(page.getByRole('heading', { name: 'Motors', level: 1 })).toBeVisible();
+  await openSetup(page);
+  await expect(page.getByRole('textbox', { name: 'Stator a minute' })).toHaveValue('20');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await goTo(page, 'Plans');
+  await expect(other).toBeVisible();
 });

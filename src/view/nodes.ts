@@ -14,11 +14,11 @@ const keepingView = ({ planner }: ViewContext) =>
 
 /** What the plan takes from the map, next to what goes in. Null if that is nothing. */
 export function buildNodesPart(ctx: ViewContext) {
-  const { planner, state, nodeUse, narrow } = ctx;
+  const { planner, nodeUse, narrow } = ctx;
   const { isOnMap } = planner;
   const unneeded = buildUnneeded(ctx);
   const hasNeeds = nodeUse.needs.length > 0;
-  if (state.shared || !(hasNeeds || unneeded.length) || (!state.site && !isOnMap)) return null;
+  if (!hasNeeds && !unneeded.length) return null;
   return {
     /** On a small screen, all of this is below the map. */
     isBelowMap: isOnMap && narrow,

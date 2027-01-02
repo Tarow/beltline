@@ -9,7 +9,6 @@ const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height:
 const phone = devices['Pixel 7'];
 /** Those that need no server. */
 const PLAIN = [
-  'move.spec.ts',
   'navigation.spec.ts',
   'overlays.spec.ts',
   'planner.spec.ts',

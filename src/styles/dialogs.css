@@ -485,28 +485,43 @@
   margin-top: 10px;
 }
 
-/* Where a part goes */
-.move-row {
+/* Merging two plans */
+.merge-row {
   box-sizing: border-box;
   width: 100%;
-  min-height: 60px;
+  min-height: 56px;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
   border-radius: 12px;
 }
-.move-row:disabled {
-  opacity: 0.55;
+.dialog-header.has-back {
+  gap: 4px;
+  padding-left: 12px;
 }
-.move-new {
+.merge-result {
+  padding: 4px 24px 8px;
+}
+.merge-result section + section {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.merge-amount {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.merge-acts {
   flex: none;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--fill);
+  padding: 8px 24px 24px;
+}
+.merge-acts button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
 }
 
 /* Factories in a save */
@@ -710,6 +725,7 @@
     position: static;
   }
   .limits-result,
+  .merge-acts,
   .found-acts {
     position: sticky;
     bottom: 0;

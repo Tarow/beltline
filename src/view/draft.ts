@@ -11,7 +11,7 @@ import { coverageOf } from './nodes';
 export const buildDraft = ({ planner, before }: ViewContext) =>
   before && { keep: () => planner.keepDraft(), discard: () => planner.discardDraft() };
 
-const outputOf = ({ nodes }: Solution, id: ItemId, targets: Target[]) =>
+export const outputOf = ({ nodes }: Solution, id: ItemId, targets: Target[]) =>
   targets.filter((t) => t.id === id).reduce((sum, t) => sum + t.rate, 0) + (nodes[id]?.spare ?? 0);
 
 /** Everything that goes in and out, with how it was before the draft. */

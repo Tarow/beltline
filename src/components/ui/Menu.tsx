@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
+import { useFold } from './useFold';
 
 interface MenuChoice {
   name: string;
@@ -35,11 +36,9 @@ const seenPart = (element: HTMLElement) => {
   };
 };
 
-/** A button that unfolds a few more. Escape, a click elsewhere or leaving it with Tab fold it again. */
+/** A button that unfolds a few more. */
 export function Menu({ label, choices, children }: MenuProps) {
-  const [isOpen, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
+  const { isOpen, setOpen, close, box, opener, onKeyDown } = useFold<HTMLSpanElement>();
   const list = useRef<HTMLSpanElement>(null);
   const [place, setPlace] = useState<{ top: string; maxHeight: string }>();
   // Below the button, or above it, or next to it where neither has the room.
@@ -56,28 +55,7 @@ export function Menu({ label, choices, children }: MenuProps) {
       top: `${top - offsetParent.getBoundingClientRect().top}px`,
       maxHeight: `${seen.bottom - seen.top - 2 * EDGE}px`,
     });
-  }, [isOpen]);
-  useEffect(() => {
-    if (!isOpen) return;
-    const closeOutside = (e: Event) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', closeOutside, true);
-    document.addEventListener('focusin', closeOutside);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside, true);
-      document.removeEventListener('focusin', closeOutside);
-    };
-  }, [isOpen]);
-  const close = () => {
-    opener.current?.focus();
-    setOpen(false);
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!isOpen || e.key !== 'Escape') return;
-    e.stopPropagation();
-    close();
-  };
+  }, [isOpen, opener]);
   return (
     <span class="menu" ref={box} onKeyDown={onKeyDown}>
       <button

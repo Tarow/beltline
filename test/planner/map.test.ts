@@ -1,3 +1,4 @@
+import { isFiltering } from '../../src/planner/filter';
 import { buildView } from '../../src/view';
 import { describe, expect, test } from 'vitest';
 import type { Planner } from '../../src/planner/Planner';
@@ -230,7 +231,7 @@ describe('the world', () => {
     expect(planner.route).toEqual({ at: 'map', world: planner.worlds.open.id });
   });
 
-  test('factories are found by what they make, use and are called, and the rest become dots', () => {
+  test('factories are found by what goes in, what comes out and what they are called, and the rest become dots', () => {
     const spread = Array.from({ length: 6 }, (_, i) => steel(`works ${i}`, { site: at(-2500 + 900 * i, 1500) }));
     const planner = plannerWith(
       { id: 'mine', name: 'Pit', goals: [goal('sulfur', 240)], site: at(-2000, -1500) },
@@ -238,34 +239,33 @@ describe('the world', () => {
       ...spread,
     );
     planner.setState({ width: 1440, height: 900 });
+    const panel = () => overview(planner).panel.overview!;
     const search = (text: string) => {
-      overview(planner).panel.overview!.search!.type(text);
-      const { pins, panel } = buildView(planner).map!;
+      panel().filter!.type(text);
       return {
-        named: pins.filter((p) => !p.isDot).map((p) => p.name),
-        groups: panel.overview!.found?.map((g) => [g.title, g.rows.map((r) => r.name)]),
+        named: buildView(planner)
+          .map!.pins.filter((p) => !p.isDot)
+          .map((p) => p.name),
+        found: panel().found?.map((row) => row.name),
       };
     };
-    expect(search('Sulfur')).toEqual({
-      named: ['Pit', 'Boom'],
-      groups: [
-        ['Makes', ['Pit']],
-        ['Uses', ['Boom']],
-      ],
-    });
-    expect(search('works 3').groups).toEqual([['By name', ['WORKS 3']]]);
-    expect(search('nonsense')).toEqual({ named: [], groups: [] });
-    expect(buildView(planner).map!.panel.overview!.emptyText).toContain('nonsense');
+    expect(search('Sulfur')).toEqual({ named: ['Pit', 'Boom'], found: ['Boom', 'Pit'] });
+    expect(search('works 3').found).toEqual(['WORKS 3']);
+    expect(search('nonsense')).toEqual({ named: [], found: [] });
+    expect(panel().filter!.result!.text).toBe('Nothing found');
     expect(planner.map.stepBack(), 'Escape ends the search').toBe(true);
-    expect(planner.state.mapQuery).toBe('');
+    expect(isFiltering(planner.state.filter)).toBe(false);
 
     search('sulfur');
-    buildView(planner).map!.panel.overview!.found![0].rows[0].open();
+    panel().found![1].open();
     expect(planner.state.title).toBe('Pit');
     planner.map.showAll(true);
-    expect(planner.state.mapQuery, 'the search goes on after a look at one of them').toBe('sulfur');
+    expect(panel().found, 'the search goes on after a look at one of them').toHaveLength(2);
     planner.openPage('plans');
-    expect(planner.state.mapQuery).toBe('');
+    expect(
+      buildView(planner).plans!.factories.map((row) => row.name),
+      'the list has the same',
+    ).toEqual(['Boom', 'Pit']);
   });
 
   test('the parts of all factories are listed with what is made, free and short, and lead to who makes and uses them', () => {

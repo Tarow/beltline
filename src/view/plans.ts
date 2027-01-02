@@ -1,14 +1,11 @@
 import { itemIcon, itemName } from '../core/catalog';
-import { byName, formatAmount, joinNames, toRate } from '../core/format';
-import { NOTICEABLE } from '../plan/flows';
+import { byName, joinNames, toRate } from '../core/format';
+import { isFiltering } from '../planner/filter';
 import type { Factory } from '../planner/PlanNetwork';
-import type { Target } from '../types';
-import { lacksOf } from './balance';
 import { describeConnection } from './connection';
 import { amountText, type ViewContext } from './context';
 import { buildPicker } from './dialogs/picker';
-import { progressText } from './progress';
-import { SEARCH_FROM, searchFactories } from './search';
+import { buildFilter, filterFactories } from './search';
 
 const QUICK_SHOWN = 5;
 
@@ -38,6 +35,7 @@ export function listPlanActions(planner: ViewContext['planner'], { id, name, at 
   };
   return [
     { name: 'Rename', run: () => library.startRenaming(id, name) },
+    ...(state.plans.some((p) => p.id !== id) ? [{ name: 'Merge into…', run: () => library.askMerge(id) }] : []),
     { name: 'Copy as quick plan', run: copy },
     ...(at ? [{ name: 'Take off the map', run: () => library.takeOffMap(id, name) }] : []),
     { name: 'Delete', run: remove },
@@ -48,17 +46,18 @@ export function listPlanActions(planner: ViewContext['planner'], { id, name, at 
 export function buildPlans(ctx: ViewContext) {
   const { planner, state } = ctx;
   const { library, network } = planner;
-  const { plans, renaming, planQuery } = state;
+  const { plans, renaming, filter } = state;
   // Someone else can have brought them back, and changed them since.
   const isBack = (id: string) => plans.some((p) => p.id === id);
   const deleted = state.deleted?.plans.every(({ plan }) => isBack(plan.id)) ? null : state.deleted;
 
-  const query = planQuery.trim();
+  const isFiltered = isFiltering(filter);
   const all = plans.map((p) => network.find(p.id)!);
-  const found = query ? searchFactories(network, all, query).map((f) => f.factory) : all;
+  const found = isFiltered ? filterFactories(network, all, filter) : all;
   const factories = found.filter((f) => f.at).sort((a, b) => byName(a.name, b.name));
   const quick = found.filter((f) => !f.at).reverse();
-  const isShown = ({ id }: Factory, i: number) => !!query || state.allQuick || i < QUICK_SHOWN || id === renaming?.id;
+  const isShown = ({ id }: Factory, i: number) =>
+    isFiltered || state.allQuick || i < QUICK_SHOWN || id === renaming?.id;
 
   const describe = (factory: Factory) => {
     const { id, name, plan } = factory;
@@ -73,13 +72,9 @@ export function buildPlans(ctx: ViewContext) {
     };
   };
   const factoryRow = (factory: Factory) => {
-    const warning = describeLacks(lacksOf(network, factory)) || shortageAt(planner, factory);
-    return {
-      ...describe(factory),
-      status: warning || progressText(planner, factory.id),
-      isShort: !!warning,
-      isDraft: factory.isDraft,
-    };
+    const row = describe(factory);
+    const products = factory.products.map(itemName).join(', ');
+    return { ...row, products: products === row.name ? '' : products, isDraft: factory.isDraft };
   };
   const quickRow = (factory: Factory) => {
     const row = describe(factory);
@@ -100,16 +95,12 @@ export function buildPlans(ctx: ViewContext) {
     if (connection?.isBad) return connection.text;
     return plans.length && !connection ? 'Saved in this browser' : '';
   };
-  const spare = query ? 0 : library.quickPlans().spare.length;
+  const spare = isFiltered ? 0 : library.quickPlans().spare.length;
   const shown = quick.filter(isShown);
   return {
     text: describeSaving(),
     isFailing: state.saveFailing || !!connection?.isBad,
-    search:
-      plans.length >= SEARCH_FROM || query
-        ? { text: planQuery, type: (text: string) => planner.setState({ planQuery: text }) }
-        : null,
-    emptyText: plans.length && !found.length ? `Nothing matches "${query}"` : '',
+    filter: plans.length ? buildFilter(planner, all, found.length) : null,
     factories: factories.map(factoryRow),
     quick: shown.map(quickRow),
     showAll: shown.length < quick.length ? () => planner.setState({ allQuick: true }) : null,
@@ -125,19 +116,4 @@ export function buildPlans(ctx: ViewContext) {
     },
     openOther: () => planner.openDialog('open', 'input'),
   };
-}
-
-const describeLacks = ([first, ...more]: Target[], whose = '') =>
-  first
-    ? `${itemName(first.id)}: ${formatAmount(first.rate)} short${whose}${more.length ? `, and ${more.length} more` : ''}`
-    : '';
-
-/** What a factory makes too little of for the others, or an empty text. */
-function shortageAt({ network }: ViewContext['planner'], { id }: Factory) {
-  const flows = network.flows();
-  const lacks = flows
-    .requested(id)
-    .map((item): Target => ({ id: item, rate: flows.shortage(id, item) }))
-    .filter((l) => l.rate > NOTICEABLE);
-  return describeLacks(lacks, ' for others');
 }

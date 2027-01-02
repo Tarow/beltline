@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import type { Item, Part } from '../../view';
+import { Filter } from '../Filter';
 import { ProductList, ProductSearch } from '../Products';
-import { SearchField } from '../ui/fields';
 import { Icon } from '../ui/Icon';
 import { ItemIcon } from '../ui/ItemIcon';
 import { Menu } from '../ui/Menu';
@@ -10,7 +10,7 @@ import { NameField } from '../ui/NameField';
 type PlansView = Part<'plans'>;
 
 export function Plans({ plans }: { plans: PlansView }) {
-  const { note, deleted, first, search, factories, quick } = plans;
+  const { note, deleted, first, filter, factories, quick } = plans;
   return (
     <div class="page">
       {plans.text && <p class={plans.isFailing ? 'alert-text' : 'soft'}>{plans.text}</p>}
@@ -47,15 +47,7 @@ export function Plans({ plans }: { plans: PlansView }) {
           <ProductList picker={first} />
         </div>
       )}
-      {search && (
-        <SearchField
-          text={search.text}
-          label="Search plans"
-          placeholder="Name, product or input"
-          onType={search.type}
-        />
-      )}
-      {plans.emptyText && <p class="soft">{plans.emptyText}</p>}
+      {filter && <Filter filter={filter} label="Search plans" />}
       {factories.length > 0 && (
         <section class="plan-section" aria-label="Factories">
           <div class="plan-section-title">
@@ -70,10 +62,7 @@ export function Plans({ plans }: { plans: PlansView }) {
                     {row.name}
                     {row.isDraft && <span class="draft-tag">Changed</span>}
                   </span>
-                  <span class="clip block small soft">{row.products}</span>
-                  {row.status && (
-                    <span class={`clip block small ${row.isShort ? 'alert-text' : 'soft'}`}>{row.status}</span>
-                  )}
+                  {row.products && <span class="clip block small soft">{row.products}</span>}
                 </span>
               </PlanRow>
             ))}

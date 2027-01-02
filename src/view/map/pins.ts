@@ -77,6 +77,7 @@ export function buildPins(
   const toMap = (p: Point) => scaled(p, view.k);
   const placed = factories.flatMap((f) => (f.at ? [{ factory: f, at: toMap(f.at) }] : []));
   const names: Box[] = [];
+  const isNamed = (factory: Factory) => !matches || matches.has(factory.id);
 
   const place = (factory: Factory, at: Point): Placement => {
     const isMine = factory.id === state.planId;
@@ -92,7 +93,8 @@ export function buildPins(
       const isInSight =
         x >= free.left - 50 && x + b.width <= width - 8 && y >= free.top - 20 && y + b.height <= free.bottom + 20;
       let sum = isInSight ? 0 : OUT_OF_SIGHT;
-      sum += HIDES_PIN * placed.filter((o) => o.factory !== factory && contains(b, o.at, 9, 9)).length;
+      sum +=
+        HIDES_PIN * placed.filter((o) => o.factory !== factory && isNamed(o.factory) && contains(b, o.at, 9, 9)).length;
       sum += HIDES_PIN * spots.filter((s) => contains(b, s, 20, 20)).length;
       sum += HIDES_PIN * names.filter((n) => overlaps(b, n)).length;
       nodes.forEach((n) => {
@@ -132,7 +134,7 @@ export function buildPins(
     .forEach((i) => {
       const { factory, at } = placed[i];
       const placement = place(factory, at);
-      if (matches && !matches.has(factory.id)) placement.isDot = true;
+      if (!isNamed(factory)) placement.isDot = true;
       if (!placement.isDot) names.push(placement.box);
       placements[i] = placement;
     });
@@ -159,7 +161,7 @@ export function buildPins(
       side: placement.side,
       isBare: placement.isBare,
       isDot: placement.isDot,
-      isFaint: !!matches && !matches.has(factory.id),
+      isFaint: !isNamed(factory),
       isTrial,
       isUnfinished: progress.isTracked && progress.done < progress.total,
       label: [

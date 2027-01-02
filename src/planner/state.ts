@@ -5,11 +5,17 @@ import type { ImportedPlan } from '../save/toPlans';
 import type { SavedGame } from '../save/types';
 import type { WorldContent } from '../store/world';
 import { NO_GEAR, type Gear } from '../store/gear';
+import { NO_FILTER, type Filter } from './filter';
 
-/** The other plans that a change touched, so that undo can take that back too. One that is only in `after` is new. */
+/**
+ * The other plans that a change touched, so that undo can take that back too. One that is only in `after` is new, and
+ * one that is only in `before` is gone.
+ */
 export interface SideEffect {
   before: SavedPlan[];
   after: SavedPlan[];
+  /** The plan that became part of this one, and its place in the list. Once that plan has changed, this can't be repeated. */
+  merged?: { id: string; index: number };
 }
 
 /** The parts of the state that undo brings back. */
@@ -68,7 +74,7 @@ export type Dialog =
   | 'open'
   | 'invite'
   | 'picker'
-  | 'move'
+  | 'merge'
   | 'sharing'
   | 'world'
   | 'import'
@@ -180,12 +186,12 @@ export interface PlannerState extends Snapshot {
   /** An amount of raw material while it is being typed. */
   typed: { id: ItemId; text: string } | null;
   renaming: { id: string; text: string } | null;
-  /** The plans that were just deleted, and where they were in the list. */
-  deleted: { plans: { plan: SavedPlan; index: number }[]; label: string } | null;
-  /** What the list of plans is searched for. */
-  planQuery: string;
-  /** What the map is searched for. */
-  mapQuery: string;
+  /** The plan that becomes part of another one, and which one that is once it is picked. */
+  merging: { id: string; into: string | null } | null;
+  /** The plans that were just deleted or merged, where they were in the list, and what that did to others. */
+  deleted: { plans: { plan: SavedPlan; index: number }[]; label: string; also?: SideEffect } | null;
+  /** What the list of plans and the world map show. */
+  filter: Filter;
   /** The part whose factories are shown on the map. */
   mapPart: ItemId | null;
   /** Whether the overview of the map is open, where it only fits on top of it. */
@@ -217,6 +223,7 @@ export const CLOSED_DIALOG = {
   bookSwitched: false,
   typed: null,
   renaming: null,
+  merging: null,
   note: '',
   shareCode: '',
   shareNote: '',
@@ -259,8 +266,7 @@ export const initialState = (): Omit<PlannerState, 'planId' | 'title' | 'plans'>
   ...emptyPlan([]),
   ...CLOSED_DIALOG,
   deleted: null,
-  planQuery: '',
-  mapQuery: '',
+  filter: NO_FILTER,
   mapPart: null,
   partsOpen: false,
   allQuick: false,

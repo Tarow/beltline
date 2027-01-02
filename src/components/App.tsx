@@ -8,7 +8,7 @@ import { Gear } from './dialogs/Gear';
 import { History } from './dialogs/History';
 import { Save } from './dialogs/Save';
 import { Limits } from './dialogs/Limits';
-import { Move } from './dialogs/Move';
+import { Merge } from './dialogs/Merge';
 import { OpenPlan } from './dialogs/OpenPlan';
 import { Power } from './dialogs/Power';
 import { ProductPicker } from './dialogs/ProductPicker';
@@ -98,7 +98,7 @@ function Screen({ view }: { view: View }) {
 
 function OpenDialog({ view }: { view: View }) {
   if (view.picker) return <ProductPicker picker={view.picker} />;
-  if (view.move) return <Move move={view.move} />;
+  if (view.merge) return <Merge merge={view.merge} />;
   if (view.book) return <RecipeBook book={view.book} />;
   if (view.limits) return <Limits limits={view.limits} />;
   if (view.gear) return <Gear gear={view.gear} />;

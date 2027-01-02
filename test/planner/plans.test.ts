@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Planner } from '../../src/planner/Planner';
 import { buildView } from '../../src/view';
+import { progressText } from '../../src/view/progress';
 import { goal, listOf as buildListOf, MemoryStorage, newPlanner, plannerWith } from '../helpers';
 
 const listOf = (planner: Planner) => buildView(planner).plans!;
@@ -40,13 +41,13 @@ describe('the overview', () => {
     expect(listOf(planner).showAll).toBeNull();
   });
 
-  test('can be searched by name and product once there are many plans', () => {
+  test('can be searched by name and part once there are many plans', () => {
     const planner = plannerWith(wire('First', placed), wire('Second'));
     planner.openPage('plans');
-    expect(listOf(planner).search).toBeNull();
+    expect(listOf(planner).filter).toBeNull();
     planner.library.add(Array.from({ length: 6 }, (_, i) => ({ name: `Motors ${i}`, goals: [goal('motor', 5 + i)] })));
     const search = (text: string) => {
-      listOf(planner).search!.type(text);
+      listOf(planner).filter!.type(text);
       return names(planner);
     };
     expect(search(' wire')).toEqual({ factories: ['First'], quick: ['Second'] });
@@ -54,41 +55,94 @@ describe('the overview', () => {
     expect(search('second').quick).toEqual(['Second']);
     expect(search('copper ore'), 'what goes in counts too').toMatchObject({ factories: ['First'] });
     expect(search('nonsense')).toEqual({ factories: [], quick: [] });
-    expect(listOf(planner).emptyText).toContain('nonsense');
+    expect(listOf(planner).filter!.result!.text).toBe('Nothing found');
   });
 
-  test('says of a factory what it lacks, or else how much of it is built', () => {
+  test('can be filtered by several inputs and outputs, but not by what stays inside a factory', () => {
+    const make = (name: string, ...items: string[]) =>
+      wire(name, { ...placed, goals: items.map((id) => goal(id, 10)) });
     const planner = plannerWith(
-      wire('Works', { ...placed, ...from('Ingots') }),
-      wire('Rods', { goals: [goal('ironrod', 60)], site: { x: 9, y: 9 } }),
-      wire('Ingots', { goals: [goal('copperingot', 10)] }),
+      make('Wire', 'wire'),
+      make('Cable', 'cable'),
+      make('Rods', 'ironrod'),
+      make('Both', 'wire', 'ironrod'),
+      ...Array.from({ length: 4 }, (_, i) => make(`Concrete ${i}`, 'concrete')),
     );
-    const statusOf = (name: string) => {
-      const { status, isShort } = listOf(planner).factories.find((row) => row.name === name)!;
-      return [status, isShort];
-    };
     planner.openPage('plans');
-    expect(statusOf('Works')).toEqual(['Copper Ingot: 5 short', true]);
-    expect(statusOf('Rods'), 'nothing was ticked').toEqual(['', false]);
+    const menu = (name: string) => listOf(planner).filter!.menus.find((m) => m.name === name)!;
+    const toggle = (name: string, part: string) =>
+      menu(name)
+        .list()
+        .find((p) => p.name === part)!
+        .toggle();
+    expect(
+      menu('Outputs')
+        .list()
+        .map((p) => p.name),
+    ).toEqual(['Cable', 'Concrete', 'Iron Rod', 'Wire']);
+    expect(
+      menu('Inputs')
+        .list()
+        .map((p) => p.name),
+      'no wire, which the cables only need on the way',
+    ).toEqual(['Copper Ore', 'Iron Ore', 'Limestone']);
 
-    planner.openPlan(planner.state.plans[1].id);
+    toggle('Outputs', 'Wire');
+    expect(names(planner).factories, 'not the cables').toEqual(['Both', 'Wire']);
+    toggle('Outputs', 'Iron Rod');
+    expect(menu('Outputs').value).toBe('Wire +1');
+    expect(names(planner).factories, 'any of them is enough').toEqual(['Both', 'Rods', 'Wire']);
+    toggle('Inputs', 'Iron Ore');
+    expect(names(planner).factories, 'both menus have to match').toEqual(['Both', 'Rods']);
+    expect(listOf(planner).filter!.result!.text).toBe('2 found');
+    toggle('Outputs', 'Wire');
+    expect(menu('Outputs').value).toBe('Iron Rod');
+
+    listOf(planner).filter!.result!.clear();
+    expect(names(planner).factories).toHaveLength(8);
+    expect(listOf(planner).filter!.result).toBeNull();
+  });
+
+  test('keeps its filter from page to page, but never hides what was just added', () => {
+    const planner = plannerWith(...Array.from({ length: 8 }, (_, i) => wire(`Wire ${i}`, placed)));
+    planner.openPage('plans');
+    listOf(planner).filter!.type('wire 3');
+    planner.openPage('map');
+    expect(buildView(planner).map!.panel.overview!.found).toHaveLength(1);
+    void planner.openPlan(planner.state.plans[3].id);
+    planner.leavePlan();
+    planner.openPage('plans');
+    expect(names(planner).factories).toEqual(['Wire 3']);
+    planner.library.add([{ name: 'Motors', goals: [goal('motor', 5)] }]);
+    expect(names(planner)).toMatchObject({ quick: ['Motors'] });
+    expect(names(planner).factories).toHaveLength(8);
+  });
+
+  test('knows of a factory how much of it is built', () => {
+    const planner = plannerWith(wire('Rods', { goals: [goal('ironrod', 60)], ...placed }));
+    const { id } = planner.state.plans[0];
+    const status = () => progressText(planner, id);
+    planner.openPage('plans');
+    expect(status(), 'nothing was ticked').toBe('');
+
+    planner.openPlan(id);
     buildListOf(planner).buildAll!();
     expect(buildListOf(planner)).toMatchObject({ doneText: '3 of 3 steps built', buildAll: null });
     planner.openPage('plans');
-    expect(statusOf('Rods')).toEqual(['Built', false]);
+    expect(status()).toBe('Built');
 
-    planner.openPlan(planner.state.plans[1].id);
+    planner.openPlan(id);
     planner.change({ goals: [goal('ironrod', 600)] });
     planner.openPage('plans');
-    expect(statusOf('Rods'), 'a draft counts for nothing yet').toEqual(['Built', false]);
-    planner.openPlan(planner.state.plans[1].id);
+    expect(status(), 'a draft counts for nothing yet').toBe('Built');
+    planner.openPlan(id);
     planner.keepDraft();
     planner.openPage('plans');
-    expect(statusOf('Rods')).toEqual(['0 of 3 steps built', false]);
+    expect(status()).toBe('0 of 3 steps built');
     [1, 2].forEach(() => planner.undo());
-    expect(statusOf('Rods')).toEqual(['Built', false]);
+    expect(status()).toBe('Built');
     planner.undo();
-    expect(statusOf('Rods'), 'ticking all of it is one step').toEqual(['', false]);
+    expect(status(), 'ticking all of it is one step').toBe('');
   });
 
   test('names a quick plan after what it makes, and the factories it is for', () => {
@@ -127,7 +181,12 @@ describe('converting', () => {
     planner.flush();
     const stored = () => planner.store.load().plans[1];
     expect(stored()).toMatchObject({ ...placed, isTrial: true, nodes: [209], built, ...links });
-    expect(choicesOf(planner, 'Works').map((c) => c.name)).toEqual(['Rename', 'Copy as quick plan', 'Delete']);
+    expect(choicesOf(planner, 'Works').map((c) => c.name)).toEqual([
+      'Rename',
+      'Merge into…',
+      'Copy as quick plan',
+      'Delete',
+    ]);
     planner.state.toast!.action!.run();
     planner.flush();
     expect(stored()).toMatchObject({ ...placed, isTrial: false, nodes: [209], built });

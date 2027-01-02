@@ -1,12 +1,24 @@
 import { countOf, joinNames } from '../core/format';
 import type { ItemId, Point } from '../types';
-import { emptyPlan, firstGoal, MAX_NAME, newId, packPlan, type SavedPlan, type StoredPlan } from '../plan/content';
+import {
+  emptyPlan,
+  firstGoal,
+  MAX_NAME,
+  newId,
+  packPlan,
+  toTargets,
+  unpackPlan,
+  type SavedPlan,
+  type StoredPlan,
+} from '../plan/content';
+import { joinPlans, relink } from '../plan/joinPlans';
 import { mergePlans } from '../plan/mergePlans';
-import { swappedIn } from '../plan/recipesFor';
+import { recipesFor, swappedIn } from '../plan/recipesFor';
 import { decode, encodeBackup, encodePlan, LINK_TOKEN } from '../plan/shareCode';
 import { ownAddress, showLink } from './address';
 import { downloadText } from './download';
 import { checkBackup, readBackup, writeBackup, type BackupWorld } from '../store/backup';
+import { NO_FILTER } from './filter';
 import type { Planner } from './Planner';
 
 /** A file is larger than the same plans in the browser, which stops at about 5 MB. */
@@ -96,7 +108,7 @@ export class PlanLibrary {
       kept: null,
     };
     planner.write({ ...data, plans: [...data.plans, copy] });
-    planner.setState({ deleted: null });
+    planner.setState({ deleted: null, filter: NO_FILTER });
   }
 
   /** Turns a factory into a quick plan that keeps its place as a trial, and its draft. */
@@ -113,6 +125,72 @@ export class PlanLibrary {
     const kept = planner.store.load().plans.find((p) => p.id === id)?.kept ?? null;
     this.patchStored(id, { isTrial: true, kept: null });
     undoWith(() => this.patchStored(id, { isTrial: false, kept }));
+  }
+
+  /** Asks which plan this one becomes part of. */
+  askMerge(id: string) {
+    const { planner } = this;
+    this.finishRenaming();
+    planner.commitAmount();
+    planner.flush();
+    planner.openDialog('merge');
+    planner.setState({ merging: { id, into: null } });
+  }
+  /** What the two come to as one plan, with their drafts. */
+  joined(into: SavedPlan, other: SavedPlan) {
+    const { network, state } = this.planner;
+    const party = (plan: SavedPlan) => ({ id: plan.id, plan: unpackPlan(plan) });
+    const used = new Set(network.factories().flatMap((f) => (f.id === into.id || f.id === other.id ? [] : f.nodes)));
+    return joinPlans(party(into), party(other), {
+      solve: (plan) => network.solve({ plan, targets: toTargets(plan.goals) }),
+      recipesOf: (plan) => recipesFor(plan, toTargets(plan.goals), state.owned),
+      flowOf: (item, from, to) =>
+        network
+          .flows()
+          .supply(to, item)
+          .sources.find((s) => s.from === from) ?? { rate: 0, short: 0 },
+      isFree: (node) => !used.has(node),
+    });
+  }
+  /**
+   * Makes one plan part of another. Whatever took parts from it takes them from there. If it is open, the other one comes
+   * on screen, where it can be undone.
+   */
+  merge(id: string, intoId: string) {
+    const { planner } = this;
+    const nameOf = (plan: string) => planner.network.find(plan)?.name ?? '';
+    const label = `Merged ${nameOf(id)} into ${nameOf(intoId)}.`;
+    planner.flush();
+    if (planner.isPlanOpen && planner.state.planId !== intoId) planner.replaceWith(intoId);
+    const data = planner.store.load();
+    const into = data.plans.find((p) => p.id === intoId);
+    const index = data.plans.findIndex((p) => p.id === id);
+    // Someone else can have deleted one of them while the dialog was open.
+    if (!into || index < 0) {
+      planner.close();
+      return;
+    }
+    const other = data.plans[index];
+    const content = this.joined(into, other);
+    const plans = data.plans.filter((p) => p !== other).map((p) => (p === into ? p : relink(p, id, intoId)));
+    const customers = plans.filter((p) => !data.plans.includes(p));
+    const before = data.plans.filter((p) => customers.some((c) => c.id === p.id));
+    if (planner.isPlanOpen && planner.state.planId === intoId) {
+      planner.changeSeveral({ ...content, view: null }, plans, {
+        before: [...before, other],
+        after: customers,
+        merged: { id, index },
+      });
+      planner.close();
+      return;
+    }
+    const joined: SavedPlan = { id: intoId, name: into.name, ...packPlan(content) };
+    planner.write({ ...data, plans: plans.map((p) => (p === into ? joined : p)) });
+    planner.close();
+    planner.reopenBehind();
+    const also = { before: [...before, into], after: [...customers, joined] };
+    planner.setState({ deleted: { plans: [{ plan: other, index }], label, also } });
+    planner.focus.rescue('.page-note button');
   }
 
   remove(id: string, name: string) {
@@ -167,10 +245,12 @@ export class PlanLibrary {
     const { deleted } = planner.state;
     if (!deleted) return;
     planner.flush();
+    if (deleted.also) planner.supply.revert(deleted.also);
     const data = planner.store.load();
     const back = deleted.plans.filter(({ plan }) => !data.plans.some((p) => p.id === plan.id));
     const plans = back.reduce((list, { plan, index }) => list.toSpliced(index, 0, plan), data.plans);
     if (back.length) planner.write({ ...data, plans });
+    if (deleted.also && !planner.isPlanOpen) planner.reopenBehind();
     planner.setState({ deleted: null });
     planner.focus.rescue('.page-name');
   }
@@ -231,7 +311,7 @@ export class PlanLibrary {
       skipped ? `${countOf(skipped, 'plan')} ${skipped === 1 ? 'was' : 'were'} already here.` : '',
     ];
     planner.openPage('plans');
-    planner.setState({ note: note.filter(Boolean).join(' ') });
+    planner.setState({ note: note.filter(Boolean).join(' '), filter: NO_FILTER });
   }
 
   /** Puts new factories on the map, all at once. */
@@ -241,6 +321,7 @@ export class PlanLibrary {
     const data = planner.store.load();
     planner.write({ ...data, plans: [...data.plans, ...factories] });
     planner.openPage('map');
+    planner.setState({ filter: NO_FILTER });
     const count = countOf(factories.length, 'factory');
     const ids = factories.map((f) => f.id);
     planner.say(`Added ${count}.`, { label: 'Undo', run: () => this.removeAll(ids, `Took ${count} back out.`) });
@@ -293,7 +374,7 @@ export class PlanLibrary {
       plans ? `Added ${countOf(plans, 'plan')}.` : '',
       skipped ? `${countOf(skipped, 'plan')} ${skipped === 1 ? 'was' : 'were'} already here.` : '',
     ];
-    planner.setState({ note: note.filter(Boolean).join(' ') || 'Nothing new in it.' });
+    planner.setState({ note: note.filter(Boolean).join(' ') || 'Nothing new in it.', filter: NO_FILTER });
     planner.backup.update();
   }
 

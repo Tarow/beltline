@@ -6,13 +6,15 @@ import { buildWorlds } from './worlds';
 
 /** What every plan goes by. Plans link to these too. */
 export function buildCommonSettings({ planner, state }: ViewContext) {
-  const { gear, owned, miner } = state;
+  const { gear, owned } = state;
   const unlocked = ALTERNATES.filter((r) => owned[r.name]).length;
   const gearNames = [
-    `Miner Mk.${miner}`,
+    !planner.isPlanOpen && `miner Mk.${gear.miner}`,
     gear.belt && `belt Mk.${gear.belt}`,
     gear.pipe && `pipe Mk.${gear.pipe}`,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(', ');
   return {
     recipes: {
       name: 'Alternate recipes',
@@ -21,7 +23,7 @@ export function buildCommonSettings({ planner, state }: ViewContext) {
     },
     gear: {
       name: 'Unlocked tiers',
-      value: gearNames.join(', '),
+      value: gearNames ? gearNames[0].toUpperCase() + gearNames.slice(1) : 'Off',
       open: () => planner.openDialog('gear'),
     },
   };

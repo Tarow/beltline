@@ -41,13 +41,24 @@ test('the best belt marks links that need more than one', async () => {
 
 test('the miner picked in a plan is for that plan, and can be undone', async () => {
   await user.click(button(/^Unlocked tiers/));
-  const miners = within(screen.getByRole('group', { name: /^Miners/ }));
+  expect(screen.queryByRole('group', { name: /^Miners/ })).toBeNull();
+  await user.click(button('Close'));
+  await user.click(screen.getByText('Miners'));
+  const miners = within(screen.getByRole('group', { name: 'Miner' }));
   await user.click(miners.getByRole('button', { name: /Mk\.3/ }));
   expect(miners.getByRole('button', { name: /Mk\.3/ }).getAttribute('aria-pressed')).toBe('true');
   expect(planner.state).toMatchObject({ miner: 3, gear: { miner: 2 } });
-  await user.click(button('Close'));
   planner.undo();
-  await expect.poll(() => button(/^Unlocked tiers/).textContent).toContain('Miner Mk.2');
+  await expect.poll(() => screen.getByText('Miners').parentElement!.textContent).toContain('Mk.2');
+});
+
+test('the miner picked in the settings is for new plans', async () => {
+  planner.openPage('settings');
+  await user.click(await screen.findByRole('button', { name: /^Unlocked tiers.*Miner Mk\.2/ }));
+  const miners = within(screen.getByRole('group', { name: /^Miners/ }));
+  await user.click(miners.getByRole('button', { name: /Mk\.3/ }));
+  expect(miners.getByRole('button', { name: /Mk\.3/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(planner.state).toMatchObject({ miner: 2, gear: { miner: 3 } });
 });
 
 test('searching the alternate recipes says what each would save', async () => {

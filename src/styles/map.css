@@ -363,7 +363,7 @@
   overflow: visible;
   margin: 12px;
 }
-:is(.side, .setup) .lead {
+:is(.side, .setup, .setup-unfolded) .lead {
   margin: 4px 0 12px;
   font-size: 14px;
   text-wrap: pretty;
@@ -501,7 +501,7 @@
 .side b {
   font-weight: 600;
 }
-:is(.side, .setup) .water,
+:is(.side, .setup, .setup-unfolded) .water,
 .side .fine {
   margin-top: 8px;
   font-size: 14px;
@@ -518,7 +518,7 @@
   padding-top: 0;
   border-top: 0;
 }
-:is(.side, .setup) .part {
+:is(.side, .setup, .setup-unfolded) .part {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -619,37 +619,37 @@
   gap: 8px;
   margin-left: -8px;
 }
-:is(.side, .setup) .part .lead {
+:is(.side, .setup, .setup-unfolded) .part .lead {
   margin-top: 0;
 }
-:is(.side, .setup) .wide + .wide {
+:is(.side, .setup, .setup-unfolded) .wide + .wide {
   margin-top: 8px;
 }
-:is(.side, .setup) .wide {
+:is(.side, .setup, .setup-unfolded) .wide {
   text-align: center;
   display: block;
   width: 100%;
   min-height: 44px;
   border-radius: 12px;
 }
-:is(.side, .setup) .miners {
+:is(.side, .setup, .setup-unfolded) .miners {
   margin-top: 10px;
 }
-:is(.side, .setup) .part > .miners {
+:is(.side, .setup, .setup-unfolded) .part > .miners {
   margin-top: 0;
 }
-:is(.side, .setup) .miners summary {
+:is(.side, .setup, .setup-unfolded) .miners summary {
   min-height: 40px;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
 }
-:is(.side, .setup) .miners summary span:last-child {
+:is(.side, .setup, .setup-unfolded) .miners summary span:last-child {
   flex: 1;
   text-align: right;
 }
-:is(.side, .setup) .miners summary::before {
+:is(.side, .setup, .setup-unfolded) .miners summary::before {
   content: '';
   width: 7px;
   height: 7px;
@@ -657,7 +657,7 @@
   border-width: 0 2px 2px 0;
   transform: rotate(-45deg);
 }
-:is(.side, .setup) .miners[open] summary::before {
+:is(.side, .setup, .setup-unfolded) .miners[open] summary::before {
   transform: rotate(45deg);
 }
 .side .link {
@@ -698,7 +698,7 @@
 .side.low .choice-group button {
   height: 40px;
 }
-:is(.side, .setup) .miner {
+:is(.side, .setup, .setup-unfolded) .miner {
   margin-top: 12px;
 }
 @media (max-width: 819px) {
@@ -722,7 +722,7 @@
 .side .split {
   align-items: center;
 }
-:is(.side, .setup) .switch-row {
+:is(.side, .setup, .setup-unfolded) .switch-row {
   min-height: 44px;
 }
 /* Nodes that another factory uses */
