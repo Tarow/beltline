@@ -48,18 +48,17 @@ export function buildSurface(ctx: ViewContext, scene: Scene) {
   );
 
   const linesTo = (at: Point, indexes: number[], opacity: number) =>
-    indexes
-      .filter((i) => wanted.has(NODES[i].item))
-      .map((i) => {
-        const node = NODES[i];
-        const isMany = indexes.length > MANY_NODES;
-        return {
-          path: linePath(toMap(node), toMap(at)),
-          color: oreColor(node.item),
-          stroke: isMany ? 1.2 : 1.5 + Math.min(6, nodeOutput(node, miner, minerSpeed) / 160),
-          opacity: ore && node.item !== ore ? 0.08 : isMany ? 0.3 : opacity,
-        };
-      });
+    indexes.map((i) => {
+      const node = NODES[i];
+      const isMany = indexes.length > MANY_NODES;
+      return {
+        isUnneeded: !wanted.has(node.item),
+        path: linePath(toMap(node), toMap(at)),
+        color: oreColor(node.item),
+        stroke: isMany ? 1.2 : 1.5 + Math.min(6, nodeOutput(node, miner, minerSpeed) / 160),
+        opacity: ore && node.item !== ore ? 0.08 : isMany ? 0.3 : opacity,
+      };
+    });
 
   return {
     ref: planner.map.ref,

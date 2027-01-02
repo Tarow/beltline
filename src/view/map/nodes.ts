@@ -33,6 +33,8 @@ export interface MapNode {
   opacity: number;
   /** By another factory. */
   isUsed: boolean;
+  /** The plan has it, but takes nothing from it. */
+  isUnneeded: boolean;
   layer: number;
   isTabStop: boolean;
   label: string;
@@ -86,7 +88,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
       const y = view.y + n.y * k;
       const opacity = () => {
         if (highlighted && n.item !== highlighted) return 0.18;
-        if (isOn) return isWanted ? 1 : 0.5;
+        if (isOn) return 1;
         if (isUsed) return 0.4;
         return isWanted ? 1 : 0.45;
       };
@@ -103,6 +105,7 @@ export function buildNodes(ctx: ViewContext, frame: MapFrame & { height: number 
         dotSize: 7 + n.purity * 2 + (isOn ? 3 : 0),
         opacity: opacity(),
         isUsed,
+        isUnneeded: isOn && !isWanted && mode !== 'overview',
         layer: tip === n.index ? 3 : isOn ? 2 : 1,
         isTabStop: hasPicture && (!highlighted || n.item === highlighted) && (isOn || (isWanted && isInSight)),
         label: `${nodeName(n)}, ${describeNode(ctx, n, ' a minute')}`,
@@ -147,7 +150,7 @@ export function buildTip(ctx: ViewContext, { view, covered }: MapFrame) {
   const isWanted = nodeUse.needs.some((need) => need.id === n.item);
   const explain = () => {
     if (!state.site || isWanted) return '';
-    if (isMine) return 'No longer needed.';
+    if (isMine) return 'Not needed. Select it to remove it.';
     return n.index in owners ? '' : 'Not needed here.';
   };
   const y = view.y + n.y * view.k;

@@ -138,7 +138,14 @@ function Lines({ map }: { map: MapView }) {
         </g>
       ))}
       {map.lines.map((line, i) => (
-        <path key={i} d={line.path} stroke={line.color} stroke-width={line.stroke} style={{ opacity: line.opacity }} />
+        <path
+          key={i}
+          d={line.path}
+          stroke={line.color}
+          stroke-width={line.stroke}
+          stroke-dasharray={line.isUnneeded ? '2 8' : undefined}
+          style={{ opacity: line.opacity }}
+        />
       ))}
     </svg>
   );
@@ -181,7 +188,7 @@ function ResourceNode({ node, map }: { node: Item<MapView['nodes']>; map: MapVie
   return (
     <button
       type="button"
-      class={`node ${node.hasPicture ? '' : 'far'} ${node.isUsed ? 'used' : ''}`}
+      class={`node ${node.hasPicture ? '' : 'far'} ${node.isUsed ? 'used' : ''} ${node.isUnneeded ? 'unneeded' : ''}`}
       // While a place is tried out, a drag that starts on a node under the factory's name moves the factory.
       data-over={node.isCovered ? 'mine' : ''}
       onClick={() => map.selectNode(node.index)}

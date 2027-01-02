@@ -554,7 +554,7 @@ test('new plans start with the best miner, whatever the open plan uses', () => {
 
 test('the miner belongs to the plan and can be undone', () => {
   const planner = newPlanner({ goals: [goal('ironingot', 240)], site: at(-681, -1326) });
-  factoryOf(planner).nodes!.mining.miners![2].pick();
+  factoryOf(planner).nodes!.mining!.miners![2].pick();
   expect(planner.state.miner).toBe(3);
   planner.undo();
   expect(planner.state.miner).toBe(2);
@@ -739,6 +739,65 @@ describe('nodes that are selected in the world', () => {
     expect(view(planner).settle).not.toBeNull();
   });
 
+  test('stay with the factory, whichever products it has', () => {
+    const [bauxite] = nodesOf('bauxite', 1).map((n) => n.index);
+    const planner = world(steel('a', { site: null }));
+    view(planner).selectNode(one);
+    view(planner).selectNode(bauxite);
+    view(planner).offer!.start();
+    planner.setState({ query: 'cable' });
+    expect(buildView(planner).picker!.groups.map((g) => g.name)).toEqual(['Uses none of the nodes']);
+    buildView(planner).picker!.pickFirst();
+    const both = [one, bauxite].sort((a, b) => a - b);
+    const nodes = () => planner.state.nodes.toSorted((a, b) => a - b);
+    const unneeded = () => factoryOf(planner).nodes!.unneeded.map((r) => r.name);
+    expect(nodes()).toEqual(both);
+    expect(unneeded().toSorted()).toEqual(['Bauxite', 'Iron Ore']);
+
+    const add = (query: string) => {
+      factoryOf(planner).addGoal();
+      planner.setState({ query });
+      buildView(planner).picker!.pickFirst();
+    };
+    add('iron ingot');
+    expect(unneeded()).toEqual(['Bauxite']);
+    add('aluminum ingot');
+    expect(unneeded()).toEqual([]);
+    factoryOf(planner).goals[1].drop!();
+    expect(unneeded()).toEqual(['Iron Ore']);
+    planner.map.settle();
+    factoryOf(planner).goals[1].drop!();
+    expect(unneeded().toSorted()).toEqual(['Bauxite', 'Iron Ore']);
+    expect(nodes()).toEqual(both);
+  });
+
+  test('follow the products while they are picked automatically', () => {
+    const planner = world(steel('a', { site: null }));
+    planner.library.start('cable', undefined, at(0, 0));
+    const ores = () => [...new Set(planner.state.nodes.map((i) => NODES[i].item))].toSorted();
+    planner.change({ goals: [goal('cable', 30), goal('ironingot', 30)] });
+    expect(ores()).toEqual(['copperore', 'ironore']);
+    planner.change({ goals: [goal('ironingot', 30)] });
+    expect(ores()).toEqual(['ironore']);
+    expect(factoryOf(planner).nodes!.unneeded).toEqual([]);
+  });
+
+  test('sort the products by what they use, and Enter takes the first one shown', () => {
+    const planner = world(steel('a', { site: null }));
+    const [coal] = nodesOf('coal', 1).map((n) => n.index);
+    [one, coal].forEach((i) => view(planner).selectNode(i));
+    view(planner).offer!.start();
+    const { groups, pickFirst } = buildView(planner).picker!;
+    expect(groups.map((g) => g.name)).toEqual([
+      'Uses Iron Ore and Coal',
+      'Uses only some of the nodes',
+      'Uses none of the nodes',
+    ]);
+    expect(groups[0].items.map((p) => p.name)).toContain('Steel Ingot');
+    pickFirst();
+    expect(planner.state.nodes).toEqual([one, coal].toSorted((a, b) => a - b));
+  });
+
   test('can be let go of one by one, or all at once', () => {
     const planner = world(steel('a', { site: null }));
     view(planner).selectNode(one);
@@ -755,6 +814,27 @@ describe('nodes that are selected in the world', () => {
     expect(planner.state.picked).toEqual([]);
     expect(view(planner).panel.overview).not.toBeNull();
   });
+});
+
+test('nodes that a factory no longer needs are named in every view, and can be removed', () => {
+  const iron = nodesOf('ironore', 1)[0].index;
+  const bauxite = nodesOf('bauxite', 2).map((n) => n.index);
+  const planner = plannerWith(steel('a', { nodes: [iron, ...bauxite] }));
+  const marked = () => mapOf(planner).nodes.filter((n) => n.isUnneeded);
+  planner.setState({ mapView: 'world' });
+  expect(marked().map((n) => n.index)).toEqual(bauxite);
+  expect(marked().every((n) => n.isOn && n.opacity === 1)).toBe(true);
+  planner.showTab('flow');
+  const unneeded = () => buildView(planner).setup.nodes!.unneeded;
+  expect(unneeded()).toMatchObject([{ name: 'Bauxite', count: '2 nodes' }]);
+  unneeded()[0].remove();
+  expect(unneeded()).toEqual([]);
+  expect(planner.state.nodes).toEqual([iron]);
+  planner.undo();
+  expect(unneeded()).toHaveLength(1);
+
+  planner.change({ bring: { ironingot: [] }, goals: [goal('ironplate', 20)] });
+  expect(buildView(planner).setup.nodes).toMatchObject({ mining: null, unneeded: [{}, {}] });
 });
 
 test('the map has the same panel as the other views, and a change there is the same draft', () => {
@@ -805,7 +885,7 @@ test('a run of arrow keys moves the factory in one step to undo', () => {
 
 test('faster miners give more per node, need fewer nodes, and can be undone', () => {
   const planner = newPlanner({ goals: [goal('ironingot', 2400)], site: at(-681, -1326) });
-  const speeds = () => factoryOf(planner).nodes!.mining.speeds;
+  const speeds = () => factoryOf(planner).nodes!.mining!.speeds;
   const pick = () => takeNearest(planner);
   pick();
   const { length } = planner.state.nodes;
@@ -819,7 +899,7 @@ test('faster miners give more per node, need fewer nodes, and can be undone', ()
   pick();
   expect(planner.state.nodes.length).toBeLessThan(length);
   expect(factoryOf(planner).ins[0].coverage!.isEnough).toBe(true);
-  expect(factoryOf(planner).nodes!.mining.text).toMatch(/^\d+ power shards$/);
+  expect(factoryOf(planner).nodes!.mining!.text).toMatch(/^\d+ power shards$/);
   expectSaneView(planner);
   planner.undo();
   planner.undo();

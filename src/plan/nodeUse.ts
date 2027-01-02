@@ -1,8 +1,8 @@
-import { isBroughtIn } from '../core/solver';
+import { isBroughtIn, solve } from '../core/solver';
 import { NODES } from '../data/world';
 import { planMining, type Mining } from '../map/mining';
 import { covers, nodeNeeds, nodeOutput } from '../map/siting';
-import type { Rates, Solution, Target } from '../types';
+import type { ItemId, Rates, Solution, Target } from '../types';
 import { incomingOf, type PlanContent } from './content';
 
 export interface NodeUse {
@@ -26,6 +26,15 @@ export function nodeUseOf(plan: PlanContent, solution: Solution): NodeUse {
     .filter(({ id, rate }) => output[id] && !covers(output[id], rate))
     .map(({ id, rate }) => ({ id, rate: rate - output[id] }));
   return { needs, output, lacks };
+}
+
+/** It is asked for every product at once, on every redraw of the picker. */
+const known = new Map<ItemId, ItemId[]>();
+/** The raw materials that a new plan for this product takes from nodes. */
+export function nodeItemsOf(product: ItemId): ItemId[] {
+  const items = known.get(product) ?? nodeNeeds(solve([{ id: product, rate: 1 }]), {}).map((n) => n.id);
+  known.set(product, items);
+  return items;
 }
 
 /** The miners and extractors that a plan takes. */

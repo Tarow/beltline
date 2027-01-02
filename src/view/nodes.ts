@@ -6,7 +6,7 @@ import { covers } from '../map/siting';
 import { SPEEDS } from '../plan/content';
 import { shardsOf } from '../plan/progress';
 import type { ItemId, MinerTier } from '../types';
-import { percent, type ViewContext } from './context';
+import { label, percent, type ViewContext } from './context';
 
 /** The view stays where it is, or it would follow the nodes. */
 const keepingView = ({ planner }: ViewContext) =>
@@ -16,14 +16,39 @@ const keepingView = ({ planner }: ViewContext) =>
 export function buildNodesPart(ctx: ViewContext) {
   const { planner, state, nodeUse, narrow } = ctx;
   const { isOnMap } = planner;
-  if (state.shared || !nodeUse.needs.length || (!state.site && !isOnMap)) return null;
+  const unneeded = buildUnneeded(ctx);
+  const hasNeeds = nodeUse.needs.length > 0;
+  if (state.shared || !(hasNeeds || unneeded.length) || (!state.site && !isOnMap)) return null;
   return {
     /** On a small screen, all of this is below the map. */
     isBelowMap: isOnMap && narrow,
     lead: isOnMap ? explainNodes(ctx) : '',
     sharedText: explainShared(ctx),
-    mining: buildMining(ctx),
+    mining: hasNeeds ? buildMining(ctx) : null,
+    unneeded,
   };
+}
+
+/** Nodes that the plan has but takes nothing from, such as after a change to what it makes. */
+function buildUnneeded(ctx: ViewContext) {
+  const { planner, state, nodeUse } = ctx;
+  const unneeded = state.nodes.filter((i) => !nodeUse.needs.some((n) => n.id === NODES[i].item));
+  return [...new Set(unneeded.map((i) => NODES[i].item))].map((id) => {
+    const count = countOf(unneeded.filter((i) => NODES[i].item === id).length, 'node');
+    return {
+      ...label(id),
+      count,
+      removeLabel: `Remove ${count} with ${label(id).name}`,
+      remove: () => {
+        planner.change({
+          autoNodes: false,
+          nodes: state.nodes.filter((i) => NODES[i].item !== id),
+          ...keepingView(ctx),
+        });
+        planner.focus.rescue('.add-goal');
+      },
+    };
+  });
 }
 
 /** How far the nodes of a raw material go. Null without a place, or if the plan takes none. */
@@ -73,12 +98,9 @@ function buildMining(ctx: ViewContext) {
 }
 
 function explainNodes({ state, nodeUse }: ViewContext) {
-  const { nodes, site } = state;
   const { needs, output } = nodeUse;
-  if (!site) return '';
-  if (!needs.every((n) => covers(output[n.id] ?? 0, n.rate))) return 'Select nodes on the map';
-  const spare = nodes.filter((i) => !needs.some((n) => n.id === NODES[i].item)).length;
-  return spare ? `${countOf(spare, 'node')} not needed` : '';
+  const isCovered = needs.every((n) => covers(output[n.id] ?? 0, n.rate));
+  return state.site && !isCovered ? 'Select nodes on the map' : '';
 }
 
 /** Two people can take the same node at once. Both keep it, so both have to know. */

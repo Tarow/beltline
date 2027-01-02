@@ -30,6 +30,7 @@ export const buildOreLines = ({ view }: MapFrame, factories: Factory[], opacity:
           path: linePath(toMap(NODES[i]), toMap(at)),
           color: oreColor(NODES[i].item),
           stroke: 2,
+          isUnneeded: false,
           opacity,
         }))
       : [],
